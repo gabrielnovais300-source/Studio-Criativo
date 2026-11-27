@@ -1,0 +1,88 @@
+// Análise visual NO NAVEGADOR (quando o Claude não está disponível, ex.: site sem chave da Anthropic).
+// Para cada take, o quadro do meio (3 recortes: inteiro, miolo e cintura) vira um vetor no modelo SigLIP;
+// cada atributo (close no tecido, de costas, várias peças, bolso, cordão, cós, fenda, homem…) recebe uma nota
+// que junta a comparação com frases-modelo (zero-shot) e uma sonda linear calibrada em criativos de moda.
+// A nota é relativa ao projeto (z): "este take mostra o bolso mais que os outros". O planner usa essa nota
+// contínua para dar a cada fala o take que mais mostra o que ela cita.
+import { thumbAt } from './video.js?v=13';
+
+const PARTES = new Set(['bolso', 'cordao', 'cos', 'fenda', 'tecido']);
+const NOME = { close_tecido: 'close no tecido', corpo_inteiro: 'corpo inteiro', meio_corpo: 'meio corpo', costas: 'de costas', lateral: 'de lado',
+  segurando_peca: 'segurando a peça', kit_varias: 'várias peças', mao_no_tecido: 'mão na peça', esticando: 'esticando o tecido', calcado: 'pés/calçado na tela',
+  bolso: 'bolso', cordao: 'cordão', cos: 'cós', fenda: 'fenda', tecido: 'textura do tecido' };
+
+let cfgP = null;
+const config = () => cfgP || (cfgP = fetch(new URL('../data/visao.json', import.meta.url)).then(r => { if (!r.ok) throw new Error('config da análise visual não encontrada'); return r.json(); }));
+
+let W = null, seq = 0; const pend = new Map(); let onProg = () => {};
+function worker() {
+  if (W) return W;
+  W = new Worker(new URL('./visao-worker.js?v=13', import.meta.url), { type: 'module' });
+  W.onmessage = (e) => {
+    const m = e.data;
+    if (m.type === 'progress') { onProg(m); return; }
+    const p = pend.get(m.id); if (!p) return; pend.delete(m.id);
+    if (m.type === 'error') p.rej(new Error(m.message)); else p.res(m);
+  };
+  W.onerror = (e) => { for (const p of pend.values()) p.rej(new Error(e.message || 'falha na análise visual')); pend.clear(); };
+  return W;
+}
+const call = (msg) => new Promise((res, rej) => { const id = ++seq; pend.set(id, { res, rej }); worker().postMessage({ ...msg, id }); });
+
+const dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
+const zs = (xs) => { const n = xs.length || 1; const m = xs.reduce((a, b) => a + b, 0) / n; const sd = Math.sqrt(xs.reduce((a, b) => a + (b - m) * (b - m), 0) / n) || 1; return xs.map(x => (x - m) / sd); };
+
+export async function analisarNoNavegador(videos, { publico = 'M', onStep = () => {}, onProgress = () => {}, signal } = {}) {
+  const C = await config();
+  const P = C.prompts.map(v => Float32Array.from(v));
+  const nomesCrop = C.entrada; const crops = nomesCrop.map(k => C.crops[k]);
+  onProg = (m) => { if (m.stage === 'modelo') { onStep(`Baixando o modelo de visão (só na 1ª vez)… ${Math.round(100 * (m.frac || 0))}%`); onProgress(0.25 * (m.frac || 0)); } };
+  onStep('Preparando a análise visual no navegador…');
+  let host = null; try { host = localStorage.getItem('estudio-hf-host'); } catch {}
+  await call({ cmd: 'load', modelo: C.modelo, host });
+  const lista = videos.flatMap(v => v.shots.map(s => ({ v, s })));
+  const emb = [];
+  for (let i = 0; i < lista.length; i++) {
+    if (signal && signal.aborted) throw new DOMException('cancelado', 'AbortError');
+    const { v, s } = lista[i];
+    const url = thumbAt(v, (s.start + s.end) / 2);
+    if (!url) { emb.push(null); continue; }
+    const r = await call({ cmd: 'embed', modelo: C.modelo, host, url, crops });
+    const e = Object.fromEntries(nomesCrop.map((k, j) => [k, r.vecs[j]]));
+    // 1º quadro (início do take): é onde o kit/pilha de peças costuma aparecer
+    const urlA = C.quadroA && thumbAt(v, s.start + 0.15);
+    if (urlA && urlA !== url) { const ra = await call({ cmd: 'embed', modelo: C.modelo, host, url: urlA, crops: [C.crops.full] }); e.A = ra.vecs[0]; }
+    emb.push(e);
+    onStep(`Olhando os takes no navegador: ${i + 1} de ${lista.length}…`); onProgress(0.25 + 0.75 * (i + 1) / lista.length);
+  }
+  const ok = lista.map((x, i) => i).filter(i => emb[i]);
+  // nota de cada atributo: frases-modelo (zero-shot) + sonda, as duas em z dentro do projeto
+  const Z = {}, homem = {};
+  for (const [a, cfg] of Object.entries(C.atributos)) {
+    const comA = (C.quadroA || []).includes(a);
+    const marg = (vs) => { let p = -9, n = -9; for (const v of vs) { for (const k of cfg.pos) p = Math.max(p, dot(v, P[k])); for (const k of cfg.neg) n = Math.max(n, dot(v, P[k])); } return p - n; };
+    const zero = ok.map(i => { const e = emb[i]; const m = marg(cfg.crops.map(c => e[c])); return comA && e.A ? Math.max(m, marg([e.A])) : m; });
+    const son = cfg.sonda ? ok.map(i => { const e = emb[i]; let s = cfg.sonda.b, o = 0; for (const c of nomesCrop) { const v = e[c]; for (let j = 0; j < v.length; j++) s += cfg.sonda.w[o + j] * v[j]; o += v.length; } return s; }) : null;
+    if (a === 'homem') { ok.forEach((i, j) => { homem[i] = { sonda: son ? son[j] : 0, zero: zero[j] }; }); continue; }
+    const [wz, wp] = cfg.peso || [1, 0];
+    const zz = zs(zero), zp = son && wp ? zs(son) : null;
+    const comb = zs(ok.map((i, j) => wz * zz[j] + (zp ? wp * zp[j] : 0)));
+    ok.forEach((i, j) => { (Z[i] = Z[i] || {})[a] = +comb[j].toFixed(3); });
+  }
+  let n = 0;
+  ok.forEach(i => {
+    const { s } = lista[i]; const z = Z[i];
+    const tags = Object.keys(z).filter(a => !PARTES.has(a) && z[a] >= C.atributos[a].z);
+    const partes = Object.keys(z).filter(a => PARTES.has(a) && z[a] >= C.atributos[a].z);
+    if (tags.includes('esticando') && !tags.includes('mao_no_tecido')) tags.push('mao_no_tecido');
+    // homem só quando a sonda E a comparação com as frases concordam; close sem pessoa = ninguém
+    const h = homem[i] || { sonda: -1, zero: -1 };
+    const semPessoa = z.close_tecido >= 1.5 && (z.corpo_inteiro || 0) < 0.5 && h.zero < 0.02;
+    const genero = semPessoa ? 'nenhum' : h.sonda >= 0 && h.zero >= -0.005 ? 'homem' : 'mulher';
+    const oposto = genero !== 'nenhum' && (publico === 'H') !== (genero === 'homem');
+    const desc = [...tags, ...partes].map(a => NOME[a] || a).join(', ') || 'peça vestida';
+    Object.assign(s, { vis: z, tags, partes, qtd: tags.includes('kit_varias') ? 2 : 1, genero, problemas: oposto ? ['pessoa_oposta'] : [], desc: `${desc} (análise no navegador)`, quadro: 0, local: true });
+    delete s.semDesc; delete s.claude; n++;
+  });
+  return { n, total: lista.length };
+}

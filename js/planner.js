@@ -3,7 +3,7 @@
 // Regras tiradas dos criativos de referência (ver "Padrão"): take ~1–1,6 s, corte em início de palavra,
 // o take que ilustra uma palavra-chave entra no começo do bloco que a contém (0–0,35 s antes dela),
 // gancho com o plano mais forte, CTA com o produto de frente.
-import { categoriasDaFala } from './text.js?v=12';
+import { categoriasDaFala } from './text.js?v=13';
 
 export const TAGS = {
   corpo_inteiro: 'corpo inteiro', meio_corpo: 'meio corpo', close_tecido: 'close no tecido', mao_no_tecido: 'mão no tecido',
@@ -250,8 +250,26 @@ function pedidoDe(texto) {
     partes: Object.entries(PARTE_RE).filter(([p, re]) => p !== 'tecido' && re.test(f)).map(([p]) => p), ex: exigencia(texto) };
   if (_pedCache.size > 4000) _pedCache.clear(); _pedCache.set(texto, r); return r;
 }
+// Take analisado só no navegador (sem chave do Claude): em vez de etiquetas sim/não, cada atributo tem uma nota z
+// (quanto este take mostra aquilo, comparado aos outros takes do projeto). A fala pede um item → ganha o take
+// que mais mostra esse item. Pesos menores que os da descrição do Claude (a análise local erra mais).
+const zc = (v, lo = -1.5, hi = 2.5) => Math.max(lo, Math.min(hi, v || 0));
+function literalLocal(shot, P) {
+  const z = shot.vis || {}; let s = 0;
+  if (P.q) s += 2.2 * zc(z.kit_varias) + 0.8 * zc(z.segurando_peca) - (zc(z.kit_varias) < 0 ? 1 : 0);
+  for (const p of P.partes) s += 2.2 * zc(z[p]);
+  const ex = P.ex;
+  if (ex.itens.some(i => i.tipo === 'material') || ex.textura) s += 1.6 * Math.max(zc(z.close_tecido), zc(z.tecido), zc(z.esticando), 0.7 * zc(z.mao_no_tecido)) - 0.8 * Math.max(0, zc(z.corpo_inteiro));
+  if (ex.itens.some(i => i.chave === 'lycra')) s += 0.8 * zc(z.esticando);
+  if (ex.itens.some(i => i.tipo === 'caimento')) s += 1.4 * Math.max(zc(z.costas), zc(z.lateral)) - 0.6 * Math.max(0, zc(z.close_tecido));
+  if (ex.itens.some(i => i.tipo === 'tamanho')) s += 1.4 * zc(z.corpo_inteiro) - 0.6 * Math.max(0, zc(z.close_tecido));
+  for (const it of ex.itens) if (it.tipo === 'look') s += CALCADOS.has(it.chave) ? 1.4 * Math.max(zc(z.calcado), 0.8 * zc(z.corpo_inteiro)) : 1.0 * Math.max(zc(z.corpo_inteiro), 0.6 * zc(z.meio_corpo));
+  return s;
+}
 export function literalScore(shot, slot) {
-  const P = pedidoDe(falaVisual(slot)); let s = 0;
+  const P = pedidoDe(falaVisual(slot));
+  if (shot.vis && !shot.claude) return literalLocal(shot, P);
+  let s = 0;
   const t = shot.tags || [], pt = shot.partes || [];
   const q = P.q;
   // quantidade: "3 calças" / "compre 3, leve 6" = as peças juntas na tela; 1 peça só não mostra a oferta
