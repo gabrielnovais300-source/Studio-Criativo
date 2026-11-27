@@ -184,13 +184,14 @@ export const CATEGORIAS = {
   brinde:      { nome: 'Brinde', mostrar: 'close do brinde citado (relógio, óculos, bolsa, cinto…)' },
   acao:        { nome: 'Uso / ação / atitude', mostrar: 'movimento: andando, agachando, levantando a perna, atitude' },
   look:        { nome: 'Combina / look', mostrar: 'look completo com calçado, corpo inteiro' },
+  tamanho:     { nome: 'Tamanhos (PP ao G2…)', mostrar: 'peça vestida de corpo inteiro, de frente' },
   urgencia:    { nome: 'Urgência / oferta', mostrar: 'troca rápida de cores, kit, movimento' },
   cta:         { nome: 'Chamada final (CTA)', mostrar: 'produto vestido de frente, melhor cor, plano estável' },
 };
 
 const KW = [
   ['gancho', /\b(amiga|mulher|olha so|olha|fala irmao|irmao|ei|atencao|voce sabia)\b/],
-  ['kit', /\b(kits?|conjunto|pecas|leve \w+|pague \w+|leva|levar)\b|\b(\d+|duas|tres|quatro|cinco|seis|sete|oito|dez|doze) (calcas|shorts|bermudas|regatas|pecas|camisetas|blusas|pijamas|camisolas|cores|conjuntos|sutias|calcinhas|cuecas|meias)\b/],
+  ['kit', /\b(kits?|conjunto|pecas|leve \w+|pague \w+|leva|levar|compre (\d+|duas|dois|tres|quatro|cinco|seis))\b|\b(\d+|duas|tres|quatro|cinco|seis|sete|oito|dez|doze) (calcas|shorts|bermudas|regatas|pecas|camisetas|blusas|pijamas|camisolas|cores|conjuntos|sutias|calcinhas|cuecas|meias)\b/],
   ['preco', /\b(por apenas|apenas|por menos|menos de|reais|conto|contos|preco|desconto|off|centavos|noventa|oitenta|setenta|cem)\b/],
   ['tecido', /\b(feit[oa]s?|tecido|malha|algodao|nylon|nailon|poliester|poliamida|viscose|lycra|elastano|seda|linho|microfibra|liocel|lyocell|ice silk|dry|material|tatico)\b/],
   ['toque', /\b(toque|macio|macia|maciez|desliza|pele|suave|levinh[oa]|leve)\b/],
@@ -205,8 +206,9 @@ const KW = [
   ['brinde', /\b(brinde|gratis|relogio|oculos|bolsa|cinto|presente|ganha|bone|carteira)\b/],
   ['acao', /\b(treino|trabalho|trampo|postura|fadiga|respeito|academia|corrida|dia a dia|rotina)\b/],
   ['look', /\b(combina|look|tenis|rasteirinha|sandalia|regata|cropped|sapato)\b/],
+  ['tamanho', /\b(pp|gg|xg|g[1-4]|tamanhos?|numeracao|plus size)\b/],
   ['urgencia', /\b(promocao|oferta|domingo|acaba|termina|agora|sempre|ultima|ultimos|primeiros|corre|correr|ja era)\b/],
-  ['cta', /\b(clique|clica|saiba mais|garanta|garante|compre|link)\b/],
+  ['cta', /\b(clique|clica|saiba mais|garanta|link|toque no botao|compre (agora|ja|aqui|o seu|a sua))\b/],
 ];
 
 export function categoriasDaFala(texto) {

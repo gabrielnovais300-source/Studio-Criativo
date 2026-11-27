@@ -3,7 +3,7 @@
 // Regras tiradas dos criativos de referência (ver "Padrão"): take ~1–1,6 s, corte em início de palavra,
 // o take que ilustra uma palavra-chave entra no começo do bloco que a contém (0–0,35 s antes dela),
 // gancho com o plano mais forte, CTA com o produto de frente.
-import { categoriasDaFala } from './text.js?v=11';
+import { categoriasDaFala } from './text.js?v=12';
 
 export const TAGS = {
   corpo_inteiro: 'corpo inteiro', meio_corpo: 'meio corpo', close_tecido: 'close no tecido', mao_no_tecido: 'mão no tecido',
@@ -23,8 +23,8 @@ const NEED = {
   gancho: { corpo_inteiro: 2, movimento: 2, andando: 1.5, kit_varias: 1.5, segurando_peca: 1 },
   kit: { kit_varias: 3, dobrado_pilha: 2.5, segurando_peca: 2, cabide: 1.5 },
   preco: { corpo_inteiro: 2, meio_corpo: 1.5, segurando_peca: 1, kit_varias: 1 },
-  tecido: { close_tecido: 3, mao_no_tecido: 2.5, detalhe: 1 },
-  toque: { mao_no_tecido: 3.5, close_tecido: 2 },
+  tecido: { close_tecido: 2.5, mao_no_tecido: 1.5, esticando: 1.5 },
+  toque: { mao_no_tecido: 2.5, close_tecido: 2, esticando: 1 },
   resistencia: { esticando: 4, mao_no_tecido: 1.5, movimento: 1 },
   amassar: { amassando: 4, mao_no_tecido: 2, close_tecido: 1 },
   cintura: { cintura_cos: 3, mao_no_tecido: 1, meio_corpo: 1 },
@@ -36,6 +36,7 @@ const NEED = {
   brinde: { brinde: 4 },
   acao: { movimento: 3, andando: 2, esticando: 1 },
   look: { calcado: 2.5, corpo_inteiro: 2.5, andando: 1 },
+  tamanho: { corpo_inteiro: 2.5, andando: 1, kit_varias: 1 },
   urgencia: { kit_varias: 2, movimento: 2, andando: 1.5, corpo_inteiro: 1 },
   cta: { corpo_inteiro: 2.5, meio_corpo: 1.5, andando: 1 },
   _: { corpo_inteiro: 1, meio_corpo: 1, movimento: 1, andando: 1, lateral: 1, costas: 1 },
@@ -52,17 +53,54 @@ export const RITMOS = {
 };
 
 // ---------- 1) takes (slots) ----------
-export function segmentSlots(blocks, audioDur, ritmoKey = 'mov') {
+// Itens que continuam na frase seguinte: "e uma fendinha | lateral", "cordão | pra ajustar" — o bloco sem item
+// próprio herda o detalhe do anterior quando a frase não terminou (sem vírgula/ponto). Só detalhe, material,
+// textura e caimento herdam (quantidade, cor e look valem só onde são ditos).
+const HERDA = new Set(['parte', 'material', 'textura', 'caimento']);
+const PALAVRA_ITEM = { textura: 'tecido', caimento: 'caimento' };
+export function itensHerdados(blocks) {
+  const out = []; let ant = [], passos = 0;
+  blocks.forEach((b, i) => {
+    const own = exigencia(b.text).itens;
+    const prev = i > 0 ? String(blocks[i - 1].text || '').trim() : '';
+    // até 2 blocos depois do item, enquanto a frase não terminou ("fendinha | lateral | que deixa tudo")
+    const herd = !own.length && i > 0 && passos < 2 && !/[.,!?;:…]$/.test(prev) ? ant.filter(x => HERDA.has(x.tipo)) : [];
+    out.push({ own, herd });
+    if (own.length) { ant = own; passos = 0; } else if (herd.length) passos++; else { ant = []; passos = 0; }
+  });
+  return out;
+}
+const textoHerdado = herd => herd.map(i => PALAVRA_ITEM[i.tipo] || i.chave).join(' ');
+
+export function segmentSlots(blocks, audioDur, ritmoKey = 'mov', videos = null) {
   const R = RITMOS[ritmoKey] || RITMOS.mov;
   const n = blocks.length;
   const S = blocks.map(b => b.start).concat([audioDur]);
-  const cats = blocks.map(b => b.cats || categoriasDaFala(b.text));
-  const ctaIdx = blocks.findIndex(b => (b.cats || categoriasDaFala(b.text)).includes('cta'));
-  const itens = blocks.map(b => exigencia(b.text).itens.map(i => i.tipo + ':' + i.chave));
+  const cats = blocks.map(b => categoriasDaFala(b.text)); // sempre da fala atual (o bloco pode ter sido editado)
+  const ctaIdx = cats.findIndex(c => c.includes('cta'));
+  const H = itensHerdados(blocks);
+  const itens = H.map(h => (h.own.length ? h.own : h.herd).map(i => i.tipo + ':' + i.chave));
+  // sincronia com o que existe nos vídeos: um take que pede um item (fenda, nylon, 3 peças…) não pode ser mais
+  // longo que os trechos que mostram esse item — senão nenhum cabe e entra outra coisa no lugar
+  const shotsAll = videos ? videos.flatMap(v => v.shots || []).filter(sh => !(sh.problemas || []).includes('pessoa_oposta')) : [];
+  const cacheDur = new Map();
+  const durMaxItem = (i, j) => {
+    if (!shotsAll.length || !itens.slice(i, j + 1).some(x => x.length)) return Infinity;
+    const herd = H[i].own.length ? '' : textoHerdado(H[i].herd);
+    const fala = (herd ? herd + ' ' : '') + blocks.slice(i, j + 1).map(b => b.text).join(' ');
+    if (cacheDur.has(fala)) return cacheDur.get(fala);
+    const sl = { fala };
+    let best = -Infinity, dur = 0;
+    for (const sh of shotsAll) { const l = literalScore(sh, sl); if (l > best + 1e-9) { best = l; dur = 0; } if (l >= best - 1e-9) dur = Math.max(dur, sh.end - sh.start); }
+    // vale só quando existe trecho que mostra de verdade; abaixo disso (lit < 4) não há o que proteger
+    let r = Infinity;
+    if (best >= 4) { let m = 0; for (const sh of shotsAll) if (literalScore(sh, sl) >= Math.max(4, best - 2)) m = Math.max(m, sh.end - sh.start); r = m; }
+    cacheDur.set(fala, r); return r;
+  };
   if (ritmoKey === 'bloco') {
     const slots = []; let i = 0;
     while (i < n) { let j = i; while (j + 1 < n && S[j + 1] - S[i] < R.min) j++; slots.push([i, j]); i = j + 1; }
-    return slots.map(([i, j], k) => makeSlot(k, i, j, blocks, S, cats));
+    return slots.map(([i, j], k) => makeSlot(k, i, j, blocks, S, cats, H));
   }
   const best = new Array(n + 1).fill(Infinity), prev = new Array(n + 1).fill(-1);
   best[0] = 0;
@@ -79,6 +117,8 @@ export function segmentSlots(blocks, audioDur, ritmoKey = 'mov') {
       const minimo = itens.slice(i, j + 1).some(x => x.length) ? Math.min(R.min, 0.4) : R.min;
       if (D < minimo) c += 20 + (minimo - D) * 40;
       if (D > mx) c += 20 + (D - mx) * 12;
+      const dItem = durMaxItem(i, j);
+      if (D > dItem + 0.02) c += 6 + (D - dItem) * 12;
       for (let m = i + 1; m <= j; m++) {
         const novo = cats[m].filter(x => STRONG_CUT.has(x) && !cats[m - 1].includes(x));
         if (novo.length) c += 1.5;
@@ -92,13 +132,14 @@ export function segmentSlots(blocks, audioDur, ritmoKey = 'mov') {
   }
   const ranges = [];
   for (let j = n; j > 0; j = prev[j]) ranges.push([prev[j], j - 1]);
-  return ranges.reverse().map(([i, j], k) => makeSlot(k, i, j, blocks, S, cats));
+  return ranges.reverse().map(([i, j], k) => makeSlot(k, i, j, blocks, S, cats, H));
 }
 
-function makeSlot(k, i, j, blocks, S, cats) {
+function makeSlot(k, i, j, blocks, S, cats, H) {
   const fala = blocks.slice(i, j + 1).map(b => b.text).join(' ');
   const c = []; for (let m = i; m <= j; m++) for (const x of cats[m]) if (!c.includes(x)) c.push(x);
-  return { k, b0: i, b1: j, t0: +S[i].toFixed(3), t1: +S[j + 1].toFixed(3), dur: +(S[j + 1] - S[i]).toFixed(3), fala, cats: c, catsInicio: cats[i] };
+  const herda = H && H[i] && !H[i].own.length && H[i].herd.length ? textoHerdado(H[i].herd) : '';
+  return { k, b0: i, b1: j, t0: +S[i].toFixed(3), t1: +S[j + 1].toFixed(3), dur: +(S[j + 1] - S[i]).toFixed(3), fala, cats: c, catsInicio: cats[i], ...(herda ? { herda } : {}) };
 }
 
 // ---------- 2) escolha dos trechos ----------
@@ -124,16 +165,19 @@ export function freeWindows(shot, used, D, margin = 0.25) {
 
 // correspondência literal fala ↔ imagem: quantidade de peças, cor e parte da peça citadas
 const sa = t => String(t || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
-const fala0 = slot => slot.fala || '';
+export const falaVisual = slot => ((slot.herda ? slot.herda + ' ' : '') + (slot.fala || '')).trim(); // o que a imagem precisa mostrar
+const fala0 = falaVisual;
 const NUM = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, doze: 12 };
 const PECA = '(calcas?|shorts?|bermudas?|pecas?|camisetas?|camisas?|blusas?|regatas?|cuecas?|calcinhas?|meias?|pijamas?|vestidos?|saias?|conjuntos?|cores|modelos?|unidades)';
 export function quantidadeDaFala(fala) {
   const f = sa(fala);
-  let m = new RegExp(`\\b(\\d{1,2}|${Object.keys(NUM).join('|')})\\s+(lindas?\\s+|lindos?\\s+)?${PECA}\\b`).exec(f) || /\bkit (?:de|com) (\d{1,2}|uma|duas|dois|tres|quatro|cinco|seis|oito|dez|doze)\b/.exec(f);
+  const N = `(\\d{1,2}|${Object.keys(NUM).join('|')})`;
+  let m = new RegExp(`\\b${N}\\s+(lindas?\\s+|lindos?\\s+)?${PECA}\\b`).exec(f) || /\bkit (?:de|com) (\d{1,2}|uma|duas|dois|tres|quatro|cinco|seis|oito|dez|doze)\b/.exec(f)
+    || new RegExp(`\\b(?:compre|compra|leve|leva|pague|paga|ganhe|ganha|levando)\\s+${N}\\b`).exec(f); // oferta "compre 3, leve 6"
   if (!m) return null; const v = /^\d+$/.test(m[1]) ? +m[1] : NUM[m[1]]; return v > 1 ? v : null;
 }
 const CORES = [['preto', /\bpret[oa]s?\b/], ['branco', /\bbranc[oa]s?\b/], ['azul', /\bazu(l|is)\b|\bjeans\b/], ['verde', /\bverdes?\b/], ['vermelho', /\bvermelh[oa]s?\b/], ['rosa', /\brosas?\b/], ['cinza', /\bcinzas?\b/], ['bege', /\bbeges?\b|\bnude\b|\bcaqui\b/], ['marrom', /\bmarro(m|ns)\b|\bcaramelo\b/], ['amarelo', /\bamarel[oa]s?\b/], ['laranja', /\blaranjas?\b/], ['vinho', /\bvinho\b|\bbordo\b/]];
-const PARTE_RE = { microfuros: /\b(microfuros?|furinhos?|furos)\b/, cos: /\b(cos|elastico|cintura)\b/, cordao: /\bcordao|cordinha\b/, bolso: /\bbolsos?\b/, fenda: /\bfend(a|inha)\b/, botao: /\bbot(ao|oes)\b/, costura: /\bcostura/, ziper: /\bziper\b/, barra: /\bbarra\b/, forro: /\bforr(o|ad)/, etiqueta: /\betiqueta\b/, tecido: /\b(tecido|malha|textura|toque)\b/ };
+const PARTE_RE = { microfuros: /\b(microfuros?|furinhos?|furos)\b/, cos: /\b(cos|elastico|cintura|franzido)\b/, cordao: /\bcordao|cordinha\b/, bolso: /\bbolsos?\b/, fenda: /\bfend(a|inha)\b/, botao: /\bbot(ao|oes)\b/, costura: /\bcostura/, ziper: /\bziper\b/, barra: /\bbarra\b/, forro: /\bforr(o|ad)/, etiqueta: /\betiqueta\b/, tecido: /\b(tecido|malha|textura|toque)\b/ };
 // ---------- o que a fala manda mostrar ----------
 // Padrão dos criativos de referência: cada item citado ganha o SEU take (3 calças → as 3; "nylon, algodão e lycra"
 // → um take para cada material, sempre num ângulo mais fechado); ritmo igual para qualquer público.
@@ -146,7 +190,12 @@ const CALCADOS = new Set(['tenis', 'rasteirinha', 'sandalia', 'salto', 'bota', '
 const NOME_PARTE = { microfuros: 'nos microfuros', cos: 'no cós/elástico', cordao: 'no cordão', bolso: 'no bolso', fenda: 'na fenda', botao: 'no botão', costura: 'na costura', ziper: 'no zíper', barra: 'na barra', forro: 'no forro', etiqueta: 'na etiqueta', tecido: 'no tecido' };
 const NOME_MAT = { algodao: 'algodão', poliester: 'poliéster', dryfit: 'dry fit', tricot: 'tricô' };
 const NOME_LOOK = { tenis: 'tênis', sandalia: 'sandália', sapato: 'sapato/sapatênis' };
+const _exCache = new Map();
 export function exigencia(fala) {
+  const key = String(fala || ''); const c = _exCache.get(key); if (c) return c;
+  const r = exigencia0(key); if (_exCache.size > 4000) _exCache.clear(); _exCache.set(key, r); return r;
+}
+function exigencia0(fala) {
   const f = sa(fala), itens = [];
   const q = quantidadeDaFala(f); if (q) itens.push({ tipo: 'qtd', chave: 'qtd' + q, rotulo: `as ${q} peças juntas` });
   for (const [k, re] of Object.entries(MATERIAIS)) if (re.test(f)) itens.push({ tipo: 'material', chave: k, rotulo: `close no tecido · ${NOME_MAT[k] || k}` });
@@ -154,31 +203,85 @@ export function exigencia(fala) {
   for (const [c, re] of CORES) if (re.test(f)) itens.push({ tipo: 'cor', chave: c, rotulo: `peça ${c}` });
   for (const [k, re] of Object.entries(LOOK)) if (re.test(f)) itens.push({ tipo: 'look', chave: k, rotulo: CALCADOS.has(k) ? `look com ${NOME_LOOK[k] || k} (pés na tela)` : `look com ${k}` });
   const textura = TEXTURA.test(f);
+  // textura/toque e caimento também são "itens": cada um ganha o seu take ("toque macio" | "e caimento soltinho")
+  if (textura && !itens.some(i => i.tipo === 'material')) itens.push({ tipo: 'textura', chave: 'textura', rotulo: 'close no tecido · mão tocando' });
+  if (CAIMENTO.test(f)) itens.push({ tipo: 'caimento', chave: 'caimento', rotulo: 'peça vestida em movimento · de lado/costas' });
+  if (TAMANHO.test(f)) itens.push({ tipo: 'tamanho', chave: 'tamanho', rotulo: 'corpo inteiro · peça vestida' });
   const close = itens.some(i => i.tipo === 'material' || i.tipo === 'parte') || textura;
-  const angulo = close ? 'close' : itens.some(i => i.tipo === 'look' && CALCADOS.has(i.chave)) ? 'aberto' : itens.some(i => i.tipo === 'qtd') ? 'médio' : null;
+  const angulo = close ? 'close' : itens.some(i => (i.tipo === 'look' && CALCADOS.has(i.chave)) || i.tipo === 'tamanho') ? 'aberto' : itens.some(i => i.tipo === 'qtd') ? 'médio' : null;
   return { itens, close, textura, angulo };
 }
+const CAIMENTO = /\b(caimento|soltinh[oa]s?|solt[oa]s?|nao marca|valoriza\w*|modela\w*|bumbum|silhueta|veste bem)\b/;
+const TAMANHO = /\b(pp|p ao|ao g\d?|g[1-4]|gg|xg|xgg|tamanhos?|numeracao|plus size|do 3[4-8] ao)\b/;
 const ehClose = sh => { const t = sh.tags || []; return t.includes('close_tecido') || t.includes('mao_no_tecido') || t.includes('detalhe') || (sh.partes || []).includes('tecido'); };
 const ehAberto = sh => { const t = sh.tags || []; return t.includes('corpo_inteiro') || t.includes('andando'); };
-export function anguloDoTake(sh) { return ehClose(sh) ? 'close' : ehAberto(sh) ? 'aberto' : (sh.tags || []).includes('meio_corpo') ? 'médio' : '—'; }
+export function anguloDoTake(sh) { const t = sh.tags || []; return ehClose(sh) ? 'close' : ehAberto(sh) ? 'aberto' : t.includes('meio_corpo') || t.includes('segurando_peca') || t.includes('kit_varias') || t.includes('dobrado_pilha') ? 'médio' : '—'; }
+// O quanto o take mostra o TECIDO em si (material/textura). Close de bolso ou cordão mostra a parte, não o
+// tecido: vale menos; mão no bolso enquanto a fala diz "nylon" é o erro clássico (mostra outra coisa).
+function mostraTecido(sh) {
+  const t = sh.tags || [], pt = sh.partes || [];
+  const outraParte = pt.some(p => p !== 'tecido') && !pt.includes('tecido');
+  let s = 0;
+  if (pt.includes('tecido')) s += 3;
+  if (t.includes('close_tecido')) s += outraParte ? 2.5 : 3;
+  if (t.includes('esticando') || t.includes('amassando')) s += 2;
+  if (t.includes('mao_no_tecido')) s += outraParte ? 0 : t.includes('meio_corpo') && !t.includes('esticando') ? 0.75 : 1.5;
+  if (outraParte && !t.includes('close_tecido')) s -= 2;          // mostra bolso/cordão/cós, não o tecido
+  if (ehAberto(sh)) s -= 3;
+  return Math.min(s, 6.5);
+}
+// O quanto o take mostra a peça VESTIDA com caimento (de lado/costas, andando, girando)
+function mostraCaimento(sh) {
+  const t = sh.tags || []; let s = 0;
+  if (t.includes('costas') || t.includes('lateral')) s += 2;
+  if (t.includes('andando') || t.includes('movimento')) s += 1.5;
+  if (t.includes('corpo_inteiro')) s += 1;
+  if (t.includes('close_tecido') || t.includes('segurando_peca')) s -= 2;
+  if ((sh.partes || []).length && t.includes('mao_no_tecido')) s -= 1;   // mão no bolso/cordão: mostra a parte, não o caimento
+  return s;
+}
 
+// o que a fala pede, calculado uma vez por texto (a mesma fala é comparada com centenas de takes)
+const _pedCache = new Map();
+function pedidoDe(texto) {
+  let r = _pedCache.get(texto); if (r) return r;
+  const f = sa(texto);
+  r = { q: quantidadeDaFala(f), cores: CORES.filter(([, re]) => re.test(f)).map(([c]) => c),
+    partes: Object.entries(PARTE_RE).filter(([p, re]) => p !== 'tecido' && re.test(f)).map(([p]) => p), ex: exigencia(texto) };
+  if (_pedCache.size > 4000) _pedCache.clear(); _pedCache.set(texto, r); return r;
+}
 export function literalScore(shot, slot) {
-  const f = sa(slot.fala); let s = 0;
-  const q = quantidadeDaFala(f);
-  if (q && shot.qtd) s += shot.qtd === q ? 7 : (shot.qtd > q ? 1 : -3);
-  else if (q && (shot.tags || []).includes('kit_varias')) s += 1;
-  const cores = (shot.cores && shot.cores.length ? shot.cores : [shot.cor]).map(sa).join(' ');
-  for (const [c, re] of CORES) if (re.test(f)) s += cores.includes(c) || (c === 'azul' && cores.includes('jeans')) ? 3 : -0.5;
-  for (const [p, re] of Object.entries(PARTE_RE)) if (re.test(f)) s += (shot.partes || []).includes(p) ? 3.5 : 0;
-  // material, textura e detalhe pedem ângulo fechado (close); look com calçado pede os pés na tela
-  const ex = exigencia(fala0(slot));
-  const nMat = ex.itens.filter(i => i.tipo === 'material').length, nParte = ex.itens.filter(i => i.tipo === 'parte').length;
-  if (nMat || ex.textura) s += ehClose(shot) ? 4 : ehAberto(shot) ? -2.5 : 0;
-  if (nParte) s += ehClose(shot) ? 1.5 : ehAberto(shot) ? -1.5 : 0;
+  const P = pedidoDe(falaVisual(slot)); let s = 0;
+  const t = shot.tags || [], pt = shot.partes || [];
+  const q = P.q;
+  // quantidade: "3 calças" / "compre 3, leve 6" = as peças juntas na tela; 1 peça só não mostra a oferta
+  if (q) {
+    const n = shot.qtd || (t.includes('kit_varias') || t.includes('dobrado_pilha') ? 2 : 1);
+    s += n === q ? 8 : n > q ? 5 : n >= 2 ? 3 + Math.min(2, n / q * 2) : -4;
+    if (t.includes('dobrado_pilha') && q >= 4) s += 1.5;
+  }
+  if (P.cores.length) {
+    const cores = (shot.cores && shot.cores.length ? shot.cores : [shot.cor]).map(sa).join(' ');
+    for (const c of P.cores) s += cores.includes(c) || (c === 'azul' && cores.includes('jeans')) ? 3 : -0.5;
+  }
+  // parte citada (bolso, cós, cordão, fenda…): o take TEM que mostrar essa parte; mostrar outra parte é erro
+  const partesFala = P.partes;
+  if (partesFala.length) {
+    const tem = partesFala.filter(p => pt.includes(p)).length;
+    if (tem) s += 5 + 1.5 * (tem - 1) + (t.includes('close_tecido') || t.includes('detalhe') || t.includes('mao_no_tecido') ? 1.5 : 0) - (ehAberto(shot) ? 2 : 0);
+    else s += pt.some(p => p !== 'tecido') ? -2.5 : ehAberto(shot) ? -2 : -0.5;
+  }
+  // material e textura: close no TECIDO (mão tocando, esticando), nunca corpo inteiro nem mão no bolso
+  const ex = P.ex;
+  const nMat = ex.itens.filter(i => i.tipo === 'material').length;
+  if (nMat || ex.textura) s += 1.4 * mostraTecido(shot);
+  // lycra/elastano = elasticidade: mãos esticando o tecido mostram o material melhor que qualquer close
+  if (ex.itens.some(i => i.chave === 'lycra')) s += t.includes('esticando') ? 3.5 : 0;
+  if (ex.itens.some(i => i.tipo === 'caimento')) s += 1.2 * mostraCaimento(shot);
+  if (ex.itens.some(i => i.tipo === 'tamanho')) s += t.includes('corpo_inteiro') ? 2.5 : t.includes('meio_corpo') ? 0.5 : ehClose(shot) ? -2 : 0;
   for (const it of ex.itens) if (it.tipo === 'look') {
-    const t = shot.tags || [];
-    if (CALCADOS.has(it.chave)) s += t.includes('calcado') ? 3 : ehAberto(shot) ? 1.5 : ehClose(shot) ? -1.5 : 0;
-    else s += t.includes('meio_corpo') || t.includes('corpo_inteiro') ? 1.5 : ehClose(shot) ? -1 : 0;
+    if (CALCADOS.has(it.chave)) s += t.includes('calcado') ? 4 : ehAberto(shot) ? 2.5 : ehClose(shot) ? -2.5 : -0.5;
+    else s += t.includes('corpo_inteiro') ? 2 : t.includes('meio_corpo') ? 1.5 : ehClose(shot) ? -2 : 0;
   }
   return s;
 }
@@ -236,7 +339,7 @@ export function scoreParts(shot, slot, ctx) {
   for (const t of tags) fala += w[t] || 0;
   const nota = shot.nota ?? (shot.sharp > 14 ? 3.5 : 3);
   let visual = 0.7 * (nota - 3);
-  for (const p of shot.problemas || []) visual -= p === 'pessoa_oposta' ? 8 : p === 'borrado' ? 3 : p === 'transicao' ? 4 : 2;
+  for (const p of shot.problemas || []) visual -= p === 'pessoa_oposta' ? 12 : p === 'borrado' ? 3 : p === 'transicao' ? 4 : 2;
   if (shot.exposicao && shot.exposicao !== 'ok') visual -= 1.5;                    // escuro ou estourado
   if (shot.semDesc) visual -= 4; // o Claude não descreveu: pode ser pessoa do outro público ou ter letreiro
   if (ctx.isFirst) { visual += (nota - 3) * 1.2; if ((shot.problemas || []).length) visual -= 3; }
@@ -266,7 +369,7 @@ export function scoreShot(shot, slot, ctx) { const p = scoreParts(shot, slot, ct
 export const PESO_NOTA = 6;
 export function notaDe(raw) { return Math.max(1, Math.min(99, Math.round(50 + PESO_NOTA * raw))); }
 export function temPistaLiteral(slot) {
-  const f = sa(slot.fala);
+  const f = sa(falaVisual(slot));
   return !!quantidadeDaFala(f) || CORES.some(([, re]) => re.test(f)) || Object.values(PARTE_RE).some(re => re.test(f));
 }
 

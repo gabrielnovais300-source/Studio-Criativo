@@ -1,9 +1,9 @@
 // Claude dentro do app (capacidade "sample"): olha as miniaturas dos planos e descreve cada um;
 // depois monta o plano de takes (grupos de 5 blocos, vídeo + segundos exatos), com justificativa por take.
 // Tudo que vem do Claude é validado no código (sem repetição, dentro do trecho limpo, duração certa).
-import { TAGS, PROBLEMAS, PARTES, freeWindows, literalScore } from './planner.js?v=11';
-import { contactSheet, thumbAt } from './video.js?v=11';
-import { CATEGORIAS } from './text.js?v=11';
+import { TAGS, PROBLEMAS, PARTES, freeWindows, literalScore, exigencia, anguloDoTake, falaVisual } from './planner.js?v=12';
+import { contactSheet, thumbAt } from './video.js?v=12';
+import { CATEGORIAS } from './text.js?v=12';
 
 let _sample;
 export async function getSample() {
@@ -110,7 +110,7 @@ export async function planWithClaude(slots, blocks, videos, { publico = 'M', pro
     id: s.id, video: v.name, inicio: +s.start.toFixed(2), fim: +s.end.toFixed(2), dur: +(s.end - s.start).toFixed(2),
     desc: s.desc || '', tags: s.tags || [], qtd: s.qtd || null, cores: s.cores || (s.cor ? [s.cor] : []), partes: s.partes || [], nota: s.nota ?? null, problemas: s.problemas || [],
   })));
-  const linhas = slots.map(s => `T${s.k + 1} | ${s.t0.toFixed(2)}–${s.t1.toFixed(2)}s (${s.dur.toFixed(2)}s) | blocos ${s.b0 + 1}${s.b1 > s.b0 ? '–' + (s.b1 + 1) : ''} | "${s.fala}"`).join('\n');
+  const linhas = slots.map(s => { const ex = exigencia(falaVisual(s)); const pede = ex.itens.map(i => i.rotulo).join(' + '); return `T${s.k + 1} | ${s.t0.toFixed(2)}–${s.t1.toFixed(2)}s (${s.dur.toFixed(2)}s) | blocos ${s.b0 + 1}${s.b1 > s.b0 ? '–' + (s.b1 + 1) : ''} | "${s.fala}"${pede ? ` | precisa mostrar: ${pede}` : ''}`; }).join('\n');
   const guia = Object.values(CATEGORIAS).map(c => `- ${c.nome}: ${c.mostrar}`).join('\n');
   onStep('O Claude está montando o plano de takes (pode levar 1–2 minutos)…');
   const prompt = `Você é o editor de criativos de anúncio mais exigente do Brasil. Monte o plano de takes de um criativo vertical (9:16) de ${produto || 'moda'} para ${publico === 'H' ? 'homens' : 'mulheres'}${publicoIdade ? ' (' + publicoIdade + ')' : ''}. Os vídeos são considerados SEM áudio: a escolha é só visual.
@@ -166,7 +166,8 @@ export async function escolherVendo(slots, plan, videos, { publico = 'M', produt
           const o = ops[i]; const x = o && sv.get(o.shotId);
           cells.push(x ? { id: `T${k + 1}${LET[i]}`, frames: [thumbAt(x.v, o.in + Math.min(0.15, sl.dur / 4)), thumbAt(x.v, o.in + sl.dur / 2)].filter(Boolean) } : { id: '', frames: [] });
         }
-        linhas.push(`T${k + 1} | ${sl.t0.toFixed(2)}–${sl.t1.toFixed(2)} s (${sl.dur.toFixed(2)} s) | fala: "${sl.fala}"\n` + ops.map((o, i) => `   ${LET[i]}${i === 0 ? ' (atual)' : ''}: ${descr(o)}`).join('\n'));
+        const ex = exigencia(falaVisual(sl)); const pede = ex.itens.map(i => i.rotulo).join(' + ');
+        linhas.push(`T${k + 1} | ${sl.t0.toFixed(2)}–${sl.t1.toFixed(2)} s (${sl.dur.toFixed(2)} s) | fala: "${sl.fala}"${pede ? ` | A IMAGEM PRECISA MOSTRAR: ${pede}${ex.angulo ? ` (ângulo ${ex.angulo})` : ''}` : ''}\n` + ops.map((o, i) => `   ${LET[i]}${i === 0 ? ' (atual)' : ''}: ${descr(o)} · ângulo ${anguloDoTake(sv.get(o.shotId).s)}`).join('\n'));
       }
       imgs.push(await contactSheet(cells, { cols: 4 }));
       linhas.push('');
@@ -177,6 +178,7 @@ Nas imagens, cada LINHA é um take e cada COLUNA uma opção (A = escolha atual,
 
 ${linhas.join('\n')}
 Escolha a melhor opção para CADA take, olhando as imagens:
+0. SINCRONIA É O MAIS IMPORTANTE: quando a linha do take diz "A IMAGEM PRECISA MOSTRAR", escolha a opção cuja IMAGEM (não a descrição) mostra exatamente isso nos 2 quadros — vale mais que beleza, corte casado ou variedade. Ex.: fala "nylon" → close no tecido/mão tocando ou esticando o tecido, nunca mão no bolso; fala "bolsos" → o bolso na tela; "compre 3, leve 6" → várias peças juntas, nunca 1 peça só.
 1. O take mostra LITERALMENTE o que a fala diz naquele momento: quantidade de peças ("3 calças" = 3 peças juntas), cor citada, parte citada (bolso, cós, cordão, tecido…) e ação (andar, agachar, esticar). Lista de itens ("nylon, algodão e lycra", "regata, cropped, tênis") = um take DIFERENTE para cada item, mesmo que seja rápido; material, textura e detalhe (bolso, cós, fenda) sempre em ângulo mais FECHADO (close no tecido/detalhe, mão tocando), nunca corpo inteiro; calçado citado (tênis, rasteirinha) = look com os pés na tela. O ritmo dos cortes é o mesmo para qualquer público (masculino ou feminino): o dos criativos de referência.
 2. O primeiro take do vídeo (T1) prende no 1º segundo: o plano mais forte, nítido, peça vestida e com movimento.
 3. O último take (chamada "Clique em Saiba Mais") mostra o produto de frente, estável e bonito.

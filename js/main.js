@@ -1,19 +1,19 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer } from './text.js?v=11';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=11';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=11';
-import { Montagem, ligarFora } from './podcast-ui.js?v=11';
-import * as asr from './asr.js?v=11';
-import * as ui from './ui.js?v=11';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=11';
-import { exigencia, anguloDoTake, segmentSlots, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=11';
-import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=11';
-import * as el from './eleven.js?v=11';
-import { renderVideo, stickerTimeline } from './render.js?v=11';
-import { valorPorMenos } from './mov.js?v=11';
-import { Preview } from './preview.js?v=11';
-import { renderTimeline, setPlayhead } from './timeline.js?v=11';
-import { makeZip } from './zip.js?v=11';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer } from './text.js?v=12';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=12';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=12';
+import { Montagem, ligarFora } from './podcast-ui.js?v=12';
+import * as asr from './asr.js?v=12';
+import * as ui from './ui.js?v=12';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=12';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=12';
+import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=12';
+import * as el from './eleven.js?v=12';
+import { renderVideo, stickerTimeline } from './render.js?v=12';
+import { valorPorMenos } from './mov.js?v=12';
+import { Preview } from './preview.js?v=12';
+import { renderTimeline, setPlayhead } from './timeline.js?v=12';
+import { makeZip } from './zip.js?v=12';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -550,7 +550,7 @@ function blocosDeCorte() {
     return { ...b, start: +Math.min(Math.max(b.start, w0.start - 0.09), w0.start + fr * 0.5).toFixed(3) };
   });
 }
-const ensureSlots = () => { S.slots = segmentSlots(blocosDeCorte(), S.narration.duration, $('ritmo').value || 'mov'); };
+const ensureSlots = () => { S.slots = segmentSlots(blocosDeCorte(), S.narration.duration, $('ritmo').value || 'mov', S.videos); };
 // takes travados pelo usuário continuam na nova seleção quando o trecho da fala é o mesmo
 function travadosPara(slots, antes = S.slots, plano = S.plan) {
   const L = {};
@@ -644,23 +644,25 @@ function secaoDe(sl, k) { if (k === 0) return 'Gancho'; const c = sl.catsInicio 
 // cada corte: o que pede a fala, o que o take mostra e se bate
 function cortesDoPlano() {
   return S.slots.map((sl, k) => {
-    const p = S.plan[k], sv = p && !p.faltou ? shotById(p.shotId) : null, sh = sv ? sv.s : null, ex = exigencia(sl.fala);
+    const p = S.plan[k], sv = p && !p.faltou ? shotById(p.shotId) : null, sh = sv ? sv.s : null, ex = exigencia(falaVisual(sl));
     const cat = (sl.catsInicio && sl.catsInicio[0]) || (sl.cats || [])[0];
     const mostrar = ex.itens.length ? ex.itens.map(i => i.rotulo).join(' + ') : ex.textura ? 'close no tecido (textura, mão tocando)' : (CATEGORIAS[cat] ? CATEGORIAS[cat].mostrar : 'produto vestido, nítido e com movimento');
     const ang = sh ? anguloDoTake(sh) : '—', faltas = [];
     if (!sh) faltas.push('sem take limpo que caiba aqui');
     if (sh && ex.close && ang !== 'close') faltas.push('a fala pede close e o take não é fechado');
     if (sh) for (const it of ex.itens) {
-      if (it.tipo === 'qtd' && sh.qtd && sh.qtd !== +it.chave.slice(3)) faltas.push(`a fala diz ${it.chave.slice(3)} peças e o take mostra ${sh.qtd}`);
+      if (it.tipo === 'qtd' && sh.qtd && sh.qtd < +it.chave.slice(3)) faltas.push(`a fala diz ${it.chave.slice(3)} peças e o take mostra ${sh.qtd}`);
+      if (it.tipo === 'caimento' && ang === 'close') faltas.push('a fala fala do caimento e o take é um close (mostre a peça vestida, de lado/costas ou andando)');
+      if (it.tipo === 'tamanho' && ang === 'close') faltas.push('a fala cita os tamanhos e o take é um close (mostre a peça vestida de corpo inteiro)');
       if (it.tipo === 'cor' && !((sh.cores || []).concat(sh.cor || []).join(' ').includes(it.chave))) faltas.push(`a fala cita ${it.chave} e o take não mostra`);
-      if (it.tipo === 'parte' && !(sh.partes || []).includes(it.chave)) faltas.push(`o ${it.rotulo.replace('close ', '')} não aparece em destaque`);
+      if (it.tipo === 'parte' && !(sh.partes || []).includes(it.chave)) faltas.push(`a fala cita ${PARTES[it.chave] || it.chave} e o take não mostra isso em destaque`);
     }
     if (ex.itens.length > 1 && ex.itens.every(i => i.tipo === ex.itens[0].tipo) && ex.itens[0].tipo !== 'qtd') faltas.push(`${ex.itens.length} itens no mesmo bloco de legenda: divida o bloco para cada um ganhar o seu take`);
     const corte = k === 0 ? 'abertura' : p && p.fluxo && p.fluxo.pose >= 0.26 ? 'casado (mesmo ângulo, troca de cor)' : 'seco';
     // o porquê em português claro: o motivo do Claude, ou o que a fala pede e o take entrega
     let porque = (p && p.motivo) || '';
     if (sh && (!porque || /mant[eé]m a escolha|pelas regras/i.test(porque))) {
-      const bate = ex.itens.filter(i => (i.tipo === 'qtd' && sh.qtd === +i.chave.slice(3)) || (i.tipo === 'cor' && (sh.cores || []).concat(sh.cor || []).join(' ').includes(i.chave)) || (i.tipo === 'parte' && (sh.partes || []).includes(i.chave)) || ((i.tipo === 'material') && ang === 'close') || i.tipo === 'look');
+      const bate = ex.itens.filter(i => (i.tipo === 'qtd' && sh.qtd === +i.chave.slice(3)) || (i.tipo === 'cor' && (sh.cores || []).concat(sh.cor || []).join(' ').includes(i.chave)) || (i.tipo === 'parte' && (sh.partes || []).includes(i.chave)) || ((i.tipo === 'material' || i.tipo === 'textura') && ang === 'close') || (i.tipo === 'caimento' && ang !== 'close') || (i.tipo === 'tamanho' && ang === 'aberto') || i.tipo === 'look');
       const r = [];
       if (bate.length) r.push('mostra o que a fala cita: ' + bate.map(i => i.rotulo).join(', '));
       else if (ex.textura && ang === 'close') r.push('a fala fala do tecido e o take é um close');
