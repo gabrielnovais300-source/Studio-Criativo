@@ -1,0 +1,1334 @@
+// Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer } from './text.js?v=11';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=11';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=11';
+import { Montagem, ligarFora } from './podcast-ui.js?v=11';
+import * as asr from './asr.js?v=11';
+import * as ui from './ui.js?v=11';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=11';
+import { exigencia, anguloDoTake, segmentSlots, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=11';
+import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=11';
+import * as el from './eleven.js?v=11';
+import { renderVideo, stickerTimeline } from './render.js?v=11';
+import { valorPorMenos } from './mov.js?v=11';
+import { Preview } from './preview.js?v=11';
+import { renderTimeline, setPlayhead } from './timeline.js?v=11';
+import { makeZip } from './zip.js?v=11';
+
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const num = (t, d = 2) => (Math.round(t * 10 ** d) / 10 ** d).toFixed(d).replace('.', ',');
+const S = { publico: 'M', versao: 'C1', narrFiles: null, narrOrigem: '', narrGerada: false, narration: null, words: null, transcript: '', legSrc: '', blocksManual: false,
+  blocks: [], videos: [], slots: [], plan: [], render: null, offer: null, selK: -1, music: null, lastGen: null };
+window.__estudio = S; // ajuda a testar/depurar
+
+// ---------- interface: avisos, progresso, etapas ----------
+function status(id, msg, kind = '') { const e = $(id); e.textContent = msg || ''; e.className = 'status' + (kind ? ' ' + kind : ''); }
+function prog(id, f) { $(id).style.width = `${Math.round(Math.max(0, Math.min(1, f)) * 100)}%`; }
+function toast(msg, kind = '') {
+  const t = document.createElement('div'); t.className = 'toast' + (kind ? ' ' + kind : ''); t.textContent = msg;
+  $('toasts').appendChild(t); setTimeout(() => t.remove(), kind === 'err' ? 9000 : 5000);
+}
+function stepState(s, st) { ui.setEstado(s, { k: st || 'todo', badge: '' }); }
+let curStep = 's1';
+// desfazer/refazer da seleção e da sincronia (cópia do plano inteiro antes de cada mudança)
+const hist = ui.criarHistorico({
+  tirar: () => JSON.stringify({ slots: S.slots, plan: S.plan, ritmo: $('ritmo').value, selK: S.selK }),
+  aplicar: (snap) => { const o = JSON.parse(snap); S.slots = o.slots; S.plan = o.plan; $('ritmo').value = o.ritmo; S.selK = o.selK; if (S.slots.length && S.narration) afterPlan('Voltei a seleção.'); else { S.plan = []; renderBoard(); drawTimeline(); refreshButtons(); } },
+});
+function go(s, focus = false) {
+  curStep = s; ui.mostrar(s, { focar: focus });
+  if (s === 'sp') renderPadrao();
+  if (s === 'sv') renderVisao();
+  if (s === 's4') renderBoard();
+  if (s === 's5') { drawTimeline(); renderSync(); }
+  if (s === 's6') renderQA();
+  if (s !== 's5' && pv) pv.pause();
+}
+$('steps').addEventListener('click', e => { const b = e.target.closest('.step'); if (b) go(b.dataset.s, true); });
+document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go, true); });
+$('btnPadrao').addEventListener('click', () => go('sp', true));
+window.addEventListener('hashchange', () => { const id = ui.idDoHash(location.hash); if (id && id !== curStep) go(id, true); });
+function segInit(id, cb) {
+  $(id).addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    for (const x of $(id).querySelectorAll('button')) x.setAttribute('aria-pressed', x === b ? 'true' : 'false');
+    cb && cb(b.dataset.v, true); save();
+  });
+}
+const segVal = id => $(id).querySelector('[aria-pressed=true]')?.dataset.v;
+function segSet(id, v) { for (const x of $(id).querySelectorAll('button')) x.setAttribute('aria-pressed', x.dataset.v === v ? 'true' : 'false'); }
+function dropZone(labelId, input, onFiles) {
+  const z = $(labelId);
+  z.addEventListener('dragover', e => { e.preventDefault(); z.classList.add('over'); });
+  z.addEventListener('dragleave', () => z.classList.remove('over'));
+  z.addEventListener('drop', e => { e.preventDefault(); z.classList.remove('over'); const f = [...(e.dataTransfer?.files || [])]; if (f.length) onFiles(f); });
+  input.addEventListener('change', () => { const f = [...input.files]; if (f.length) onFiles(f); input.value = ''; });
+}
+
+// tema claro/escuro
+function temaEfetivo() { const t = document.documentElement.dataset.theme; return t || (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); }
+$('btnTema').addEventListener('click', () => {
+  const n = temaEfetivo() === 'dark' ? 'light' : 'dark'; document.documentElement.dataset.theme = n;
+  try { localStorage.setItem('estudio-tema', n); } catch {}
+  drawWave(); drawTimeline();
+});
+
+// ---------- persistência leve (texto e ajustes; arquivos não ficam salvos) ----------
+const FIELDS = ['produto', 'roteiro', 'maxChars', 'advMs', 'preMs', 'postMs', 'minDurMs', 'pausaMin', 'respiro', 'velocidade', 'preco', 'desconto', 'porMenos', 'ofTop', 'ofBig', 'ritmo', 'musVol', 'modelo', 'fps'];
+const manual = new Set(); // ajustes que a pessoa fez à mão (não sobrescrevo)
+function save() {
+  try {
+    const o = { migr10: true, legModo: S.legModo, blocosColados: S.legModo === 'colar' ? $('blocos').value : '', publico: S.publico, versao: S.versao, legenda: segVal('legenda'), paleta: segVal('paleta'), enquadrar: segVal('enquadrar'), modoAudio: segVal('modoAudio'), compactar: $('compactar').checked, cta: $('cta').checked, moldura: $('moldura').checked, autoTag: $('autoTag').checked, voz: $('voz').value, tab: narrTab, manual: [...manual], lastGen: S.lastGen };
+    for (const f of FIELDS) o[f] = $(f).value;
+    localStorage.setItem('estudio-v3', JSON.stringify(o));
+  } catch {}
+}
+function load() {
+  let o = null; try { o = JSON.parse(localStorage.getItem('estudio-v3') || 'null'); } catch {}
+  if (!o) return null;
+  for (const f of FIELDS) if (o[f] !== undefined && $(f)) $(f).value = o[f];
+  if (!o.migr10) $('ritmo').value = 'mov'; // versão 10: o ritmo padrão passa a ser o do .mov do usuário
+  $('compactar').checked = !!o.compactar; $('cta').checked = o.cta !== false; $('moldura').checked = !!o.moldura; $('autoTag').checked = o.autoTag !== false;
+  (o.manual || []).forEach(m => manual.add(m));
+  S.lastGen = o.lastGen || null;
+  if (o.legModo === 'colar') { $('blocos').value = o.blocosColados || ''; }
+  return o;
+}
+document.addEventListener('input', e => { if (e.target.matches('input,textarea,select')) save(); });
+function updateProj() {
+  const p = $('produto').value.trim() || 'Novo criativo';
+  $('projLine').innerHTML = `<b>${esc(p)}</b> · ${esc(S.versao)} · ${S.publico === 'H' ? 'Masculino' : 'Feminino'}`;
+}
+$('produto').addEventListener('input', updateProj);
+
+// ---------- downloads ----------
+let _dl;
+async function downloads() { if (_dl !== undefined) return _dl; try { _dl = window.claude ? await window.claude.use('downloads') : null; } catch { _dl = null; } return _dl; }
+async function saveFile(filename, data, stId) {
+  const d = await downloads();
+  if (d) {
+    try { await d.save({ filename, data }); status(stId, `${filename} salvo.`, 'ok'); toast(`${filename} salvo.`, 'ok'); return; }
+    catch (e) { status(stId, e.code === 'declined' ? 'Download cancelado.' : `Não deu pra salvar (${e.code || e.message}).`, 'err'); return; }
+  }
+  if (window.claude) { status(stId, 'Este visualizador não permite baixar arquivos. Abra o app no Claude pelo computador.', 'err'); return; }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(data instanceof Blob ? data : new Blob([data])); a.download = filename; document.body.appendChild(a); a.click(); a.remove();
+  status(stId, `${filename} baixado.`, 'ok');
+}
+const slug = () => (($('produto').value || 'criativo') + ' ' + S.versao).trim().replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_|_$/g, '');
+
+// ---------- público e versão ----------
+function marcarPessoaOposta() { // depende do público escolhido na edição
+  for (const v of S.videos) for (const s of v.shots) {
+    if (!s.genero) continue;
+    s.problemas = (s.problemas || []).filter(p => p !== 'pessoa_oposta');
+    if ((S.publico === 'M' && s.genero === 'homem') || (S.publico === 'H' && s.genero === 'mulher')) s.problemas.push('pessoa_oposta');
+  }
+}
+function setPublico(v, user) {
+  S.publico = v; segSet('publico', v); document.documentElement.classList.toggle('masc', v === 'H');
+  marcarPessoaOposta(); if (S.videos.length) renderVideos();
+  if (!manual.has('paleta')) segSet('paleta', v === 'H' ? 'verde' : 'rosa');
+  fillVoices(); updateProj();
+  if (user && S.blocks.length && S.slots.length) toast('Público mudou: faça a seleção de novo para os takes respeitarem o público.', '');
+  drawWave(); schedulePreview();
+}
+segInit('publico', (v, user) => setPublico(v, user));
+function setVersao(v) {
+  S.versao = v; segSet('versaoSeg', v);
+  if (!manual.has('legenda')) segSet('legenda', v === 'C2' ? 'caixa_alta' : 'mov');
+  updateProj(); schedulePreview();
+}
+segInit('versaoSeg', v => setVersao(v));
+segInit('legenda', () => { manual.add('legenda'); schedulePreview(); save(); });
+segInit('paleta', () => { manual.add('paleta'); schedulePreview(); save(); });
+segInit('enquadrar', () => { schedulePreview(); save(); });
+
+// ---------- 1) narração ----------
+let narrTab = 'up';
+function setTab(t) {
+  narrTab = t;
+  $('tabGen').setAttribute('aria-selected', t === 'gen'); $('tabUp').setAttribute('aria-selected', t === 'up');
+  $('pGen').hidden = t !== 'gen'; $('pUp').hidden = t !== 'up'; save();
+}
+$('tabGen').addEventListener('click', () => setTab('gen')); $('tabUp').addEventListener('click', () => setTab('up'));
+$('tabGen').parentElement.addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const n = narrTab === 'gen' ? 'up' : 'gen'; setTab(n); $(n === 'gen' ? 'tabGen' : 'tabUp').focus(); } });
+$('modelo').innerHTML = el.MODELOS.map(m => `<option value="${m.id}">${esc(m.nome)}</option>`).join('');
+let extraVoices = [];
+function fillVoices(keep) {
+  const def = el.VOZES_PADRAO[S.publico], other = el.VOZES_PADRAO[S.publico === 'H' ? 'M' : 'H'];
+  const list = [def, ...extraVoices.filter(v => v.voice_id !== def.voice_id && v.voice_id !== other.voice_id), other];
+  const cur = keep || $('voz').value;
+  $('voz').innerHTML = list.map((v, i) => `<option value="${esc(v.voice_id)}">${esc(v.name)}${i === 0 ? ' (padrão)' : ''}</option>`).join('');
+  $('voz').value = keep && list.some(v => v.voice_id === cur) ? cur : def.voice_id;
+}
+function rotStats() {
+  const t = $('roteiro').value; const words = (t.match(/\S+/g) || []).length;
+  $('rotStats').innerHTML = words ? `<span><b>${words}</b> palavras</span><span>≈ <b>${num(words / 2.75, 0)} s</b> de fala</span><span>≈ <b>${el.estimateCredits(t)}</b> créditos</span>` : '';
+}
+$('roteiro').addEventListener('input', rotStats);
+$('btnVozes').addEventListener('click', async () => {
+  $('btnVozes').disabled = true; status('stNarr', 'Buscando vozes em português do Brasil no seu ElevenLabs…');
+  try { extraVoices = await el.listVoices({ gender: S.publico === 'H' ? 'male' : 'female' }); fillVoices($('voz').value); status('stNarr', `${extraVoices.length} vozes carregadas.`, 'ok'); }
+  catch (e) { status('stNarr', el.errorText(e), 'err'); }
+  finally { $('btnVozes').disabled = false; }
+});
+$('voz').addEventListener('change', save);
+$('velocidade').addEventListener('input', () => $('velVal').textContent = num(+$('velocidade').value) + '×');
+$('musVol').addEventListener('input', () => { $('musVolVal').textContent = $('musVol').value + ' dB'; schedulePreview(); });
+
+let genBusy = false;
+async function generateNarration() {
+  const text = $('roteiro').value.trim();
+  if (!text) { setTab('gen'); go('s1', true); toast('Escreva o roteiro para gerar a voz.', 'err'); throw new Error('sem roteiro'); }
+  if (genBusy) throw new Error('já gerando');
+  genBusy = true; $('btnGen').disabled = true; $('btnGenLast').disabled = true; stepState('s1', 'work');
+  try {
+    const r = await el.generate({ text, voice_id: $('voz').value, model_id: $('modelo').value }, (m, f) => { status('stNarr', m); prog('pNarr', f * 0.9); });
+    S.lastGen = { flow_id: r.flow_id, generation_id: r.generation_id, voz: $('voz').selectedOptions[0]?.textContent.replace(' (padrão)', '') || '', quando: Date.now() }; save();
+    $('btnGenLast').hidden = !r.flow_id;
+    await useNarrationFiles([new File([r.bytes], `narracao_elevenlabs.${r.ext}`, { type: r.type })], `ElevenLabs · ${S.lastGen.voz}${r.credits ? ` · ${r.credits} créditos` : ''}`, true);
+  } catch (e) { stepState('s1', 'err'); status('stNarr', el.errorText(e), 'err'); prog('pNarr', 0); throw e; }
+  finally { genBusy = false; $('btnGen').disabled = false; $('btnGenLast').disabled = false; }
+}
+$('btnGen').addEventListener('click', () => generateNarration().catch(() => {}));
+$('btnGenLast').addEventListener('click', async () => {
+  if (!S.lastGen) return; $('btnGenLast').disabled = true; stepState('s1', 'work');
+  try {
+    const r = await el.fetchGeneration(S.lastGen.flow_id, S.lastGen.generation_id, (m, f) => { status('stNarr', m); prog('pNarr', f * 0.9); });
+    await useNarrationFiles([new File([r.bytes], `narracao_elevenlabs.${r.ext}`, { type: r.type })], `ElevenLabs · ${S.lastGen.voz}`, true);
+  } catch (e) { stepState('s1', 'err'); status('stNarr', el.errorText(e), 'err'); }
+  finally { $('btnGenLast').disabled = false; }
+});
+// ---------- montagem dos takes (estilo podcast) ----------
+function setModoAudio(v) {
+  segSet('modoAudio', v);
+  $('narrDropTxt').textContent = S.narration && !mt.takes.length && v === 'pronto' ? $('narrDropTxt').textContent : v === 'takes' ? 'Solte os takes aqui ou clique para escolher' : 'Solte a narração pronta aqui ou clique para escolher';
+  $('narrDropDica').textContent = v === 'takes'
+    ? 'Um arquivo por frase (ex.: os do ElevenLabs). Eu tiro os silêncios, encaixo um no outro com atropelamento e crossfade, e você ajusta na linha do tempo.'
+    : 'MP3, WAV ou M4A já editado: vai direto para a transcrição, sem cortar nada. Vários pedaços entram em ordem de nome.';
+  $('montagem').hidden = v !== 'takes' || !mt.takes.length;
+}
+const roteiroAtual = () => $('mtRoteiro').value.trim() || $('roteiro').value.trim() || blockLines().join(' ');
+const mt = new Montagem({
+  transcrever: (x, sr) => { S.asrDono = 'montagem'; return asr.transcribe(x, sr).finally(() => { S.asrDono = null; }); },
+  roteiro: roteiroAtual,
+  toast,
+  onBaixar: (blob, nome) => saveFile(nome, blob, 'mtStatus'),
+  onUsar: r => useNarrationMix(r).catch(e => { console.error('montagem', e); status('mtStatus', 'Não consegui usar a montagem: ' + (e.message || e), 'err'); }),
+});
+ligarFora(mt); window.__mt = mt; // ajuda a testar/depurar
+$('mtRotBox').addEventListener('toggle', () => { if ($('mtRotBox').open && !$('mtRoteiro').value.trim()) $('mtRoteiro').value = $('roteiro').value.trim() || blockLines().join(' '); });
+segInit('modoAudio', v => setModoAudio(v));
+async function useNarrationMix(r) {
+  if ((S.plan.length || (S.blocks.length && S.blocksManual === false)) && !(await ui.confirmar({ titulo: 'Trocar a narração?', texto: `A legenda encaixada${S.plan.length ? ' e a seleção dos takes' : ''} da narração atual ${S.plan.length ? 'serão refeitas' : 'será refeita'} com a montagem nova.`, ok: 'Usar a montagem' }))) return;
+  let x = r.samples, words = r.words;
+  const vel = +$('velocidade').value;
+  if (Math.abs(vel - 1) > 0.005) { // velocidade das configurações: acelera sem mudar o tom, e as palavras acompanham
+    status('mtStatus', `Ajustando a velocidade (${num(vel)}×) sem mudar o tom…`); await new Promise(res => setTimeout(res, 0));
+    x = timeStretch(x, r.sampleRate, vel); if (words) words = words.map(w => ({ ...w, start: w.start / vel, end: w.end / vel }));
+  }
+  S.narration = { samples: x, sampleRate: r.sampleRate, duration: x.length / r.sampleRate };
+  S.narrFiles = null; S.narrOrigem = `montagem de ${r.takes} takes`; S.narrGerada = false;
+  narracaoPronta(S.narrOrigem, false, false, `Montagem de ${r.takes} takes · ${isFinite(r.lufs) ? num(r.lufs, 1) + ' LUFS' : 'volume original'}`);
+  if (words && words.length) { S.words = words; S.transcript = words.map(w => String(w.word).trim()).join(' ').replace(/\s+/g, ' ').trim(); }
+  status('mtStatus', `Narração montada enviada para a legenda${words ? ' (já com o tempo de cada palavra, transcrito take a take)' : ''}.`, 'ok');
+  if (!pipeRunning) { go('s2', true); alignNow().catch(() => {}); }
+}
+dropZone('dropNarr', $('narrFiles'), async files => {
+  if (segVal('modoAudio') === 'takes') { mt.adicionar(files).catch(e => toast('Não consegui montar os takes: ' + e.message, 'err')); return; }
+  // trocar a narração refaz a legenda e a seleção: confirma antes (não dá para desfazer)
+  if ((S.plan.length || (S.blocks.length && S.blocksManual === false)) && !(await ui.confirmar({ titulo: 'Trocar a narração?', texto: `A legenda encaixada${S.plan.length ? ' e a seleção dos takes' : ''} deste áudio ${S.plan.length ? 'serão refeitas' : 'será refeita'} para o novo áudio. Os vídeos e os blocos colados ficam.`, ok: 'Trocar a narração' }))) return;
+  useNarrationFiles(files, files.length > 1 ? `${files.length} arquivos` : files[0].name, false).catch(() => {});
+});
+$('btnReprocess').addEventListener('click', () => S.narrFiles && useNarrationFiles(S.narrFiles, S.narrOrigem, S.narrGerada, true).catch(() => {}));
+
+async function useNarrationFiles(files, origem, gerada, sameAudio = false) {
+  S.narrFiles = files; S.narrOrigem = origem; S.narrGerada = gerada; stepState('s1', 'work'); prog('pNarr', 0.92);
+  try {
+    S.narration = await buildNarration(files, { compactar: $('compactar').checked, pausaMinMs: +$('pausaMin').value, respiroMs: +$('respiro').value, velocidade: +$('velocidade').value }, m => status('stNarr', m));
+  } catch (e) { stepState('s1', 'err'); status('stNarr', 'Não consegui ler o áudio: ' + e.message, 'err'); throw e; }
+  narracaoPronta(origem, gerada, sameAudio);
+  toast(`Narração pronta (${num(S.narration.duration, 1)} s). Transcrevendo a legenda…`, 'ok');
+  if (!pipeRunning) { go('s2', true); alignNow().catch(() => {}); }
+}
+function narracaoPronta(origem, gerada, sameAudio, rotulo = '') {
+  $('narrPlayer').src = URL.createObjectURL(encodeWav(S.narration.samples, S.narration.sampleRate)); $('narrPlayer').hidden = false;
+  if (!rotulo) { $('narrDropTxt').textContent = gerada ? 'Narração gerada no ElevenLabs' : `${origem} · trocar arquivo`; $('dropNarr').classList.add('has'); }
+  prog('pNarr', 1); status('stNarr', `Narração pronta: ${num(S.narration.duration)} s · ${rotulo || origem}.`, 'ok');
+  { const pk = picoDb(S.narration.samples); const regs = speechRegions(S.narration.samples, S.narration.sampleRate, { minSilMs: 150 }); const voz = regs.reduce((a, [x, y]) => a + y - x, 0);
+    $('narrInfo').innerHTML = `<dt>Duração</dt><dd>${num(S.narration.duration, 2)} s</dd><dt>Fala</dt><dd>${num(voz, 1)} s de voz · ${regs.length} trechos</dd><dt>Pico</dt><dd>${num(pk, 1)} dBFS</dd><dt>Origem</dt><dd>${esc(gerada ? 'ElevenLabs' : origem)}</dd>${S.narrFiles ? `<dt>Arquivos</dt><dd>${S.narrFiles.length}</dd>` : ""}`;
+    $('narrResumo').textContent = `${num(S.narration.duration, 2)} s · ${regs.length} trechos de fala`; }
+  S.words = null; S.transcript = ''; S.transcriptFix = ''; S.blocks = []; fitCache = null; S.slots = []; S.plan = []; S.render = null;
+  if (!sameAudio) S.blocksManual = S.legModo === 'colar' && blockLines().length > 0;
+  $('btnReprocess').disabled = !S.narrFiles; drawWave(); stepState('s1', 'done'); ['s2', 's4', 's5', 's6'].forEach(s => stepState(s)); refreshButtons();
+}
+function drawWave() {
+  const c = $('wave'), g = c.getContext('2d'); const W = c.width, H = c.height;
+  g.clearRect(0, 0, W, H); if (!S.narration) return;
+  const css = getComputedStyle(document.documentElement);
+  const acc = css.getPropertyValue('--acc-tx').trim() || '#c80f5c';
+  const regs = speechRegions(S.narration.samples, S.narration.sampleRate), dur = S.narration.duration;
+  g.fillStyle = temaEfetivo() === 'dark' ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.04)'; for (const [a, b] of regs) g.fillRect(a / dur * W, 0, (b - a) / dur * W, H);
+  const p = peaks(S.narration.samples, W); g.fillStyle = acc;
+  for (let i = 0; i < W; i++) { const h = Math.max(1, p[i] * H * 0.95); g.fillRect(i, (H - h) / 2, 1, h); }
+}
+
+// ---------- 2) legenda (do roteiro, se a voz foi gerada dele; senão, da transcrição do áudio) ----------
+const blockLines = () => $('blocos').value.split('\n').map(s => s.trim()).filter(Boolean);
+// modo da legenda: transcrever do áudio, ou colar os blocos prontos (o app só encaixa na fala)
+S.legModo = 'transcrever';
+function setLegModo(v) {
+  S.legModo = v; segSet('legModo', v);
+  for (const e of document.querySelectorAll('.soTranscrever')) e.hidden = v === 'colar';
+  $('btnAlign').textContent = v === 'colar' ? 'Encaixar na fala' : 'Transcrever e encaixar';
+  $('legAjuda').textContent = v === 'colar' ? 'Cole o roteiro inteiro já dividido: uma linha = um bloco, exatamente como deve aparecer. Eu não mudo nenhuma palavra, só acho o tempo de cada uma na narração.' : 'Uma linha = um bloco. A ordem das palavras nunca muda.';
+  $('blocos').placeholder = v === 'colar' ? 'Mulher!\nVocê\nvai arrasar\ncom esse kit\n…' : '';
+  if (v === 'colar') { S.blocksManual = true; S.legSrc = 'manual'; } else { S.blocksManual = false; }
+  save();
+}
+segInit('legModo', v => { setLegModo(v); if (v === 'transcrever' && S.narration) { S.blocksManual = false; alignNow().catch(() => {}); } });
+const normW = t => stripAccents(String(t).toLowerCase()).replace(/[^a-z0-9]+/g, '');
+function splitText(t) { return splitBlocks(t, { maxChars: +$('maxChars').value || 14, publico: 'M' }); }
+$('btnSplit').addEventListener('click', () => {
+  const base = blockLines().join(' ') || S.transcript; if (!base) return;
+  $('blocos').value = splitText(base).join('\n'); save();
+  if (S.words && S.narration) applyAlignment(true).then(() => status('stAlign', 'Blocos divididos de novo e encaixados na fala.', 'ok'));
+});
+asr.onProgress(p => {
+  if (S.asrDono === 'montagem') { if (p.stage === 'modelo') status('mtStatus', p.cached ? 'Modelo de transcrição já estava guardado no navegador.' : `Baixando o modelo de transcrição (só na 1ª vez)… ${Math.round(p.frac * 100)}%`); return; }
+  if (p.stage === 'modelo') { prog('pAlign', p.frac * 0.6); status('stAlign', p.cached ? 'Modelo de transcrição já estava guardado no navegador.' : `Baixando o modelo de transcrição (só na 1ª vez)… ${Math.round(p.frac * 100)}%`); }
+  else if (p.stage === 'iniciando') { prog('pAlign', 0.62); status('stAlign', 'Iniciando a transcrição…'); }
+  else if (p.stage === 'transcrevendo') { prog('pAlign', 0.66 + 0.24 * (p.frac || 0)); status('stAlign', p.recuperando ? `Conferindo trechos com voz que ficaram sem palavra (${p.recuperando})…` : p.partes > 1 ? `Transcrevendo a narração (parte ${p.parte} de ${p.partes})…` : 'Transcrevendo a narração…'); }
+});
+function calib() { return { advanceMs: +$('advMs').value, prerollMs: +$('preMs').value, postrollMs: +$('postMs').value, minDurMs: +$('minDurMs').value, quantizeMs: 10 }; }
+// encaixe: cada palavra do texto ganha o tempo em que é falada (alinhamento forçado por trecho)
+let fitCache = null;
+async function fitLines(lines) {
+  const key = lines.join('\n') + '|' + S.narration.duration + '|' + (S.words ? S.words.length : 0);
+  if (fitCache && fitCache.key === key) return fitCache;
+  const r = await asr.encaixar(S.narration.samples, S.narration.sampleRate, lines, S.words, m => status('stAlign', m));
+  fitCache = { key, ...r }; return fitCache;
+}
+async function applyAlignment(refresh = false) {
+  const lines = blockLines(); const dur = S.narration.duration;
+  const r = await fitLines(lines);
+  const cal = calibrateCapcut(r.blocks, dur, calib());
+  S.blocks = cal.map((b, i) => ({ ...b, words: r.blocks[i].words, matchedFrac: r.blocks[i].matchedFrac, cats: categoriasDaFala(b.text) }));
+  if (refresh) {
+    renderSrtTable(); analyzeSpeech();
+    if (S.plan.length) { S.slots = []; S.plan = []; S.sync = []; stepState('s4'); stepState('s5'); stepState('s6'); renderBoard(); toast('A legenda mudou: faça a seleção dos takes de novo.', ''); }
+    refreshButtons(); schedulePreview();
+  }
+  return { ok: r.okFrac, asr: r.asrFrac };
+}
+let alignBusy = null;
+async function alignNow() {
+  if (alignBusy) return alignBusy;
+  if (!S.narration) { status('stAlign', 'Envie a narração na etapa 1 primeiro.', 'err'); throw new Error('sem narração'); }
+  if (S.legModo === 'colar' && !blockLines().length) { status('stAlign', 'Cole os blocos da legenda (uma linha por bloco) e clique em Encaixar na fala.', 'err'); stepState('s2'); throw new Error('sem blocos'); }
+  if (S.legModo === 'colar') {
+    S.blocksManual = true;
+    // colou um parágrafo inteiro numa linha só? divide essas linhas longas no padrão (as outras ficam como estão)
+    const ls = blockLines(), longas = ls.filter(l => l.length > 40).length;
+    if (longas) { $('blocos').value = ls.flatMap(l => l.length > 40 ? splitText(l) : [l]).join('\n'); toast(`Dividi ${longas} linha${longas > 1 ? 's longas' : ' longa'} em blocos de legenda.`, ''); }
+  }
+  $('btnAlign').disabled = true; ui.ocupado($('btnAlign'), true); prog('pAlign', 0.02); stepState('s2', 'work');
+  alignBusy = (async () => {
+    try {
+      if (!S.words) { const r = await asr.transcribe(S.narration.samples, S.narration.sampleRate); S.words = r.words; S.transcript = String(r.text || '').replace(/\s+/g, ' ').trim(); }
+      prog('pAlign', 0.95);
+      const rot = $('roteiro').value.trim();
+      let cob;
+      if (S.blocksManual && blockLines().length) { cob = (await applyAlignment()).asr; S.legSrc = S.legSrc || 'manual'; }
+      else {
+        // texto: o roteiro (se a voz foi gerada dele) ou a transcrição; o Claude revisa e divide no estilo do exemplo
+        const usarRoteiro = S.narrGerada && rot;
+        let texto = usarRoteiro ? rot : S.transcript; $('trocasNote').hidden = true; let viaClaude = false;
+        if (aiOk && $('revisar').checked) {
+          status('stAlign', usarRoteiro ? 'O Claude está dividindo a legenda…' : 'O Claude está revisando e dividindo a legenda…'); prog('pAlign', 0.96);
+          try {
+            const r = await legendaComClaude(texto, { produto: $('produto').value, publico: S.publico, revisar: !usarRoteiro });
+            if (r.ok) {
+              $('blocos').value = r.blocos.join('\n'); viaClaude = true; S.transcriptFix = !usarRoteiro;
+              const n = r.trocas.length; $('trocasNote').hidden = !n;
+              $('trocasNote').textContent = n ? `O Claude corrigiu ${n} trecho${n > 1 ? 's' : ''} que o reconhecimento ouviu errado: ${r.trocas.slice(0, 12).map(([a, b]) => `"${a}" → "${b}"`).join(', ')}${n > 12 ? '…' : ''}.` : '';
+            }
+          } catch (e) { toast('Não deu para usar o Claude na legenda: ' + errorText(e), 'err'); }
+        }
+        if (!viaClaude) $('blocos').value = splitText(texto).join('\n');
+        cob = (await applyAlignment()).asr; S.legSrc = usarRoteiro ? 'roteiro' : 'transcricao';
+        if (cob < 0.6 && viaClaude) { $('blocos').value = splitText(texto).join('\n'); cob = (await applyAlignment()).asr; }
+        if (usarRoteiro && cob < 0.6) { $('blocos').value = splitText(S.transcript).join('\n'); cob = (await applyAlignment()).asr; S.legSrc = 'transcricao'; }
+      }
+      $('legFonte').textContent = { roteiro: 'Texto: do roteiro', transcricao: S.transcriptFix ? 'Texto: transcrito do áudio e revisado' : 'Texto: transcrito do áudio', manual: 'Texto: o seu (só encaixo na fala)' }[S.legSrc] || '';
+      const issues = validateCoverage(S.blocks, S.narration.duration);
+      renderSrtTable(); analyzeSpeech(); prog('pAlign', 1); stepState('s2', 'done'); refreshButtons(); save();
+      const fracas = S.blocks.filter(b => (b.matchedFrac ?? 1) < 0.5).length;
+      status('stAlign', `${S.blocks.length} blocos encaixados na fala, palavra por palavra${fracas ? ` · confira os ${fracas} blocos marcados` : ' · todos com o tempo confirmado'}${issues.length ? ' · ' + issues.join(' ') : ''}`, issues.length ? 'err' : 'ok');
+      toast(`Legenda pronta: ${S.blocks.length} blocos.`, 'ok');
+      schedulePreview();
+    } catch (e) { stepState('s2', 'err'); status('stAlign', 'Falha na transcrição: ' + e.message, 'err'); prog('pAlign', 0); throw e; }
+    finally { $('btnAlign').disabled = false; ui.ocupado($('btnAlign'), false); alignBusy = null; refreshButtons(); }
+  })();
+  return alignBusy;
+}
+$('btnAlign').addEventListener('click', () => { if (S.legModo !== 'colar') S.words = null; fitCache = null; alignNow().catch(() => {}); });
+for (const id of ['advMs', 'preMs', 'postMs', 'minDurMs']) $(id).addEventListener('change', () => { if (S.words && S.narration) applyAlignment(true); });
+$('blocos').addEventListener('change', () => {
+  S.blocksManual = true; S.legSrc = 'manual'; $('legFonte').textContent = 'Texto: o seu (só encaixo na fala)';
+  if (S.words && S.narration) { status('stAlign', 'Encaixando os seus blocos na fala…'); applyAlignment(true).then(() => status('stAlign', `Seus ${S.blocks.length} blocos foram encaixados na fala.`, 'ok')).catch(e => status('stAlign', 'Falha ao encaixar: ' + e.message, 'err')); }
+  else if (S.narration) alignNow().catch(() => {});
+});
+$('btnImportSrt').addEventListener('click', () => $('srtFile').click());
+$('srtFile').addEventListener('change', async () => {
+  const f = $('srtFile').files[0]; if (!f) return;
+  const bl = parseSrt(await f.text());
+  if (!bl.length) { status('stAlign', 'Não achei blocos nesse SRT.', 'err'); return; }
+  const dur = S.narration ? S.narration.duration : bl[bl.length - 1].end;
+  S.blocks = bl.map(b => ({ ...b, words: null, cats: categoriasDaFala(b.text) }));
+  if (Math.abs(S.blocks[S.blocks.length - 1].end - dur) > 0.05) S.blocks[S.blocks.length - 1].end = dur;
+  $('blocos').value = bl.map(b => b.text).join('\n'); S.blocksManual = true; S.legSrc = 'manual'; $('legFonte').textContent = 'Texto: do SRT enviado';
+  renderSrtTable(); analyzeSpeech(); stepState('s2', 'done'); refreshButtons();
+  status('stAlign', `SRT importado: ${bl.length} blocos.`, 'ok'); $('srtFile').value = '';
+});
+function renderSrtTable() {
+  $('tblSrt').querySelector('tbody').innerHTML = S.blocks.map((b, i) => {
+    const lv = b.matchedFrac === undefined ? '' : b.matchedFrac >= 0.8 ? 'alta' : b.matchedFrac >= 0.5 ? 'media' : 'baixa';
+    const conf = lv ? `<span class="conf ${lv}"><svg aria-hidden="true"><use href="#${NIVEL_ICO[lv]}"/></svg>${NIVEL_TXT[lv]}</span>` : '—';
+    const curto = b.end - b.start < 0.2 - 1e-3;
+    return `<tr class="${lv === 'baixa' ? 'bad' : lv === 'media' || curto ? 'warn' : ''}"><td class="num">${i + 1}</td><td class="num">${fmtSrtTime(b.start)}</td><td class="num">${fmtSrtTime(b.end)}</td><td class="num">${num(b.end - b.start)} s</td><td>${esc(b.text)}</td><td>${conf}</td><td><button class="btn sm" data-play="${i}" aria-label="Ouvir bloco ${i + 1}">▶</button></td></tr>`;
+  }).join('');
+  const ws = S.blocks.flatMap(b => b.words || []), ok = ws.filter(w => w.ok !== false).length;
+  $('srtResumo').textContent = S.blocks.length ? `${S.blocks.length} blocos · ${ws.length ? Math.round(100 * ok / ws.length) + '% das palavras confirmadas · ' : ''}${S.blocks.filter(b => (b.matchedFrac ?? 1) < 0.5).length} para conferir` : '';
+}
+let stopAt = null;
+$('tblSrt').addEventListener('click', e => {
+  const b = e.target.closest('[data-play]'); if (!b || !S.narration) return;
+  const bl = S.blocks[+b.dataset.play]; const p = $('narrPlayer');
+  p.currentTime = bl.start; stopAt = bl.end; p.play().catch(() => {});
+});
+$('narrPlayer').addEventListener('timeupdate', () => { if (stopAt !== null && $('narrPlayer').currentTime >= stopAt) { $('narrPlayer').pause(); stopAt = null; } });
+$('btnCopySrt').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText(toSrt(S.blocks)); status('stAlign', 'SRT copiado. Cole num arquivo .srt e importe no CapCut.', 'ok'); }
+  catch { status('stAlign', 'O navegador não deixou copiar.', 'err'); }
+});
+$('btnZipSrt').addEventListener('click', async () => saveFile(`${slug()}_legenda.zip`, await makeZip([{ name: `${slug()}.srt`, data: toSrt(S.blocks) }]), 'stAlign'));
+
+// o que a narração fala → selos (preço, desconto, oferta, CTA)
+function analyzeSpeech() {
+  const t = S.blocks.map(b => b.text).join(' ') || $('roteiro').value;
+  const o = detectOffer(t); S.offer = o;
+  const items = [];
+  const li = (ok, title, detail) => items.push(`<li class="${ok ? 'yes' : 'no'}"><span class="ic" aria-hidden="true">${ok ? '✓' : '!'}</span><div><b>${esc(title)}</b><br><em>${detail}</em></div></li>`);
+  if (!t.trim()) { $('found').innerHTML = '<li><span class="ic" aria-hidden="true">·</span><div><em>Aparece depois da transcrição.</em></div></li>'; return; }
+  li(!!o.preco, o.preco ? 'Preço' : 'Preço exato não encontrado', o.preco ? `<span class="sel">R$ ${esc(o.preco)}</span>"${esc(o.precoTrecho)}"` : 'Sem selo de preço (dá para preencher à mão no vídeo final).');
+  if (o.desconto) li(true, 'Desconto', `<span class="sel">${esc(o.desconto)}% OFF</span>"${esc(o.descontoTrecho)}"`);
+  if (o.oferta) li(true, 'Oferta', `<span class="sel">${esc(o.oferta.top)} · ${esc(o.oferta.big)}</span>"${esc(o.ofertaTrecho)}"`);
+  li(o.cta, o.cta ? 'Clique em Saiba Mais' : 'Sem "Clique em Saiba Mais" na fala', o.cta ? `<span class="sel">${esc(o.ctaTop || 'CLIQUE EM')} SAIBA MAIS</span>entra em "${esc(o.ctaTrecho)}"` : 'O selo entra nos últimos 2,6 s mesmo assim.');
+  for (const a of o.avisos.filter(a => !/Saiba Mais/.test(a))) items.push(`<li class="no"><span class="ic" aria-hidden="true">!</span><div><em>${esc(a)}</em></div></li>`);
+  $('found').innerHTML = items.join('');
+  applyOffer();
+}
+function applyOffer(force = false) {
+  const o = S.offer; if (!o) return;
+  const set = (id, v) => { if (force || !manual.has(id)) $(id).value = v || ''; };
+  set('preco', o.preco); set('desconto', o.desconto); set('porMenos', o.menosDe); set('ofTop', o.oferta?.top); set('ofBig', o.oferta?.big);
+  const bits = [o.preco && `preço R$ ${o.preco}`, o.desconto && `${o.desconto}% OFF`, o.menosDe && `por menos de R$ ${o.menosDe}`, o.oferta && `${o.oferta.top} / ${o.oferta.big}`].filter(Boolean);
+  $('autoNote').textContent = bits.length ? `Preenchido com o que a narração fala: ${bits.join(' · ')}.` : 'A narração não cita preço nem oferta: esses selos ficam de fora (ou preencha à mão).';
+  if (['preco', 'desconto', 'porMenos', 'ofTop', 'ofBig'].some(x => manual.has(x))) { $('autoNote').append(' Você mudou à mão: '); const b = document.createElement('button'); b.className = 'btn sm'; b.textContent = 'voltar para o que a narração fala'; b.onclick = () => { ['preco', 'desconto', 'porMenos', 'ofTop', 'ofBig'].forEach(x => manual.delete(x)); applyOffer(true); save(); schedulePreview(); }; $('autoNote').appendChild(b); }
+  schedulePreview();
+}
+for (const id of ['preco', 'desconto', 'porMenos', 'ofTop', 'ofBig']) $(id).addEventListener('input', () => { manual.add(id); schedulePreview(); });
+
+// ---------- 3) vídeos e takes ----------
+const CROPS = [['C', 'Centro'], ['L', 'Cortar esquerda (texto)'], ['R', 'Cortar direita (texto)'], ['Z', 'Zoom no centro']];
+let vidFilesSel = [];
+dropZone('dropVid', $('vidFiles'), files => {
+  vidFilesSel = files.filter(f => /^video\//.test(f.type) || /\.(mp4|mov|webm|m4v)$/i.test(f.name));
+  $('vidDropTxt').textContent = `${vidFilesSel.length} vídeos · trocar`; $('dropVid').classList.add('has');
+  analyzeNow().then(() => { if ($('autoTag').checked && aiImages && !pipeRunning) tagNow().catch(() => {}); }).catch(() => {});
+});
+$('btnAnalyze').addEventListener('click', () => analyzeNow().catch(() => {}));
+let anaBusy = null;
+async function analyzeNow() {
+  if (anaBusy) return anaBusy;
+  const files = vidFilesSel; if (!files.length) { status('stVid', 'Escolha os vídeos.', 'err'); throw new Error('sem vídeos'); }
+  $('btnAnalyze').disabled = true; prog('pVid', 0); stepState('s3', 'work');
+  anaBusy = (async () => {
+    const keep = new Map(S.videos.map(v => [v.name + v.file.size, v]));
+    const out = []; let done = 0; const queue = files.slice(), total = files.length; const fails = [];
+    const worker = async () => {
+      while (queue.length) {
+        const f = queue.shift(); const old = keep.get(f.name + f.size);
+        if (old) { out.push(old); done++; continue; }
+        try {
+          const a = await analyzeVideo(f, fr => { prog('pVid', (done + fr) / total); status('stVid', `Separando os takes de ${f.name} (${done + 1} de ${total})…`); });
+          out.push({ ...a, file: f, crop: a.overlay ? a.overlay.crop : 'C' });
+        } catch (e) { fails.push(`${f.name}: ${e.message}`); }
+        done++; prog('pVid', done / total);
+      }
+    };
+    try {
+      // um vídeo por vez: com dois ao mesmo tempo o navegador pula quadros e efeitos curtos do Douyin (zoom, borrão)
+      // passam entre duas amostras — a análise fica um pouco mais lenta, mas nenhum corte escapa
+      await worker();
+      out.sort((a, b) => files.indexOf(a.file) - files.indexOf(b.file));
+      out.forEach((v, i) => { const id = 'V' + (i + 1); if (v.id !== id) { v.id = id; v.shots = v.shots.map((s, j) => ({ ...s, id: `${id}-S${j + 1}` })); } });
+      S.videos = out; marcarParecidos(S.videos); S.plan = []; S.slots = []; S.render = null;
+      renderVideos(); stepState('s3', out.length ? 'done' : 'err'); ['s4', 's5', 's6'].forEach(x => stepState(x)); S.sync = []; renderBoard(); refreshButtons();
+      const nShots = out.reduce((n, v) => n + v.shots.length, 0), seg = out.reduce((n, v) => n + v.shots.reduce((m, s) => m + s.end - s.start, 0), 0);
+      status('stVid', `${out.length} vídeos · ${nShots} takes limpos · ${num(seg, 0)} s de imagem aproveitável.${fails.length ? ' Não li: ' + fails.join('; ') : ''}`, fails.length ? 'err' : 'ok');
+      toast(`${out.length} vídeos analisados: ${nShots} takes limpos.`, 'ok');
+      if (!out.length) throw new Error('nenhum vídeo lido');
+    } finally { $('btnAnalyze').disabled = false; anaBusy = null; }
+  })();
+  return anaBusy;
+}
+let vidFiltro = 'todos';
+segInit('vidFiltro', v => { vidFiltro = v; $('vidList').dataset.filtro = v; });
+function renderVideos() {
+  $('vidList').className = 'vlist'; $('vidList').dataset.filtro = vidFiltro;
+  $('vidBar').hidden = !S.videos.length;
+  const ex = (s) => [s.sharp > 14 ? '<span class="tag ok">nítido</span>' : '', s.motion > 0.06 ? '<span class="tag">movimento</span>' : '', s.exposicao && s.exposicao !== 'ok' ? `<span class="tag warn">${esc(s.exposicao)}</span>` : '', (s.parecidos || []).length ? `<span class="tag" title="Quase igual a ${esc(s.parecidos.join(', '))}">parecido</span>` : ''].join('');
+  $('vidList').innerHTML = S.videos.map(v => {
+    const rej = v.rejeitados || []; const aprove = v.shots.reduce((m, s) => m + s.end - s.start, 0);
+    const itens = [...v.shots.map(s => ({ t: s.start, html: `<div class="shot" title="${esc(s.desc || '')}"><img src="${thumbAt(v, (s.start + s.end) / 2) || ''}" alt="Take ${esc(s.id)}" loading="lazy"><b>${esc(s.id.split('-')[1])}</b> ${num(s.start, 1)}–${num(s.end, 1)} s<br>
+      ${s.qtd > 1 ? `<span class="tag">${s.qtd} peças</span>` : ''}${(s.partes || []).slice(0, 2).map(q => `<span class="tag">${esc(PARTES[q] || q)}</span>`).join('')}${(s.tags || []).slice(0, 2).map(t => `<span class="tag">${esc(TAGS[t] || t)}</span>`).join('')}${(s.problemas || []).map(q => `<span class="tag bad">${esc(PROBLEMAS[q] || q)}</span>`).join('')}${ex(s)}</div>` })),
+      ...rej.map(r => ({ t: r.start, html: `<div class="shot off"><img src="${thumbAt(v, (r.start + r.end) / 2) || ''}" alt="Trecho descartado" loading="lazy"><b>${num(r.start, 1)}–${num(r.end, 1)} s</b><br><span class="why">${esc(r.motivos.map(m => MOTIVOS[m] || m).join(', '))}</span></div>` }))].sort((a, b) => a.t - b.t);
+    return `<div class="vcard"><div class="vhead"><div><b>${esc(v.id)}</b> · ${esc(v.name)} <span class="meta">· ${num(v.duration, 1)} s · ${v.shots.length} takes usáveis (${num(aprove, 1)} s) · ${rej.length} trechos descartados${v.overlay && v.overlay.crop !== 'C' ? ' · letreiro na borda: enquadrei no lado limpo' : ''}</span></div>
+    <label class="inl m0">Enquadramento <select data-crop="${esc(v.id)}" style="width:auto">${CROPS.map(([k, n]) => `<option value="${k}"${v.crop === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div>
+    <div class="shots">${itens.map(x => x.html).join('')}</div></div>`;
+  }).join('');
+  // resumo no inspetor
+  const nS = S.videos.reduce((n, v) => n + v.shots.length, 0), seg = S.videos.reduce((n, v) => n + v.shots.reduce((m, s) => m + s.end - s.start, 0), 0);
+  const mot = {}; for (const v of S.videos) for (const r of v.rejeitados || []) for (const m of r.motivos) mot[m] = (mot[m] || 0) + 1;
+  const desc = S.videos.reduce((n, v) => n + v.shots.filter(s => s.desc).length, 0);
+  const mx = Math.max(1, ...Object.values(mot));
+  $('takesResumo').innerHTML = S.videos.length ? `<div class="kpis"><div class="kpi"><b>${nS}</b><span>takes usáveis</span></div><div class="kpi"><b>${num(seg, 0)} s</b><span>de imagem limpa</span></div><div class="kpi"><b>${desc}</b><span>descritos pelo Claude</span></div></div>
+    <b class="sm">Descartados por motivo</b><div class="hbars">${Object.entries(mot).sort((a, b) => b[1] - a[1]).map(([m, n]) => `<div class="hbar"><span class="lab"><span>${esc(MOTIVOS[m] || m)}</span></span><span class="v">${n}</span><span class="tr"><i class="bad" style="width:${100 * n / mx}%"></i></span></div>`).join('') || '<p class="mute sm">Nenhum trecho descartado.</p>'}</div>` : '<p class="mute">Envie os vídeos para ver quantos takes servem.</p>';
+  $('vidLegenda').textContent = S.videos.length ? `${nS} usáveis · ${Object.values(mot).reduce((a, b) => a + b, 0)} descartados` : '';
+}
+$('vidList').addEventListener('change', e => {
+  const sel = e.target.closest('[data-crop]'); if (!sel) return;
+  const v = S.videos.find(x => x.id === sel.dataset.crop); if (v) { v.crop = sel.value; schedulePreview(); }
+});
+async function tagNow() {
+  $('btnTag').disabled = true; prog('pVid', 0.05); stepState('s3', 'work');
+  try {
+    const res = await tagShots(S.videos, { publico: S.publico, produto: $('produto').value, onStep: m => status('stVid', m) });
+    let n = 0;
+    for (const v of S.videos) for (const s of v.shots) {
+      const r = res[s.id]; delete s.semDesc; if (!r) continue; n++; Object.assign(s, r);
+    }
+    // o que ficou sem descrição (mesmo depois de pedir de novo) só entra se não houver outra opção
+    if (n) for (const v of S.videos) for (const s of v.shots) if (!res[s.id]) s.semDesc = true;
+    marcarPessoaOposta();
+    renderVideos(); prog('pVid', 1); stepState('s3', 'done');
+    const tot = S.videos.reduce((k, v) => k + v.shots.length, 0), sem = n ? tot - n : 0;
+    status('stVid', `O Claude descreveu ${n} takes (peças, cores, partes e ação).${sem ? ` ${sem} ${sem === 1 ? 'ficou' : 'ficaram'} sem descrição e só ${sem === 1 ? 'entra' : 'entram'} se faltar opção.` : ''}`, 'ok'); toast(`O Claude descreveu ${n} takes.`, 'ok');
+  } catch (e) { stepState('s3', 'done'); status('stVid', errorText(e), 'err'); prog('pVid', 0); throw e; }
+  finally { $('btnTag').disabled = !(aiImages && S.videos.length); }
+}
+$('btnTag').addEventListener('click', () => tagNow().catch(() => {}));
+
+// ---------- 4) edição ----------
+$('ritmo').innerHTML = Object.entries(RITMOS).map(([k, r]) => `<option value="${k}">${esc(r.nome)}</option>`).join('');
+$('ritmo').value = 'mov';
+function canPlan(stId = 'stPlan') {
+  if (!S.narration || !S.blocks.length) { status(stId, 'Faça a narração e a legenda (etapas 1 e 2) primeiro.', 'err'); return false; }
+  if (!S.videos.length) { status(stId, 'Envie os vídeos crus na etapa 3 primeiro.', 'err'); return false; }
+  return true;
+}
+// os cortes caem no começo da 1ª palavra de cada bloco (no máximo 90 ms antes, nunca depois de 1 quadro):
+// assim cada take entra junto com a fala, mesmo quando a legenda precisou ficar um pouco mais na tela
+function blocosDeCorte() {
+  const fr = 1 / (+$('fps').value || 60);
+  return S.blocks.map((b, i) => {
+    const w0 = (b.words || []).find(w => w && w.start != null && w.ok !== false);
+    if (!w0 || i === 0) return b;
+    return { ...b, start: +Math.min(Math.max(b.start, w0.start - 0.09), w0.start + fr * 0.5).toFixed(3) };
+  });
+}
+const ensureSlots = () => { S.slots = segmentSlots(blocosDeCorte(), S.narration.duration, $('ritmo').value || 'mov'); };
+// takes travados pelo usuário continuam na nova seleção quando o trecho da fala é o mesmo
+function travadosPara(slots, antes = S.slots, plano = S.plan) {
+  const L = {};
+  plano.forEach((p, k) => {
+    if (!p || p.faltou || !p.travado || !antes[k]) return;
+    const j = slots.findIndex(x => Math.abs(x.t0 - antes[k].t0) < 0.005 && Math.abs(x.t1 - antes[k].t1) < 0.005);
+    if (j >= 0) L[j] = { shotId: p.shotId, in: p.in, fonte: p.fonte, motivo: p.motivo, travado: true, confClaude: p.confClaude, rejeitados: p.rejeitados };
+  });
+  return L;
+}
+function lockedFromPlan(except = new Set()) {
+  const L = {}; S.plan.forEach((p, k) => { if (p && !p.faltou && !except.has(k)) L[k] = { shotId: p.shotId, in: p.in, fonte: p.fonte, motivo: p.motivo, travado: p.travado, confClaude: p.confClaude, rejeitados: p.rejeitados, motivoRegras: p.motivoRegras }; });
+  return L;
+}
+function planRules(marcar = true) {
+  if (!canPlan()) throw new Error('faltam etapas');
+  if (marcar) hist.marcar('Seleção pelas regras');
+  const antes = S.slots, plano = S.plan; ensureSlots();
+  S.plan = planDeterministic(S.slots, S.videos, { locked: travadosPara(S.slots, antes, plano) });
+  afterPlan('Seleção feita pelas regras do padrão (sem o Claude).');
+}
+async function planClaude() { // só texto (quando a conta não deixa mandar imagens)
+  if (!canPlan()) throw new Error('faltam etapas');
+  hist.marcar('Seleção com o Claude');
+  const antes = S.slots, plano = S.plan; ensureSlots(); $('btnPlan').disabled = true; ui.ocupado($('btnPlan'), true); prog('pPlan', 0.1); stepState('s4', 'work');
+  try {
+    const ans = await planWithClaude(S.slots, S.blocks, S.videos, { publico: S.publico, produto: $('produto').value, onStep: m => status('stPlan', m) });
+    const { locked, rejeitados } = acceptClaudePlan(ans, S.slots, S.videos);
+    S.plan = planDeterministic(S.slots, S.videos, { locked: { ...locked, ...travadosPara(S.slots, antes, plano) } }); prog('pPlan', 1);
+    afterPlan(`Seleção com o Claude: ${Object.keys(locked).length} de ${S.slots.length} takes escolhidos por ele${rejeitados.length ? `, ${rejeitados.length} corrigidos pelas regras (repetição, trecho curto ou imagem que não mostrava o que a fala cita)` : ''}.`);
+  } catch (e) { stepState('s4', 'err'); status('stPlan', errorText(e), 'err'); prog('pPlan', 0); throw e; }
+  finally { $('btnPlan').disabled = false; ui.ocupado($('btnPlan'), false); refreshButtons(); }
+}
+// O Claude escolhe OLHANDO: as regras montam uma seleção sem repetição e as 3 melhores alternativas de
+// cada take; o Claude vê as 4 opções de cada take (de 5 em 5 blocos) e escolhe; o código garante que
+// nenhum trecho se repete (quem tem mais confiança fica com o trecho disputado).
+async function planVendo() {
+  if (!canPlan()) throw new Error('faltam etapas');
+  hist.marcar('Seleção com o Claude');
+  const antes = S.slots, plano = S.plan; ensureSlots(); $('btnPlan').disabled = true; ui.ocupado($('btnPlan'), true); prog('pPlan', 0.06); stepState('s4', 'work');
+  try {
+    const L0 = travadosPara(S.slots, antes, plano);
+    S.plan = planDeterministic(S.slots, S.videos, { locked: L0 }); enrichPlan(S.plan, S.slots, S.videos);
+    renderBoard(); prog('pPlan', 0.15);
+    const res = await escolherVendo(S.slots, S.plan, S.videos, { publico: S.publico, produto: $('produto').value, onStep: m => status('stPlan', m), onParcial: r => prog('pPlan', 0.15 + 0.8 * Object.keys(r).length / Math.max(1, S.slots.length)) });
+    const L = { ...L0 }; const usado = {};
+    for (const [k, l] of Object.entries(L)) { const sv = shotById(l.shotId); if (sv) (usado[sv.v.id] = usado[sv.v.id] || []).push([l.in, l.in + S.slots[k].dur]); }
+    const ordem = Object.keys(res).map(Number).filter(k => !L[k] && S.slots[k]).sort((a, b) => res[b].confClaude - res[a].confClaude);
+    let trocas = 0, vistos = 0;
+    for (const k of ordem) {
+      const r = res[k], dur = S.slots[k].dur, iv = usado[r.videoId] || (usado[r.videoId] = []);
+      if (iv.some(([a, b]) => r.in < b + 0.25 && r.in + dur > a - 0.25) || Object.values(L).some(l => l.shotId === r.shotId)) continue; // nunca o mesmo take duas vezes
+      iv.push([r.in, r.in + dur]); vistos++; if (r.opcao !== 'A') trocas++;
+      L[k] = { shotId: r.shotId, in: r.in, fonte: 'Claude', motivo: r.motivo || 'Escolha do Claude olhando as opções', confClaude: r.confClaude, motivoRegras: S.plan[k] && S.plan[k].motivo };
+    }
+    S.plan = planDeterministic(S.slots, S.videos, { locked: L }); prog('pPlan', 1);
+    afterPlan(`O Claude olhou as opções de ${vistos} de ${S.slots.length} takes e trocou ${trocas} por uma melhor; nenhum trecho se repete.`);
+    ui.anunciar(`Seleção pronta: ${S.slots.length} takes, ${vistos} escolhidos pelo Claude.`);
+  } catch (e) { stepState('s4', 'err'); status('stPlan', errorText(e), 'err'); prog('pPlan', 0); throw e; }
+  finally { $('btnPlan').disabled = false; ui.ocupado($('btnPlan'), false); refreshButtons(); }
+}
+async function planBest() {
+  const nManual = S.plan.filter(p => p && p.fonte === 'manual' && !p.travado).length;
+  if (nManual && !(await ui.confirmar({ titulo: 'Selecionar de novo?', texto: `Você trocou ${nManual} take${nManual > 1 ? 's' : ''} à mão. Uma nova seleção substitui essas trocas (os travados ficam). Dá para voltar com Desfazer.`, ok: 'Selecionar de novo' }))) return;
+  if (aiImages) { try { await planVendo(); return; } catch (e) { if (e && e.code === 'cancelled') throw e; toast('O Claude não respondeu agora; a seleção foi feita pelas regras.', ''); } }
+  else if (aiOk) { try { await planClaude(); return; } catch { toast('O Claude não respondeu agora; a seleção foi feita pelas regras.', ''); } }
+  planRules(false);
+}
+$('btnPlan').addEventListener('click', () => planBest().catch(() => {}));
+$('btnPlanRules').addEventListener('click', () => { try { planRules(); } catch {} });
+$('ritmo').addEventListener('change', () => { if (S.plan.length) { try { planRules(); } catch {} } });
+function afterPlan(msg) {
+  enrichPlan(S.plan, S.slots, S.videos);
+  S.render = null; S.selK = Math.min(Math.max(S.selK, 0), S.slots.length - 1);
+  computeSync();
+  renderPlanTable(); renderBoard(); drawTimeline(); renderValidation(); renderSync(); renderQA(); refreshButtons(); selectTake(S.selK, false);
+  if (curStep === 'sv') renderVisao();
+  const iss = validatePlan(S.plan, S.slots, S.videos, S.narration.duration);
+  const bad = iss.some(i => i.tipo === 'erro');
+  const baixos = S.plan.filter(p => p && !p.faltou && p.conf < 50).length;
+  ui.setEstado('s4', { k: bad ? 'err' : baixos ? 'warn' : 'done', badge: bad ? 'Com erro' : baixos ? `${baixos} para revisar` : 'Pronta' });
+  const sy = syncResumo(); ui.setEstado('s5', { k: sy.ba ? 'err' : sy.wa ? 'warn' : 'done', badge: sy.ba + sy.wa ? `${sy.ba + sy.wa} cortes fora` : 'Tudo no tempo' });
+  stepState('s6');
+  status('stPlan', msg + (bad ? ' Veja a conferência na Sincronia.' : ' Sem repetição, tudo coberto.'), bad ? 'err' : 'ok');
+  schedulePreview(true); save();
+}
+// ---------- visão geral: o que é falado × o que é mostrado, corte a corte ----------
+const fmtTc = t => { const m = Math.floor(t / 60), x = t - m * 60; return `${String(m).padStart(2, '0')}:${x.toFixed(2).padStart(5, '0').replace('.', ',')}`; };
+const SECOES = [['gancho', 'Gancho'], ['kit', 'Oferta / kit'], ['preco', 'Preço'], ['tecido', 'Material'], ['toque', 'Toque'], ['detalhe', 'Detalhes'], ['cintura', 'Cintura / ajuste'], ['caimento', 'Caimento'], ['look', 'Look'], ['urgencia', 'Urgência'], ['cta', 'Chamada final']];
+function secaoDe(sl, k) { if (k === 0) return 'Gancho'; const c = sl.catsInicio && sl.catsInicio.length ? sl.catsInicio : sl.cats || []; for (const [id, nome] of SECOES) if (c.includes(id)) return nome; return 'Benefícios'; }
+// cada corte: o que pede a fala, o que o take mostra e se bate
+function cortesDoPlano() {
+  return S.slots.map((sl, k) => {
+    const p = S.plan[k], sv = p && !p.faltou ? shotById(p.shotId) : null, sh = sv ? sv.s : null, ex = exigencia(sl.fala);
+    const cat = (sl.catsInicio && sl.catsInicio[0]) || (sl.cats || [])[0];
+    const mostrar = ex.itens.length ? ex.itens.map(i => i.rotulo).join(' + ') : ex.textura ? 'close no tecido (textura, mão tocando)' : (CATEGORIAS[cat] ? CATEGORIAS[cat].mostrar : 'produto vestido, nítido e com movimento');
+    const ang = sh ? anguloDoTake(sh) : '—', faltas = [];
+    if (!sh) faltas.push('sem take limpo que caiba aqui');
+    if (sh && ex.close && ang !== 'close') faltas.push('a fala pede close e o take não é fechado');
+    if (sh) for (const it of ex.itens) {
+      if (it.tipo === 'qtd' && sh.qtd && sh.qtd !== +it.chave.slice(3)) faltas.push(`a fala diz ${it.chave.slice(3)} peças e o take mostra ${sh.qtd}`);
+      if (it.tipo === 'cor' && !((sh.cores || []).concat(sh.cor || []).join(' ').includes(it.chave))) faltas.push(`a fala cita ${it.chave} e o take não mostra`);
+      if (it.tipo === 'parte' && !(sh.partes || []).includes(it.chave)) faltas.push(`o ${it.rotulo.replace('close ', '')} não aparece em destaque`);
+    }
+    if (ex.itens.length > 1 && ex.itens.every(i => i.tipo === ex.itens[0].tipo) && ex.itens[0].tipo !== 'qtd') faltas.push(`${ex.itens.length} itens no mesmo bloco de legenda: divida o bloco para cada um ganhar o seu take`);
+    const corte = k === 0 ? 'abertura' : p && p.fluxo && p.fluxo.pose >= 0.26 ? 'casado (mesmo ângulo, troca de cor)' : 'seco';
+    // o porquê em português claro: o motivo do Claude, ou o que a fala pede e o take entrega
+    let porque = (p && p.motivo) || '';
+    if (sh && (!porque || /mant[eé]m a escolha|pelas regras/i.test(porque))) {
+      const bate = ex.itens.filter(i => (i.tipo === 'qtd' && sh.qtd === +i.chave.slice(3)) || (i.tipo === 'cor' && (sh.cores || []).concat(sh.cor || []).join(' ').includes(i.chave)) || (i.tipo === 'parte' && (sh.partes || []).includes(i.chave)) || ((i.tipo === 'material') && ang === 'close') || i.tipo === 'look');
+      const r = [];
+      if (bate.length) r.push('mostra o que a fala cita: ' + bate.map(i => i.rotulo).join(', '));
+      else if (ex.textura && ang === 'close') r.push('a fala fala do tecido e o take é um close');
+      if (k === 0) r.push('o plano mais forte para prender no 1º segundo');
+      if (corte.startsWith('casado')) r.push('continua o movimento do take anterior com outra cor (corte casado)');
+      if (!r.length) r.push(`melhor nota visual entre as opções livres (${sh.desc || 'take limpo'})`);
+      porque = r.join('; ');
+    }
+    return { k, sl, p, sv, sh, ex, mostrar, ang, faltas, corte, porque, secao: secaoDe(sl, k) };
+  });
+}
+// seções do índice: trechos de "benefícios" soltos entram na seção anterior
+function secoesDe(C) {
+  const sec = [];
+  for (const c of C) {
+    const u = sec[sec.length - 1], nome = c.secao === 'Benefícios' && u ? u.nome : c.secao;
+    if (u && u.nome === nome) { u.fim = c.sl.t1; u.cortes.push(c); } else sec.push({ nome, ini: c.sl.t0, fim: c.sl.t1, k: c.k, cortes: [c] });
+  }
+  return sec;
+}
+function renderVisao() {
+  const box = $('visao'); if (!box) return;
+  const est = id => ui.estado(id) || { k: 'todo' };
+  const passos = ui.ETAPAS.map(e => { const x = est(e.id); return `<button class="vg-step ${x.k}" data-go="${e.id}"><b>${e.n}</b><span>${esc(e.nome)}</span><small>${esc(x.sum || ({ done: 'Pronta', work: 'Trabalhando…', warn: 'Com avisos', err: 'Com erro' }[x.k] || 'A fazer'))}</small></button>`; }).join('');
+  const temPlano = S.plan.length && S.slots.length;
+  $('btnGuia').disabled = !temPlano;
+  const R = RITMOS[$('ritmo').value] || RITMOS.mov;
+  const kpi = (n, l) => `<div class="vg-kpi"><b>${n}</b><span>${l}</span></div>`;
+  let html = `<div class="vg-steps">${passos}</div>`;
+  if (!temPlano) {
+    html += `<div class="card vg-vazio"><h3>Ainda não tem corte para mostrar</h3><p class="mute">Faça a narração, a legenda e envie os vídeos crus. Na seleção, cada frase vira um take: o que a narradora fala aparece na tela — 3 peças citadas, 3 peças mostradas; material citado, close no tecido; e o ritmo é o dos seus criativos de referência (~1 s por take), igual para qualquer público.</p></div>`;
+    box.innerHTML = html; return;
+  }
+  const C = cortesDoPlano(), durs = S.slots.map(s => s.dur), media = durs.reduce((a, b) => a + b, 0) / durs.length;
+  const comFalta = C.filter(c => c.faltas.length).length, closes = C.filter(c => c.ex.close).length, closesOk = C.filter(c => c.ex.close && c.ang === 'close').length;
+  html += `<div class="vg-kpis">${kpi(num(S.narration.duration, 1) + ' s', 'duração')}${kpi(C.length, 'cortes')}${kpi(num(media, 2) + ' s', 'corte médio')}${kpi('~' + num(R.alvo, 1) + ' s', 'ritmo das referências')}${kpi(`${closesOk}/${closes}`, 'closes pedidos')}${kpi(comFalta ? comFalta : '✓', comFalta ? 'cortes para revisar' : 'tudo casado')}</div>`;
+  // índice por seção
+  const sec = secoesDe(C);
+  html += `<div class="vg-indice" role="navigation" aria-label="Seções do vídeo">${sec.map((x, i) => `<a href="#vg-c${x.k}">[${String(i).padStart(2, '0')}] ${esc(x.nome)} <small>${fmtTc(x.ini)}–${fmtTc(x.fim)}</small></a>`).join('')}</div>`;
+  html += `<ol class="vg-lista">${C.map(c => {
+    const img = c.sv ? thumbAt(c.sv.v, c.p.in + c.sl.dur / 2) : '';
+    return `<li class="vg-corte${c.faltas.length ? ' falta' : ''}" id="vg-c${c.k}">
+      <div class="vg-tc"><b>${c.k + 1}</b><span>${fmtTc(c.sl.t0)}</span><small>${num(c.sl.dur, 2)} s</small></div>
+      <div class="vg-img">${img ? `<img src="${img}" alt="Take ${esc(c.p.shotId)}" loading="lazy">` : '<i>sem take</i>'}</div>
+      <div class="vg-txt"><p class="vg-fala">“${esc(c.sl.fala)}”</p>
+        <dl><dt>Mostrar</dt><dd>${esc(c.mostrar)}</dd><dt>Take</dt><dd>${c.sh ? `${esc(c.p.shotId)} · ${esc(c.sh.desc || c.sv.v.name)}` : '—'}</dd>
+        <dt>Ângulo</dt><dd>${esc(c.ang)}${c.ex.angulo ? ` <span class="mute">(pede ${esc(c.ex.angulo)})</span>` : ''}</dd><dt>Corte</dt><dd>${esc(c.corte)}</dd>
+        <dt>Por quê</dt><dd>${esc(c.porque || '—')}</dd></dl>
+        ${c.faltas.length ? `<p class="vg-aviso">⚠ ${esc(c.faltas.join(' · '))} <button class="btn sm" data-vg-trocar="${c.k}">Ver opções</button></p>` : ''}</div></li>`;
+  }).join('')}</ol>`;
+  box.innerHTML = html;
+}
+$('visao').addEventListener('click', e => { const b = e.target.closest('[data-vg-trocar]'); if (!b) return; go('s4', true); selectTake(+b.dataset.vgTrocar, true); });
+// guia de edição em texto (o formato do seu documento de referência), para o editor seguir sem dúvida
+function guiaEdicao() {
+  const C = cortesDoPlano(), R = RITMOS[$('ritmo').value] || RITMOS.mov, prod = $('produto').value.trim() || 'Criativo';
+  const durs = S.slots.map(s => s.dur), media = durs.reduce((a, b) => a + b, 0) / durs.length;
+  const L = [], linha = '═'.repeat(64), fina = '─'.repeat(64);
+  L.push(linha, `GUIA DE EDIÇÃO — ${prod} · ${S.versao}`, linha, '', 'ÍNDICE DAS SEÇÕES', fina);
+  const sec = secoesDe(C);
+  sec.forEach((x, i) => L.push(`[${String(i).padStart(2, '0')}] ${x.nome.padEnd(28)} ${fmtTc(x.ini)} – ${fmtTc(x.fim)}`));
+  L.push(fina, '', 'VISÃO GERAL', fina, `Duração total     : ${num(S.narration.duration, 2)} s`, `Cortes            : ${C.length}`, `Corte médio       : ${num(media, 2)} s`, `Ritmo             : ${R.nome} — igual para qualquer público`, `Plataforma        : Meta Ads (Reels/Stories, 9:16)`, `Narração          : ${S.narrOrigem || '—'}`, fina, '');
+  sec.forEach((x, i) => {
+    L.push('━'.repeat(64), `[SEÇÃO ${String(i).padStart(2, '0')} — ${x.nome.toUpperCase()}]`, '━'.repeat(64));
+    for (const c of x.cortes) {
+      L.push(`CORTE ${c.k + 1}`, `  TIMECODE      ${fmtTc(c.sl.t0)} – ${fmtTc(c.sl.t1)}`, `  FALA          “${c.sl.fala}”`, `  MOSTRAR       ${c.mostrar}`,
+        `  TAKE          ${c.sh ? `${c.p.shotId} (${c.sv.v.name}, de ${num(c.p.in, 2)} s) · ${c.sh.desc || ''}` : 'FALTA TAKE'}`, `  CORTE         ${c.corte}`, `  DURAÇÃO       ${num(c.sl.dur, 2)} s`, `  ÂNGULO        ${c.ang}${c.ex.angulo ? ` (a fala pede ${c.ex.angulo})` : ''}`,
+        `  POR QUÊ       ${c.porque || '—'}`);
+      if (c.faltas.length) L.push(`  ⚠ ATENÇÃO     ${c.faltas.join('; ')}`);
+      L.push('');
+    }
+  });
+  const ok = (b, t) => `[${b ? 'x' : ' '}] ${t}`;
+  const usados = S.plan.filter(p => p && !p.faltou).map(p => p.shotId);
+  L.push(linha, 'CONFERÊNCIA', linha,
+    ok(C.every(c => c.sh), 'Toda fala tem um take que mostra o que é dito'),
+    ok(!C.some(c => c.faltas.some(f => /peças/.test(f))), 'Quantidade citada = quantidade mostrada'),
+    ok(C.filter(c => c.ex.close).every(c => c.ang === 'close'), 'Material, textura e detalhe em close'),
+    ok(new Set(usados).size === usados.length, 'Nenhum take repetido'),
+    ok(media <= R.alvo * 1.35, `Ritmo do padrão das referências (~${num(R.alvo, 1)} s por take)`),
+    ok(C.length && C[C.length - 1].sh, 'Chamada final com o produto de frente e estável'), linha, '');
+  const gaps = C.filter(c => c.faltas.length);
+  L.push('TAKES QUE FALTAM OU PEDEM REVISÃO', fina, ...(gaps.length ? gaps.map(c => `Corte ${c.k + 1} (${fmtTc(c.sl.t0)}) “${c.sl.fala}”: ${c.faltas.join('; ')}. Precisa de: ${c.mostrar}.`) : ['Nenhum: todo corte mostra o que a fala diz.']), linha);
+  return L.join('\n');
+}
+window.__guia = () => guiaEdicao(); // ajuda a testar
+$('btnGuia').addEventListener('click', () => { if (!S.plan.length) return; saveFile(`${slug()}_guia_de_edicao.txt`, new Blob([guiaEdicao()], { type: 'text/plain;charset=utf-8' }), 'stPlan'); });
+function shotById(id) { for (const v of S.videos) for (const s of v.shots) if (s.id === id) return { s, v }; return null; }
+function renderPlanTable() {
+  const rows = []; let lastGroup = -1;
+  S.slots.forEach((sl, k) => {
+    const g = Math.floor(sl.b0 / 5);
+    if (g !== lastGroup) { lastGroup = g; rows.push(`<tr class="grp"><td colspan="9">Blocos ${g * 5 + 1}–${Math.min(S.blocks.length, g * 5 + 5)} da legenda</td></tr>`); }
+    const p = S.plan[k]; const sv = p && !p.faltou ? shotById(p.shotId) : null; const img = sv ? thumbAt(sv.v, p.in + sl.dur / 2) : '';
+    rows.push(`<tr class="${!sv ? 'warn' : ''}${k === S.selK ? ' cur' : ''}" data-row="${k}"><td class="num">${k + 1}</td><td class="num">${num(sl.t0)}–${num(sl.t1)} s<br><small class="mute">${num(sl.dur)} s</small></td><td class="num">${sl.b0 + 1}${sl.b1 > sl.b0 ? '–' + (sl.b1 + 1) : ''}</td><td>${esc(sl.fala)}</td>
+      <td>${sv ? esc(sv.v.name) + `<br><small class="mute">${esc(p.shotId)}</small>` : '<b>faltou</b>'}</td><td class="num">${sv ? `${num(p.in)}–${num(p.out)} s` : '—'}</td>
+      <td>${img ? `<img class="thumb" src="${img}" alt="">` : ''}</td><td>${p ? esc(p.motivo || '') : ''}${p && p.fonte ? `<br><small class="mute">${esc(p.fonte)}</small>` : ''}</td><td><button class="btn sm" data-swap="${k}" aria-label="Trocar o take ${k + 1}">Trocar</button></td></tr>`);
+  });
+  $('tblPlan').querySelector('tbody').innerHTML = rows.join('');
+}
+function renderValidation() {
+  const iss = validatePlan(S.plan, S.slots, S.videos, S.narration.duration); $('validCard').hidden = false;
+  const durs = S.slots.map(s => s.dur).sort((a, b) => a - b); const med = durs.length ? durs[durs.length >> 1] : 0;
+  const vids = new Set(S.plan.filter(p => p && !p.faltou).map(p => p.videoId)).size;
+  const lit = S.plan.filter(p => p && /A fala diz/.test(p.motivo || '')).length;
+  const items = [`${S.slots.length} takes · take mediano ${num(med)} s (referências: 1,17 s) · ${vids} vídeos diferentes`];
+  if (lit) items.push(`${lit} takes mostram exatamente o que a fala cita (quantidade, cor ou parte da peça).`);
+  if (!iss.length) items.push('✔ Nenhum trecho repetido, nenhum buraco, nenhum take em transição.');
+  for (const i of iss) items.push(`${i.tipo === 'erro' ? '✖' : '⚠'} ${i.msg}`);
+  $('validList').innerHTML = items.map(t => `<li>${esc(t)}</li>`).join('');
+}
+function selectTake(k, seekTo = true) {
+  S.selK = k; const info = $('takeInfo');
+  for (const el of document.querySelectorAll('#selBoard .slot')) el.setAttribute('aria-selected', +el.dataset.k === k ? 'true' : 'false');
+  for (const b of document.querySelectorAll('#trTk .tk')) b.setAttribute('aria-pressed', +b.dataset.k === k ? 'true' : 'false');
+  for (const r of document.querySelectorAll('#tblPlan tr[data-row]')) r.classList.toggle('cur', +r.dataset.row === k);
+  const sl = S.slots[k]; if (!sl) { info.innerHTML = '<h3>Take selecionado</h3><p class="mute">Clique num take da linha do tempo.</p>'; return; }
+  const p = S.plan[k]; const sv = p && !p.faltou ? shotById(p.shotId) : null;
+  info.innerHTML = `<h3>Take ${k + 1} de ${S.slots.length}</h3>
+    ${sv ? `<div class="imgs"><img class="thumb" src="${thumbAt(sv.v, p.in) || ''}" alt="Primeiro quadro"><img class="thumb" src="${thumbAt(sv.v, p.out - 0.05) || ''}" alt="Último quadro"></div>` : ''}
+    <dl><dt>No criativo</dt><dd>${num(sl.t0)} → ${num(sl.t1)} s (${num(sl.dur)} s)</dd><dt>Fala</dt><dd>bloco${sl.b1 > sl.b0 ? 's' : ''} ${sl.b0 + 1}${sl.b1 > sl.b0 ? '–' + (sl.b1 + 1) : ''}: "${esc(sl.fala)}"</dd>
+    <dt>Vídeo</dt><dd>${sv ? `${esc(sv.v.name)} <span class="mute">(${esc(p.shotId)})</span>` : '<b>sem vídeo</b>'}</dd><dt>Trecho</dt><dd>${sv ? `${num(p.in, 3)} → ${num(p.out, 3)} s` : '—'}</dd>
+    <dt>Por quê</dt><dd>${esc(p?.motivo || '—')}${p?.fonte ? ` <span class="mute">· ${esc(p.fonte)}</span>` : ''}</dd>
+    ${S.sync && S.sync[k] ? `<dt>Corte</dt><dd>${num(S.sync[k].corte, 3)} s · fala em ${num(S.sync[k].fala, 3)} s · <span class="conf ${S.sync[k].st === 'ok' ? 'alta' : S.sync[k].st === 'wa' ? 'media' : 'baixa'}">${S.sync[k].d > 0 ? '+' : ''}${Math.round(S.sync[k].d * 1000)} ms</span></dd>` : ''}</dl>
+    ${sv ? `<p class="mute xs mt10">Mover de onde sai a imagem (o corte continua preso na fala):</p><div class="duo"><button class="btn sm" id="tiMenos" aria-label="Começar o trecho 1 quadro antes">−1 quadro</button><button class="btn sm" id="tiMais" aria-label="Começar o trecho 1 quadro depois">+1 quadro</button></div>` : ''}
+    <div class="duo mt8"><button class="btn sm" id="tiPlay">Ver este take</button><button class="btn sm pri" id="tiSwap">Trocar take</button></div><div class="duo mt8">
+    <button class="btn sm" id="tiPrev" aria-label="Take anterior" ${k === 0 ? 'disabled' : ''}>← Anterior</button><button class="btn sm" id="tiNext" aria-label="Próximo take" ${k >= S.slots.length - 1 ? 'disabled' : ''}>Próximo →</button></div>`;
+  $('tiPlay').onclick = () => { pv.seek(sl.t0 + 0.001).then(() => pv.play()); };
+  $('tiSwap').onclick = () => openPicker(k);
+  if ($('tiMenos')) { const fr = 1 / (+$('fps').value || 60); $('tiMenos').onclick = () => ajustarEntrada(k, -fr); $('tiMais').onclick = () => ajustarEntrada(k, fr); }
+  $('tiPrev').onclick = () => selectTake(k - 1); $('tiNext').onclick = () => selectTake(k + 1);
+  if (seekTo && pv) pv.seek(sl.t0 + 0.001);
+}
+$('tblPlan').addEventListener('click', e => { const b = e.target.closest('[data-swap]'); if (b) { openPicker(+b.dataset.swap); return; } const r = e.target.closest('tr[data-row]'); if (r) selectTake(+r.dataset.row); });
+
+// ---------- quadro de seleção (etapa 4) ----------
+const sa = t => stripAccents(String(t || '').toLowerCase());
+const PISTA_RE = /^(\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|doze|kit|calcas?|shorts?|bermudas?|pecas?|camisetas?|camisas?|blusas?|regatas?|cuecas?|calcinhas?|meias?|pijamas?|vestidos?|saias?|conjuntos?|pret[oa]s?|branc[oa]s?|azu(l|is)|jeans|verdes?|vermelh[oa]s?|rosas?|bege|nude|caqui|marrom|cinzas?|laranjas?|amarel[oa]s?|roxos?|lilas|vinho|bolsos?|cos|elastico|cintura|cordao|cordinha|fendas?|botao|botoes|costuras?|tecido|zipers?|ziper|forro|bojo|alcas?|renda|microfuros)$/;
+const NUM_RE = /^(\d+|um|uma|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|doze)$/;
+function marcarPistas(fala) {
+  const toks = String(fala).split(/(\s+)/), core = toks.map(t => sa(t).replace(/[^a-z0-9]/g, ''));
+  return toks.map((tok, i) => {
+    const c = core[i]; if (!c) return esc(tok);
+    const prox = core.slice(i + 1).find(x => x); // próxima palavra
+    const ehNum = NUM_RE.test(c), pista = PISTA_RE.test(c) && !ehNum;
+    return pista || (ehNum && prox && PISTA_RE.test(prox) && !NUM_RE.test(prox)) ? `<mark>${esc(tok)}</mark>` : esc(tok);
+  }).join('');
+}
+const FONTE = p => p.fonte === 'manual' ? ['manual', 'À mão'] : /claude/i.test(p.fonte || '') ? ['claude', 'Claude'] : ['regras', 'Regras'];
+const NIVEL_TXT = { alta: 'Alta', media: 'Média', baixa: 'Baixa' };
+const NIVEL_ICO = { alta: 'i-ok', media: 'i-warn', baixa: 'i-x' };
+let selFiltro = 'todos';
+segInit('selFiltro', v => { selFiltro = v; renderBoard(); });
+function renderBoard() {
+  const box = $('selBoard'); if (!box) return;
+  if (!S.plan.length || !S.slots.length) { box.innerHTML = ''; $('selKpis').hidden = true; $('selBar').hidden = true; return; }
+  const ok = S.plan.filter(p => p && !p.faltou);
+  const media = ok.length ? Math.round(ok.reduce((a, p) => a + (p.conf || 0), 0) / ok.length) : 0;
+  const rev = S.plan.filter(p => !p || p.faltou || nivelConfianca(p.conf || 0) === 'baixa').length;
+  const doClaude = ok.filter(p => /claude/i.test(p.fonte || '')).length, mao = ok.filter(p => p.fonte === 'manual').length;
+  const vids = new Set(ok.map(p => p.videoId)).size, notaMed = ok.length ? Math.round(ok.reduce((a, p) => a + (p.nota || 0), 0) / ok.length) : 0;
+  $('selKpis').hidden = false; $('selBar').hidden = false;
+  $('selKpis').innerHTML = [[S.slots.length, 'takes no criativo', ''], [notaMed, 'nota média', ''], [media + '%', 'confiança média', media >= 75 ? 'ok' : 'warn'], [rev, 'para revisar', rev ? 'warn' : 'ok'], [doClaude, 'escolhidos pelo Claude', ''], [mao, 'trocados à mão', ''], [vids, `de ${S.videos.length} vídeos usados`, '']]
+    .map(([v, l, c]) => `<div class="kpi ${c}"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('');
+  const out = []; let g = -1;
+  S.slots.forEach((sl, k) => {
+    const p = S.plan[k]; const nivel = p && !p.faltou ? nivelConfianca(p.conf || 0) : 'baixa';
+    if (selFiltro === 'revisar' && nivel !== 'baixa' && p && !p.faltou) return;
+    const gg = Math.floor(k / 5);
+    if (gg !== g) { g = gg; const a = S.slots[gg * 5], b = S.slots[Math.min(S.slots.length - 1, gg * 5 + 4)]; out.push(`<div class="bgrp" role="presentation">Takes ${gg * 5 + 1}–${Math.min(S.slots.length, gg * 5 + 5)} · ${num(a.t0)}–${num(b.t1)} s</div>`); }
+    const sv = p && !p.faltou ? shotById(p.shotId) : null;
+    const cls = !sv ? 'low' : (p.fonte === 'manual' ? 'man' : nivel === 'baixa' ? 'low' : nivel === 'media' ? 'mid' : '');
+    const [fk, fl] = sv ? FONTE(p) : ['regras', '—'];
+    const alts = sv ? (p.alts || []).map((a, i) => { const x = shotById(a.shotId); return x ? `<button class="alt" data-alt="${k}:${i}" aria-label="Usar a alternativa ${esc(a.shotId)} no take ${k + 1}, nota ${a.nota}"><img src="${thumbAt(x.v, a.in + sl.dur / 2) || ''}" alt=""><span>${a.nota}</span></button>` : ''; }).join('') : '';
+    out.push(`<div class="slot ${cls}" role="listitem" tabindex="0" data-k="${k}" aria-selected="${k === S.selK}" aria-label="${esc(`Take ${k + 1}: ${sl.fala}. ${sv ? `Nota ${p.nota}, confiança ${NIVEL_TXT[nivel].toLowerCase()} (${p.conf}%), escolha: ${fl}` : 'sem vídeo'}`)}">
+      <div><span class="k">T${k + 1}</span><span class="t">${num(sl.t0)}–${num(sl.t1)} s</span><span class="t">${num(sl.dur)} s</span></div>
+      <div><div class="fala">${marcarPistas(sl.fala)}</div><span class="why">${esc(sv ? (p.motivo || '') : (p && p.motivo) || 'Sem take limpo que caiba aqui.')}</span></div>
+      <div class="pk">${sv ? `<img src="${thumbAt(sv.v, p.in + sl.dur / 2) || ''}" alt=""><div class="vid"><b>${esc(p.shotId)}</b>${esc(sv.v.name.replace(/\.[a-z0-9]+$/i, '').slice(0, 22))} · ${num(p.in, 1)} s<br><span class="src ${fk}">${esc(fl)}</span>${p.travado ? ' <span class="src"><svg aria-hidden="true"><use href="#i-pin"/></svg>travado</span>' : ''}</div>` : '<b>faltou</b>'}</div>
+      <div class="ringc">${sv ? `<div class="ring ${p.nota >= 75 ? '' : p.nota >= 50 ? 'mid' : 'low'}" style="--v:${p.nota}" title="Nota ${p.nota} de 100"><b>${p.nota}</b></div><span class="conf ${nivel}"><svg aria-hidden="true"><use href="#${NIVEL_ICO[nivel]}"/></svg>${p.conf}%</span>` : ''}</div>
+      <div class="alts">${alts}</div></div>`);
+  });
+  box.innerHTML = out.join('') || '<p class="mute">Nenhum take para revisar: todos com confiança alta.</p>';
+  renderSelInsp(S.selK);
+}
+function ptsHtml(parts) {
+  const rows = [['fala', 'Fala'], ['visual', 'Visual'], ['vida', 'Vida'], ['variedade', 'Variedade'], ['fluxo', 'Corte']].map(([k, l]) => {
+    const v = Math.round(PESO_NOTA * (parts[k] || 0)), w = Math.min(50, Math.abs(v));
+    return `<div class="bd"><span>${l}</span><span class="bar" role="img" aria-label="${l}: ${v > 0 ? '+' : ''}${v} pontos"><i class="${v < 0 ? 'neg' : ''}" style="${v < 0 ? `right:50%;width:${w}%` : `left:50%;width:${w}%`}"></i></span><span class="v">${v > 0 ? '+' : ''}${v}</span></div>`;
+  });
+  return rows.join('');
+}
+function renderSelInsp(k) {
+  const box = $('selInsp'); if (!box) return;
+  const sl = S.slots[k], p = S.plan[k];
+  if (!sl || !p) { box.innerHTML = '<h3>Take selecionado</h3><p class="mute">Clique num take da lista para ver a nota, o motivo e as alternativas.</p>'; return; }
+  const sv = !p.faltou ? shotById(p.shotId) : null; const nivel = sv ? nivelConfianca(p.conf || 0) : 'baixa'; const [fk, fl] = sv ? FONTE(p) : ['', ''];
+  const alts = sv ? (p.alts || []).map((a, i) => { const x = shotById(a.shotId); return x ? `<div class="altrow"><img src="${thumbAt(x.v, a.in + sl.dur / 2) || ''}" alt=""><div><b>${esc(a.shotId)}</b> · nota ${a.nota}<br><span class="mute">${esc((x.s.desc || (x.s.tags || []).map(t => TAGS[t] || t).join(', ') || x.v.name).slice(0, 70))}</span></div><button class="btn sm" data-alt="${k}:${i}">Usar</button></div>` : ''; }).join('') : '';
+  box.innerHTML = `<h3>Take ${k + 1} de ${S.slots.length}</h3>
+    ${sv ? `<div class="insp-imgs"><img src="${thumbAt(sv.v, p.in + 0.1) || ''}" alt="Começo do trecho"><img src="${thumbAt(sv.v, p.in + sl.dur / 2) || ''}" alt="Meio do trecho"></div>` : ''}
+    <dl class="dl"><dt>Fala</dt><dd>"${esc(sl.fala)}"</dd><dt>No criativo</dt><dd>${num(sl.t0)} → ${num(sl.t1)} s (${num(sl.dur)} s)</dd>
+    <dt>Vídeo</dt><dd>${sv ? `${esc(sv.v.name)} <span class="mute">(${esc(p.shotId)}, ${num(p.in, 2)}–${num(p.out, 2)} s)</span>` : '<b>sem vídeo</b>'}</dd>
+    ${sv ? `<dt>Escolha</dt><dd><span class="src ${fk}">${esc(fl)}</span> · confiança <span class="conf ${nivel}">${NIVEL_TXT[nivel]} ${p.conf}%</span></dd>` : ''}
+    ${sv && p.fluxo ? `<dt>Corte</dt><dd>${esc(p.fluxo.txt)} <span class="mute">(ângulo ${Math.round(Math.max(0, p.fluxo.pose) * 100)}%, cor ${p.fluxo.dc})</span></dd>` : ''}</dl>
+    ${sv ? `<h3 class="mt14">Nota ${p.nota} de 100</h3><p class="mute xs">50 de base mais os pontos de cada critério:</p>${ptsHtml(p.parts || {})}
+    <p class="note">${esc(p.motivo || '')}${p.motivoRegras && p.motivoRegras !== p.motivo ? `<br><span class="mute">Regras: ${esc(p.motivoRegras)}</span>` : ''}${p.pista && (p.lit || 0) < 1 ? '<br><b>A fala cita quantidade, cor ou parte e nenhum take mostra isso: vale gravar ou trocar.</b>' : ''}</p>
+    <div class="row mt10"><button class="btn sm" data-act="pin" aria-pressed="${!!p.travado}"><svg aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2"><use href="#i-pin"/></svg>${p.travado ? 'Destravar' : 'Travar'}</button><button class="btn sm" data-act="rej">Não usar este take aqui</button><button class="btn sm" data-act="pick">Escolher outro…</button><button class="btn sm" data-act="ver">Ver na sincronia</button></div>
+    ${alts ? `<h3 class="mt14">Alternativas</h3><div class="altlist">${alts}</div>` : ''}` : `<div class="row mt10"><button class="btn sm pri" data-act="pick">Escolher um take…</button></div>`}`;
+}
+function selecionarSlot(k, { rolar = false } = {}) {
+  if (k < 0 || k >= S.slots.length) return; S.selK = k;
+  for (const el of document.querySelectorAll('#selBoard .slot')) el.setAttribute('aria-selected', +el.dataset.k === k ? 'true' : 'false');
+  renderSelInsp(k); selectTake(k, false);
+  if (rolar) { const el = document.querySelector(`#selBoard .slot[data-k="${k}"]`); if (el) el.scrollIntoView({ block: 'nearest' }); }
+}
+function usarAlternativa(k, i) {
+  const p = S.plan[k]; const a = p && p.alts && p.alts[i]; if (!a) return;
+  hist.marcar(`Usar alternativa no take ${k + 1}`);
+  const L = lockedFromPlan(new Set([k])); L[k] = { shotId: a.shotId, in: a.in, fonte: 'manual', motivo: `Trocado à mão pela alternativa (nota ${a.nota})`, motivoRegras: p.motivoRegras || p.motivo };
+  S.plan = planDeterministic(S.slots, S.videos, { locked: L }); S.selK = k; afterPlan(`Take ${k + 1} trocado por ${a.shotId}.`); ui.anunciar(`Take ${k + 1} agora usa ${a.shotId}.`);
+}
+function travar(k) {
+  const p = S.plan[k]; if (!p || p.faltou) return; hist.marcar(p.travado ? `Destravar o take ${k + 1}` : `Travar o take ${k + 1}`);
+  p.travado = !p.travado; renderBoard(); drawTimeline(); toast(p.travado ? `Take ${k + 1} travado: novas seleções mantêm este take.` : `Take ${k + 1} destravado.`, 'ok');
+}
+function rejeitar(k) {
+  const p = S.plan[k]; if (!p || p.faltou) return; hist.marcar(`Tirar ${p.shotId} do take ${k + 1}`);
+  const rej = [...new Set([...(p.rejeitados || []), p.shotId])];
+  const L = lockedFromPlan(new Set([k]));
+  S.plan = planDeterministic(S.slots, S.videos, { locked: L, excluir: { [k]: rej } }); S.selK = k;
+  afterPlan(`Take ${k + 1}: ${p.shotId} não entra mais aqui; usei o próximo melhor.`);
+}
+$('selBoard').addEventListener('click', e => {
+  const a = e.target.closest('[data-alt]'); if (a) { const [k, i] = a.dataset.alt.split(':').map(Number); usarAlternativa(k, i); return; }
+  const r = e.target.closest('.slot'); if (r) selecionarSlot(+r.dataset.k);
+});
+$('selBoard').addEventListener('keydown', e => {
+  const r = e.target.closest('.slot'); if (!r) return;
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); selecionarSlot(+r.dataset.k); }
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const els = [...document.querySelectorAll('#selBoard .slot')]; const i = els.indexOf(r) + (e.key === 'ArrowDown' ? 1 : -1); if (els[i]) { els[i].focus(); selecionarSlot(+els[i].dataset.k); } }
+});
+$('selInsp').addEventListener('click', e => {
+  const a = e.target.closest('[data-alt]'); if (a) { const [k, i] = a.dataset.alt.split(':').map(Number); usarAlternativa(k, i); return; }
+  const b = e.target.closest('[data-act]'); if (!b) return; const k = S.selK;
+  if (b.dataset.act === 'pin') travar(k); else if (b.dataset.act === 'rej') rejeitar(k); else if (b.dataset.act === 'pick') openPicker(k);
+  else if (b.dataset.act === 'ver') { go('s5', true); selectTake(k, true); }
+});
+
+// ---------- sincronia: cada corte contra o começo da fala (etapa 5) ----------
+function computeSync() {
+  const fps = +$('fps').value || 60, fr = 1 / fps;
+  S.sync = S.slots.map((sl, k) => {
+    const b = S.blocks[sl.b0]; const w0 = b && (b.words || []).find(w => w && w.start != null);
+    const fala = w0 ? w0.start : (b ? b.start : sl.t0);
+    const corte = Math.round(sl.t0 * fps) / fps, d = corte - fala;
+    let st = 'ok';
+    if (k > 0 && (d > fr + 0.002 || d < -0.12)) st = d > 3 * fr + 0.002 || d < -0.2 ? 'ba' : 'wa';
+    return { k, corte, fala, d, st, semPalavra: !w0 };
+  });
+}
+function syncResumo() { const r = { ok: 0, wa: 0, ba: 0, n: 0, max: 0 }; for (const x of S.sync || []) { if (x.k === 0) continue; r[x.st]++; r.n++; r.max = Math.max(r.max, Math.abs(x.d)); } return r; }
+function renderSync() {
+  const box = $('syncResumo'); if (!box) return;
+  const fps = +$('fps').value || 60; $('syncFps').textContent = `${fps} fps · 1 quadro = ${num(1000 / fps, 1)} ms`;
+  if (!S.sync || !S.sync.length) { box.innerHTML = '<p class="mute">Aparece quando a seleção estiver pronta.</p>'; $('btnSyncFix').disabled = true; $('btnSyncFix').hidden = true; return; }
+  const r = syncResumo(), pct = r.n ? Math.round(100 * r.ok / r.n) : 100;
+  const sem = S.sync.filter(x => x.semPalavra).length;
+  box.innerHTML = `<div class="syncbig"><span class="big">${r.ok}/${r.n}</span><span>cortes no tempo da fala (${pct}%)</span></div>
+    <div class="syncbar" role="img" aria-label="${r.ok} no tempo, ${r.wa} até 3 quadros fora, ${r.ba} fora do tempo"><i class="ok" style="width:${r.n ? 100 * r.ok / r.n : 100}%"></i><i class="wa" style="width:${r.n ? 100 * r.wa / r.n : 0}%"></i><i class="ba" style="width:${r.n ? 100 * r.ba / r.n : 0}%"></i></div>
+    <dl class="dl"><dt>Regra</dt><dd>o take entra até 90 ms antes da 1ª palavra do bloco, nunca mais de 1 quadro depois</dd><dt>Maior desvio</dt><dd>${Math.round(r.max * 1000)} ms (${num(r.max * fps, 1)} quadros)</dd>${r.wa + r.ba ? `<dt>Fora</dt><dd>${S.sync.filter(x => x.st !== 'ok').map(x => 'T' + (x.k + 1)).join(', ')}</dd>` : ''}${sem ? `<dt>Atenção</dt><dd>${sem} cortes sem palavra encaixada (legenda importada de SRT): medidos pelo início do bloco</dd>` : ''}</dl>`;
+  $('btnSyncFix').disabled = !(r.wa + r.ba); $('btnSyncFix').hidden = !(r.wa + r.ba);
+  $('tblSync').querySelector('tbody').innerHTML = S.sync.map(x => `<tr class="${x.st === 'ok' ? '' : x.st === 'wa' ? 'warn' : 'bad'}"><td class="num">T${x.k + 1}</td><td class="num">${num(x.corte, 3)} s</td><td class="num">${num(x.fala, 3)} s</td><td class="num">${x.d > 0 ? '+' : ''}${Math.round(x.d * 1000)} ms</td><td>${x.k === 0 ? 'abertura' : x.st === 'ok' ? 'no tempo' : x.st === 'wa' ? 'até 3 quadros fora' : 'fora do tempo'}</td><td>${esc(S.slots[x.k].fala)}</td></tr>`).join('');
+}
+$('btnSyncFix').addEventListener('click', () => {
+  if (!S.slots.length) return;
+  hist.marcar('Corrigir cortes fora do tempo');
+  const antes = S.slots, plano = S.plan; ensureSlots();
+  const mesmo = S.slots.length === antes.length;
+  const L = mesmo ? lockedFromPlan() : travadosPara(S.slots, antes, plano);
+  // trecho que não cabe mais (o take ficou mais longo) volta para as regras
+  for (const [k, l] of Object.entries(L)) { const sv = shotById(l.shotId); if (!sv || l.in + S.slots[k].dur > sv.s.end + 1e-3) delete L[k]; }
+  S.plan = planDeterministic(S.slots, S.videos, { locked: L });
+  afterPlan('Cortes recolocados no começo da fala de cada bloco.');
+});
+$('fps').addEventListener('change', () => { if (S.plan.length) { computeSync(); renderSync(); drawTimeline(); renderQA(); } });
+
+// ---------- conferência antes de gravar e relatório (etapa 6) ----------
+function picoDb(x) { let m = 0; for (let i = 0; i < x.length; i += 3) { const v = Math.abs(x[i]); if (v > m) m = v; } return 20 * Math.log10(m + 1e-9); }
+function qaItens() {
+  const it = []; const add = (k, txt, det = '') => it.push({ k, txt, det });
+  if (!S.narration) add('bad', 'Narração', 'Envie ou gere a narração na etapa 1.');
+  else { const pk = picoDb(S.narration.samples); add(pk > -0.3 ? 'warn' : 'ok', `Narração de ${num(S.narration.duration, 1)} s`, pk > -0.3 ? `Pico em ${num(pk, 1)} dBFS: pode distorcer no celular.` : `Pico em ${num(pk, 1)} dBFS, sem distorção.`); }
+  if (!S.blocks.length) add('bad', 'Legenda', 'Falta encaixar a legenda (etapa 2).');
+  else {
+    const ws = S.blocks.flatMap(b => b.words || []); const conf = ws.length ? ws.filter(w => w.ok !== false).length / ws.length : 1;
+    const curtos = S.blocks.filter(b => b.end - b.start < 0.2 - 1e-3).length;
+    add(conf >= 0.9 && !curtos ? 'ok' : 'warn', `Legenda: ${S.blocks.length} blocos, ${Math.round(conf * 100)}% das palavras confirmadas na fala`, curtos ? `${curtos} bloco${curtos > 1 ? 's ficam' : ' fica'} menos de 0,2 s na tela.` : 'Todo bloco fica pelo menos 0,2 s na tela.');
+  }
+  if (!S.plan.length) { add('bad', 'Seleção dos takes', 'Faça a seleção na etapa 4.'); }
+  else {
+    const iss = validatePlan(S.plan, S.slots, S.videos, S.narration.duration); const err = iss.filter(i => i.tipo === 'erro');
+    const falt = S.plan.filter(p => !p || p.faltou).length;
+    const rep = iss.filter(i => i.repetido).length;
+    if (rep) add('warn', `${rep} take${rep > 1 ? 's' : ''} repetido${rep > 1 ? 's' : ''}`, 'Não havia takes novos suficientes: envie mais vídeos crus ou use o ritmo "Calmo" (menos cortes).');
+    add(err.length || falt ? 'bad' : 'ok', `${S.slots.length} takes${rep ? '' : ', nenhum repetido'}`, err.length ? err.slice(0, 2).map(i => i.msg).join(' ') : falt ? `${falt} takes sem vídeo.` : 'Tudo coberto do início ao fim da narração.');
+    const r = syncResumo(); add(r.ba ? 'bad' : r.wa ? 'warn' : 'ok', `Sincronia: ${r.ok} de ${r.n} cortes no tempo da fala`, r.ba + r.wa ? 'Use "Corrigir cortes fora do tempo" na etapa 5.' : `Maior desvio ${Math.round(r.max * 1000)} ms.`);
+    const baixos = S.plan.filter(p => p && !p.faltou && p.conf < 50).length;
+    add(baixos ? 'warn' : 'ok', baixos ? `${baixos} take${baixos > 1 ? 's' : ''} com confiança baixa` : 'Confiança da seleção', baixos ? 'Confira na etapa 4 (filtro "Para revisar").' : 'Todos os takes com confiança média ou alta.');
+    const prob = S.plan.filter(p => p && !p.faltou && ((shotById(p.shotId)?.s.problemas) || []).length).length;
+    if (prob) add('warn', `${prob} take${prob > 1 ? 's' : ''} com texto na tela, pessoa do outro público ou borrão`, 'Troque na etapa 4 se tiver alternativa melhor.');
+    // padrão do .mov: corte casado (mesmo ângulo, troca de cor) e cores alternando
+    const cortes = S.plan.slice(1).filter(p => p && !p.faltou && p.fluxo);
+    if (cortes.length) {
+      const cas = cortes.filter(p => /casado/.test(p.fluxo.txt || '')).length;
+      let seguidas = 0; for (let k = 2; k < S.plan.length; k++) { const c = [S.plan[k], S.plan[k - 1], S.plan[k - 2]].map(p => p && !p.faltou ? shotById(p.shotId)?.s.cor : null); if (c[0] && c[0] === c[1] && c[1] === c[2]) seguidas++; }
+      add(cas / cortes.length >= 0.35 ? 'ok' : 'warn', `${cas} de ${cortes.length} cortes casados (mesmo ângulo, troca de cor)`, seguidas ? `${seguidas} trecho${seguidas > 1 ? 's' : ''} com 3 takes seguidos da mesma cor.` : 'As cores alternam como no seu criativo de referência.');
+    }
+  }
+  const o = S.offer || {};
+  if (o.preco && !$('preco').value.trim()) add('warn', 'A narração fala o preço', 'O campo de preço está vazio: o selo não vai aparecer.');
+  if (o.cta && !$('cta').checked) add('warn', 'A narração fala "Clique em Saiba Mais"', 'O selo está desligado.');
+  if (!encOk) add('bad', 'Gravação neste navegador', 'Use o Chrome ou o Edge no computador para gravar o MP4.');
+  return it;
+}
+function renderQA() {
+  const it = qaItens(); const ic = { ok: 'i-ok', warn: 'i-warn', bad: 'i-x' };
+  $('qaList').innerHTML = it.map(x => `<li class="${x.k}"><span class="ic" aria-hidden="true"><svg><use href="#${ic[x.k]}"/></svg></span><div>${esc(x.txt)}<span class="sr"> (${x.k === 'ok' ? 'ok' : x.k === 'warn' ? 'atenção' : 'impede a gravação'})</span>${x.det ? `<small>${esc(x.det)}</small>` : ''}</div></li>`).join('');
+  S.qaBloqueia = it.some(x => x.k === 'bad');
+  const dur = S.narration ? S.narration.duration : 0, mb = dur * (9e6 + 192e3) / 8 / 1048576;
+  $('expResumo').innerHTML = S.plan.length ? `<dt>Duração</dt><dd>${num(dur, 2)} s</dd><dt>Takes</dt><dd>${S.slots.length}</dd><dt>Legenda</dt><dd>${esc({ mov: 'Seu criativo (.mov)', italico: 'C1 · Itálico', caixa_alta: 'C2 · Caixa alta', karaoke: 'C1 · Karaokê', karaoke_cor: 'C2 · Karaokê', nenhuma: 'Sem legenda' }[document.querySelector('#legenda [aria-pressed=true]')?.dataset.v] || '')}</dd><dt>Selos</dt><dd>${esc([$('preco').value && 'R$ ' + $('preco').value, $('desconto').value && $('desconto').value + '% OFF', segVal('legenda') === 'mov' && valorPorMenos(stickerCfg()) && 'Por menos de R$ ' + valorPorMenos(stickerCfg()), segVal('legenda') !== 'mov' && $('ofTop').value && ($('ofTop').value + ' / ' + $('ofBig').value), $('cta').checked && 'Saiba Mais'].filter(Boolean).join(' · ') || 'nenhum')}</dd><dt>Quadros</dt><dd>${esc($('fps').value)} fps, 1080×1920</dd><dt>Tamanho</dt><dd>cerca de ${num(mb, 1)} MB</dd>` : '<dt>Duração</dt><dd>—</dd>';
+  refreshButtons();
+}
+function renderReport() {
+  if (!S.render) { $('qaReport').innerHTML = ''; return; }
+  const ok = S.plan.filter(p => p && !p.faltou), r = syncResumo();
+  const conf = ok.length ? Math.round(ok.reduce((a, p) => a + (p.conf || 0), 0) / ok.length) : 0;
+  const porVideo = {}; ok.forEach(p => { porVideo[p.videoId] = (porVideo[p.videoId] || 0) + 1; });
+  const mx = Math.max(1, ...Object.values(porVideo));
+  const kp = [[num(S.narration.duration, 1) + ' s', 'duração'], [S.slots.length, 'cortes'], [(r.n ? Math.round(100 * r.ok / r.n) : 100) + '%', 'cortes no tempo'], [conf + '%', 'confiança média'], [num((S.render.blob?.size || 0) / 1048576, 1) + ' MB', 'arquivo MP4']];
+  $('qaReport').innerHTML = `<div class="kpis">${kp.map(([v, l]) => `<div class="kpi"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('')}</div>
+    <div><b class="sm">Takes por vídeo</b><div class="hbars">${S.videos.map(v => `<div class="hbar"><span class="lab"><span>${esc(v.id)} · ${esc(v.name.slice(0, 28))}</span></span><span class="v">${porVideo[v.id] || 0}</span><span class="tr"><i style="width:${100 * (porVideo[v.id] || 0) / mx}%"></i></span></div>`).join('')}</div></div>`;
+}
+
+// ajusta só de onde sai a imagem (o corte continua preso na fala)
+function ajustarEntrada(k, delta) {
+  const p = S.plan[k], sl = S.slots[k]; if (!p || p.faltou) return; const sv = shotById(p.shotId); if (!sv) return;
+  const x = +(p.in + delta).toFixed(3);
+  if (x < sv.s.start - 1e-3 || x + sl.dur > sv.s.end + 1e-3) { toast('O trecho já está no limite do take limpo.', 'err'); return; }
+  if (S.plan.some((q, j) => j !== k && q && !q.faltou && q.videoId === p.videoId && x < q.out + 0.25 && x + sl.dur > q.in - 0.25)) { toast('Encostaria num trecho já usado em outro take.', 'err'); return; }
+  hist.marcar(`Ajustar o trecho do take ${k + 1}`);
+  p.in = x; p.out = +(x + sl.dur).toFixed(3); p.travado = true;
+  afterPlan(`Take ${k + 1}: a imagem começa em ${num(x, 3)} s do vídeo (travado).`); if (pv) pv.seek(sl.t0 + 0.001);
+}
+// atalhos de teclado (Alt+1…6, Ctrl+Z, J/K, ?)
+ui.atalhos({
+  ir: (id) => go(id, true),
+  desfazer: () => { if (curStep === 's4' || curStep === 's5') { const r = hist.desfazer(); if (r) toast('Desfeito: ' + r, ''); } },
+  refazer: () => { if (curStep === 's4' || curStep === 's5') { const r = hist.refazer(); if (r) toast('Refeito: ' + r, ''); } },
+  anterior: () => { if ((curStep === 's4' || curStep === 's5') && S.selK > 0) { selecionarSlot(S.selK - 1, { rolar: true }); if (curStep === 's5') selectTake(S.selK, true); } },
+  proximo: () => { if ((curStep === 's4' || curStep === 's5') && S.selK < S.slots.length - 1) { selecionarSlot(S.selK + 1, { rolar: true }); if (curStep === 's5') selectTake(S.selK, true); } },
+});
+
+// trocar take
+let pickK = -1;
+function openPicker(k) {
+  pickK = k; const sl = S.slots[k];
+  $('pickTitle').textContent = `Trocar o take ${k + 1}`;
+  $('pickSub').textContent = `"${sl.fala}" · ${num(sl.dur)} s. Em ordem de encaixe com a fala; os apagados já foram usados ou são curtos demais.`;
+  const used = {}; S.plan.forEach((p, j) => { if (p && !p.faltou && j !== k) (used[p.videoId] = used[p.videoId] || []).push([p.in, p.out]); });
+  const prev = S.plan[k - 1] && shotById(S.plan[k - 1].shotId), next = S.plan[k + 1] && shotById(S.plan[k + 1].shotId);
+  const cand = [];
+  for (const v of S.videos) for (const s of v.shots) {
+    const shot = { ...s, videoId: v.id }; const jaUsado = S.plan.some((q, j) => j !== k && q && q.shotId === s.id); const wins = jaUsado ? [] : freeWindows(shot, used, sl.dur);
+    const sc = scoreShot(shot, sl, { isFirst: k === 0, isLast: k === S.slots.length - 1, prev: prev && { ...prev.s, videoId: prev.v.id }, next: next && { ...next.s, videoId: next.v.id }, usedShots: new Set() });
+    cand.push({ v, s, wins, sc });
+  }
+  cand.sort((a, b) => (b.wins.length > 0) - (a.wins.length > 0) || b.sc - a.sc);
+  $('pickGrid').innerHTML = cand.map(c => `<button class="pick" data-shot="${esc(c.s.id)}" data-in="${c.wins[0] ?? ''}" ${c.wins.length ? '' : 'disabled'}><img src="${thumbAt(c.v, (c.s.start + c.s.end) / 2) || ''}" alt=""><b>${esc(c.s.id)}</b> ${num(c.s.end - c.s.start, 1)} s<br>${esc(c.s.desc || (c.s.tags || []).map(t => TAGS[t] || t).join(', ') || c.v.name)}</button>`).join('');
+  $('dlgPick').showModal();
+}
+$('pickClose').addEventListener('click', () => $('dlgPick').close());
+$('pickGrid').addEventListener('click', e => {
+  const b = e.target.closest('[data-shot]'); if (!b || b.disabled) return;
+  hist.marcar(`Trocar o take ${pickK + 1}`);
+  const L = lockedFromPlan(new Set([pickK]));
+  L[pickK] = { shotId: b.dataset.shot, in: +b.dataset.in, fonte: 'manual', motivo: 'Escolhido à mão' };
+  S.plan = planDeterministic(S.slots, S.videos, { locked: L });
+  $('dlgPick').close(); S.selK = pickK; afterPlan(`Take ${pickK + 1} trocado.`);
+});
+
+// reaproveitar o corpo de outra versão (C1 → C2)
+$('btnReuse').addEventListener('click', () => $('reuseFile').click());
+$('reuseFile').addEventListener('change', async () => {
+  const f = $('reuseFile').files[0]; $('reuseFile').value = ''; if (!f || !canPlan()) return;
+  try {
+    const pj = JSON.parse(await f.text()); ensureSlots();
+    const byName = new Map(S.videos.map(v => [v.name, v]));
+    const norm = s => stripAccents(String(s).toLowerCase()).replace(/[^a-z0-9 ]/g, '').replace(/\s+/g, ' ').trim();
+    const L = {}; let n = 0;
+    S.slots.forEach((sl, k) => {
+      const prevK = (pj.takes || []).findIndex(t => similarity(norm(t.fala), norm(sl.fala)) >= 0.85);
+      const pp = prevK >= 0 ? pj.plano[prevK] : null; if (!pp || pp.faltou) return;
+      const pvd = (pj.videos || []).find(v => v.id === pp.videoId); const v = pvd && byName.get(pvd.nome); if (!v) return;
+      const sh = v.shots.find(s => pp.in >= s.start - 0.05 && pp.in <= s.end); if (!sh) return;
+      const x = Math.min(Math.max(pp.in, sh.start), sh.end - sl.dur); if (x < sh.start - 1e-3) return;
+      L[k] = { shotId: sh.id, in: +x.toFixed(3), fonte: `igual à ${pj.versaoCriativo || 'outra versão'}`, motivo: pp.motivo || '' }; n++;
+    });
+    S.plan = planDeterministic(S.slots, S.videos, { locked: L });
+    afterPlan(`${n} takes reaproveitados da ${pj.versaoCriativo || 'outra versão'} (mesma fala); o resto saiu pelas regras.`);
+  } catch (e) { status('stPlan', 'Projeto inválido: ' + e.message, 'err'); }
+});
+
+// prévia + linha do tempo
+const pps = () => +$('zoom').value;
+let pv = null;
+function stickerCfg() {
+  const mov = segVal('legenda') === 'mov';
+  return { paleta: segVal('paleta'), preco: $('preco').value.trim(), desconto: $('desconto').value.trim().replace('%', ''), porMenos: $('porMenos').value.trim().replace(/\D/g, ''), oferta: mov ? { top: '', big: '' } : { top: $('ofTop').value.trim(), big: $('ofBig').value.trim() }, cta: $('cta').checked, ctaTop: S.offer?.ctaTop || 'CLIQUE EM', moldura: $('moldura').checked, enquadrar: segVal('enquadrar') || 'produto', variante: mov ? 'mov' : undefined };
+}
+function drawTimeline() {
+  if (!S.narration || !S.slots.length) return;
+  const cfg = stickerCfg(); const stl = stickerTimeline(S.blocks, cfg, S.narration.duration, segVal('legenda'));
+  renderTimeline(S, { pps: pps(), selected: S.selK, stickers: cfg, stl });
+  setPlayhead(S, pv ? pv.t : 0, pps(), false);
+}
+let pvT = 0;
+function schedulePreview(now = false) {
+  clearTimeout(pvT);
+  pvT = setTimeout(async () => {
+    if (!pv || !S.narration || !S.slots.length || !S.plan.length) return;
+    await pv.setProject({ plan: S.plan, slots: S.slots, videos: S.videos, narration: S.narration, blocks: S.blocks, stickers: stickerCfg(), legenda: segVal('legenda'), music: S.music, musicaDb: +$('musVol').value });
+    if (curStep === 's5') drawTimeline();
+  }, now ? 0 : 200);
+}
+function onPvTime(t) {
+  $('pvTime').innerHTML = `<b>${num(t)}</b> / ${num(pv.duration)} s`;
+  if (curStep === 's5') setPlayhead(S, t, pps(), pv.playing);
+  const k = S.slots.length ? pv.slotAt(t) : -1; $('pvBadge').textContent = k >= 0 ? `Take ${k + 1}` : 'Prévia';
+}
+function onPvState(playing) {
+  $('pvIcon').innerHTML = playing ? '<path d="M5 4h4v12H5zM11 4h4v12h-4z"/>' : '<path d="M6 4l10 6-10 6z"/>';
+  $('pvPlay').setAttribute('aria-label', playing ? 'Pausar a prévia' : 'Tocar a prévia');
+}
+$('pvPlay').addEventListener('click', () => { if (!S.plan.length) { toast('Faça a seleção dos takes primeiro (etapa 4).', 'err'); return; } pv.toggle(); });
+$('pvBack').addEventListener('click', () => pv.seek(pv.t - 0.5)); $('pvFwd').addEventListener('click', () => pv.seek(pv.t + 0.5));
+$('zoom').addEventListener('input', drawTimeline);
+$('tlScroll').addEventListener('click', e => {
+  if (!pv || !S.narration) return;
+  const tk = e.target.closest('.tk'); const r = $('tlInner').getBoundingClientRect();
+  if (tk) selectTake(+tk.dataset.k, false);
+  pv.seek(Math.max(0, Math.min((e.clientX - r.left) / pps(), S.narration.duration)));
+});
+$('tlScroll').addEventListener('keydown', e => {
+  if (!pv) return;
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); pv.seek(pv.t + (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 1 / 30 : 0.5)); }
+  else if (e.key === 'Home') { e.preventDefault(); pv.seek(0); } else if (e.key === 'End') { e.preventDefault(); pv.seek(pv.duration); }
+});
+document.addEventListener('keydown', e => {
+  if (curStep !== 's5' || !pv || e.target.closest('input,textarea,select,dialog,[contenteditable]')) return;
+  if (e.key === ' ' && !e.target.closest('button')) { e.preventDefault(); if (S.plan.length) pv.toggle(); }
+  else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.target.closest('#tlScroll')) { e.preventDefault(); pv.seek(pv.t + (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 1 / 30 : 0.5)); }
+});
+$('cta').addEventListener('change', () => schedulePreview());
+$('moldura').addEventListener('change', () => schedulePreview());
+dropZone('dropMus', $('musica'), async files => {
+  try { S.music = await decodeFile(files[0]); $('musName').textContent = files[0].name; $('dropMus').classList.add('has'); schedulePreview(); toast('Música carregada.', 'ok'); }
+  catch { toast('Não consegui ler essa música.', 'err'); }
+});
+
+// ---------- 5) vídeo final ----------
+let abort = null;
+async function renderNow() {
+  if (!S.plan.length) { status('stRender', 'Faça a seleção dos takes primeiro (etapa 4).', 'err'); throw new Error('sem edição'); }
+  pv && pv.pause();
+  $('btnRender').disabled = true; $('btnCancel').hidden = false; abort = new AbortController(); stepState('s6', 'work');
+  try {
+    const t0 = performance.now(); const fps = +$('fps').value || 30;
+    const r = await renderVideo({
+      plan: S.plan, slots: S.slots, videos: S.videos, narration: S.narration, music: S.music, blocks: S.blocks, fps,
+      legenda: segVal('legenda'), musicaDb: +$('musVol').value, stickers: stickerCfg(),
+      canvas: $('renderCanvas'), signal: abort.signal,
+      onProgress: (f, m) => { prog('pRender', f); status('stRender', m); if (pipeRunning) prog('pPipe', 5 / 6 + f / 6); },
+    });
+    if (S.render) URL.revokeObjectURL(S.render.url);
+    S.render = { blob: r.blob, url: URL.createObjectURL(r.blob) };
+    $('outVideo').src = S.render.url;
+    $('outInfo').textContent = `${num(S.narration.duration)} s · 1080×1920 · ${fps} fps · H.264 + ${r.audioCodec === 'aac' ? 'AAC' : 'Opus'} · ${num(r.blob.size / 1048576, 1)} MB · gravado em ${num((performance.now() - t0) / 1000, 0)} s`;
+    status('stRender', 'Vídeo pronto.', 'ok'); stepState('s6', 'done'); refreshButtons(); toast('Vídeo final pronto.', 'ok'); renderReport(); cmpPronto();
+  } catch (e) { stepState('s6', 'err'); status('stRender', 'Falha ao gravar: ' + e.message, 'err'); throw e; }
+  finally { $('btnRender').disabled = !S.plan.length || !encOk; $('btnCancel').hidden = true; abort = null; }
+}
+$('btnRender').addEventListener('click', () => renderNow().catch(() => {}));
+// comparar lado a lado: o vídeo gerado e o criativo de referência do usuário, tocando juntos
+const cmp = { ref: null };
+function cmpPronto() {
+  const ok = !!(S.render && cmp.ref); $('cmpVids').hidden = !cmp.ref; $('cmpCtl').hidden = !ok;
+  if (S.render && $('cmpOut').src !== S.render.url) $('cmpOut').src = S.render.url;
+}
+dropZone('dropRef', $('refFile'), files => {
+  if (cmp.ref) URL.revokeObjectURL(cmp.ref); cmp.ref = URL.createObjectURL(files[0]); $('cmpRef').src = cmp.ref;
+  $('refName').textContent = files[0].name; $('dropRef').classList.add('has'); cmpPronto();
+  if (!S.render) toast('Grave o vídeo final para comparar lado a lado.', '');
+});
+$('cmpPlay').addEventListener('click', async () => {
+  const a = $('cmpOut'), b = $('cmpRef');
+  if (!a.paused) { a.pause(); b.pause(); $('cmpPlay').textContent = 'Tocar os dois juntos'; return; }
+  if (a.ended || a.currentTime >= a.duration - 0.05) { a.currentTime = 0; b.currentTime = 0; }
+  b.currentTime = a.currentTime; await Promise.all([a.play().catch(() => {}), b.play().catch(() => {})]); $('cmpPlay').textContent = 'Pausar';
+});
+$('cmpSom').addEventListener('click', () => { const ref = $('cmpSom').getAttribute('aria-pressed') !== 'true'; $('cmpSom').setAttribute('aria-pressed', ref); $('cmpOut').muted = ref; $('cmpRef').muted = !ref; $('cmpSom').textContent = ref ? 'Som: do seu criativo' : 'Som: do gerado'; });
+$('cmpOut').addEventListener('timeupdate', () => { const a = $('cmpOut'), b = $('cmpRef'); if (!a.paused && Math.abs(b.currentTime - a.currentTime) > 0.12 && a.currentTime < b.duration) b.currentTime = a.currentTime; if (a.duration) $('cmpPos').value = Math.round(1000 * a.currentTime / a.duration); });
+$('cmpOut').addEventListener('ended', () => { $('cmpRef').pause(); $('cmpPlay').textContent = 'Tocar os dois juntos'; });
+$('cmpPos').addEventListener('input', () => { const a = $('cmpOut'), b = $('cmpRef'); if (!a.duration) return; const t = +$('cmpPos').value / 1000 * a.duration; a.currentTime = t; b.currentTime = Math.min(t, (b.duration || t) - 0.01); });
+$('btnCancel').addEventListener('click', () => abort && abort.abort());
+$('btnDlMp4').addEventListener('click', () => S.render && saveFile(`${slug()}.mp4`, S.render.blob, 'stRender'));
+$('btnDlPack').addEventListener('click', async () => saveFile(`${slug()}_pacote.zip`, await packFiles(), 'stRender'));
+
+// plano em texto: grupos de 5 blocos, vídeo + segundos exatos por bloco
+function planRows() {
+  return S.blocks.map((b, i) => {
+    const k = S.slots.findIndex(s => i >= s.b0 && i <= s.b1); const sl = S.slots[k], p = S.plan[k]; const off = b.start - sl.t0; const ok = p && !p.faltou;
+    return { bloco: i + 1, inicio: b.start, fim: b.end, fala: b.text, take: k + 1, video: ok ? p.videoName : '', vIn: ok ? p.in + off : null, vOut: ok ? p.in + off + (b.end - b.start) : null, motivo: p ? p.motivo || '' : '', fonte: p ? p.fonte || '' : '' };
+  });
+}
+function planTxt() {
+  const r = planRows(); const L = [`PLANO DE TAKES · ${$('produto').value || ''} ${S.versao}`.trim(), `Narração: ${num(S.narration.duration)} s · ${S.blocks.length} blocos · ${S.slots.length} takes`, ''];
+  for (let i = 0; i < r.length; i += 5) {
+    L.push(`=== BLOCOS ${i + 1}–${Math.min(r.length, i + 5)} ===`);
+    for (const x of r.slice(i, i + 5)) {
+      L.push(`[${x.bloco}] ${fmtSrtTime(x.inicio)} --> ${fmtSrtTime(x.fim)}  "${x.fala}"`);
+      L.push(x.video ? `     Take ${x.take} · ${x.video} · ${num(x.vIn)}s → ${num(x.vOut)}s` : `     Take ${x.take} · (sem vídeo)`);
+      if (x.motivo) L.push(`     Motivo: ${x.motivo}`);
+    }
+    L.push('');
+  }
+  return L.join('\n');
+}
+function planCsv() {
+  const q = s => `"${String(s).replace(/"/g, '""')}"`;
+  const head = ['bloco', 'inicio_srt', 'fim_srt', 'fala', 'take', 'video', 'video_inicio_s', 'video_fim_s', 'motivo', 'fonte'];
+  return '﻿' + [head.join(';')].concat(planRows().map(x => [x.bloco, fmtSrtTime(x.inicio), fmtSrtTime(x.fim), q(x.fala), x.take, q(x.video), x.vIn === null ? '' : x.vIn.toFixed(3).replace('.', ','), x.vOut === null ? '' : x.vOut.toFixed(3).replace('.', ','), q(x.motivo), q(x.fonte)].join(';'))).join('\r\n');
+}
+function projectJson() {
+  return JSON.stringify({ app: 'estudio-de-criativos', versao: 3, produto: $('produto').value, versaoCriativo: S.versao, publico: S.publico, roteiro: $('roteiro').value, transcricao: S.transcript, narracao: S.narrOrigem, selos: stickerCfg(), legenda: segVal('legenda'),
+    blocos: S.blocks.map(b => ({ text: b.text, start: b.start, end: b.end })), takes: S.slots, plano: S.plan,
+    videos: S.videos.map(v => ({ id: v.id, nome: v.name, duracao: v.duration, enquadramento: v.crop, planos: v.shots.map(({ id, start, end, tags, desc, cor, cores, qtd, partes, nota, problemas }) => ({ id, start, end, tags, desc, cor, cores, qtd, partes, nota, problemas })) })) }, null, 1);
+}
+async function packFiles() {
+  const files = [{ name: `${slug()}.srt`, data: toSrt(S.blocks) }, { name: `${slug()}_legenda.txt`, data: S.blocks.map(b => b.text).join('\n') }];
+  if ($('roteiro').value.trim()) files.push({ name: `${slug()}_roteiro.txt`, data: $('roteiro').value });
+  if (S.plan.length) files.push({ name: `${slug()}_plano_de_takes.txt`, data: planTxt() }, { name: `${slug()}_plano_de_takes.csv`, data: planCsv() });
+  if (S.narration) files.push({ name: `${slug()}_narracao.wav`, data: encodeWav(S.narration.samples, S.narration.sampleRate) });
+  files.push({ name: `${slug()}_projeto.json`, data: projectJson() });
+  return await makeZip(files);
+}
+
+// ---------- fazer tudo ----------
+let pipeRunning = false, pipeStop = false;
+const PIPE = [['voz', 'Narração'], ['srt', 'Legenda'], ['vid', 'Takes separados'], ['desc', 'Takes descritos'], ['plano', 'Takes selecionados'], ['grav', 'Vídeo final']];
+function pipeSet(id, cls, txt) { const li = $('pipeList').querySelector(`[data-p=${id}]`); if (li) { li.className = cls; if (txt) li.textContent = txt; } }
+$('btnAll').addEventListener('click', async () => {
+  if (pipeRunning) return;
+  const needGen = !S.narration && !S.narrFiles;
+  if (needGen && !(narrTab === 'gen' && $('roteiro').value.trim() && await el.getMcp())) { toast('Envie a narração (ou gere com o ElevenLabs) na etapa 1.', 'err'); go('s1', true); return; }
+  if (!S.videos.length && !vidFilesSel.length) { toast('Envie os vídeos crus na etapa 3.', 'err'); go('s3', true); return; }
+  pipeRunning = true; pipeStop = false; $('btnAll').disabled = true; $('pipeCancel').textContent = 'Parar';
+  $('pipe').hidden = false; $('pipeList').innerHTML = PIPE.map(([id, n]) => `<li data-p="${id}">${esc(n)}</li>`).join('');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+  const stages = {
+    voz: async () => { if (S.narration) return 'skip'; if (S.narrFiles) await useNarrationFiles(S.narrFiles, S.narrOrigem, S.narrGerada); else { pipeSet('voz', 'work', `Narração no ElevenLabs (≈ ${el.estimateCredits($('roteiro').value)} créditos)`); await generateNarration(); } },
+    srt: async () => { if (S.blocks.length && S.words) return 'skip'; await alignNow(); },
+    vid: async () => { if (S.videos.length && !vidFilesSel.some(f => !S.videos.some(v => v.file === f))) return 'skip'; await analyzeNow(); },
+    desc: async () => { if (!aiImages || S.videos.every(v => v.shots.every(s => s.tags))) return 'skip'; await tagNow(); },
+    plano: async () => { await planBest(); },
+    grav: async () => { if (!encOk) throw new Error('este navegador não grava vídeo'); await renderNow(); },
+  };
+  let i = 0;
+  try {
+    for (const [id, nome] of PIPE) {
+      if (pipeStop) throw new Error('parado');
+      pipeSet(id, 'work'); status('stPipe', `${nome}…`); prog('pPipe', i / PIPE.length);
+      const r = await stages[id]();
+      pipeSet(id, r === 'skip' ? 'done pulou' : 'done', r === 'skip' ? `${nome} (já estava pronto)` : nome); i++;
+    }
+    prog('pPipe', 1); status('stPipe', 'Tudo pronto: confira o vídeo final.', 'ok'); toast('Criativo pronto!', 'ok'); go('s6', true);
+  } catch (e) {
+    const id = PIPE[i] && PIPE[i][0]; if (id) pipeSet(id, 'err');
+    status('stPipe', e.message === 'parado' ? 'Parado.' : `Parou em "${PIPE[i] ? PIPE[i][1] : ''}": ${e.message}`, 'err');
+    const map = { voz: 's1', srt: 's2', vid: 's3', desc: 's3', plano: 's4', grav: 's6' }; if (id && e.message !== 'parado') go(map[id], false);
+  } finally { pipeRunning = false; $('btnAll').disabled = false; $('pipeCancel').textContent = 'Fechar'; }
+});
+$('pipeCancel').addEventListener('click', () => { pipeStop = true; abort && abort.abort(); if (!pipeRunning) $('pipe').hidden = true; });
+
+// ---------- padrão ----------
+let padraoDone = false;
+async function renderPadrao() {
+  if (padraoDone) return; padraoDone = true;
+  let P; try { P = await (await fetch('data/padrao.json')).json(); } catch { $('padrao').textContent = 'Não consegui carregar o padrão.'; return; }
+  const cats = Object.values(CATEGORIAS).map(c => `<tr><td>${esc(c.nome)}</td><td>${esc(c.mostrar)}</td></tr>`).join('');
+  $('padrao').innerHTML = `
+  <div class="card"><h3>O que eles têm em comum</h3><ul class="list">${P.resumo.map(r => `<li>${esc(r)}</li>`).join('')}</ul><p class="mute">${esc(P.anteriores)}</p></div>
+  <div class="grid"><div class="card c6"><h3>Estrutura da fala</h3><table class="stack"><thead><tr><th>Quando</th><th>Bloco</th><th>Como é</th></tr></thead><tbody>${P.roteiro.map(r => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join('')}</tbody></table></div>
+  <div class="card c6"><h3>Fala → o que mostrar</h3><table class="stack"><thead><tr><th>Quando a fala é sobre</th><th>Mostrar</th></tr></thead><tbody>${cats}</tbody></table></div></div>
+  ${P.criativos.map(c => `<details class="card"><summary>${esc(c.arquivo)} · ${esc(c.versao)} · ${esc(c.duracao)} · ${c.takes} takes (mediano ${num(c.takeMediano)} s)</summary>
+    <div class="scroll" style="margin-top:10px"><table class="stack"><thead><tr><th>Tempo</th><th>A narração diz</th><th>O que aparece</th></tr></thead><tbody>${c.beats.map(b => `<tr><td class="num">${num(b.de, 1)}–${num(b.ate, 1)} s</td><td>${esc(b.fala)}</td><td>${esc(b.imagem)}</td></tr>`).join('')}</tbody></table></div></details>`).join('')}`;
+}
+
+// ---------- estado geral ----------
+let aiOk = false, aiImages = false, encOk = false;
+function refreshButtons() {
+  const hasSrt = S.blocks.length > 0;
+  $('btnCopySrt').disabled = !hasSrt; $('btnZipSrt').disabled = !hasSrt;
+  $('btnRender').disabled = !S.plan.length || !encOk || !!S.qaBloqueia;
+  const podeSel = !!S.narration && hasSrt && S.videos.length > 0;
+  if (!$('btnPlan').hasAttribute('aria-busy')) $('btnPlan').disabled = !podeSel; $('btnPlanRules').disabled = !podeSel;
+  if (!alignBusy) $('btnAlign').disabled = !S.narration;
+  $('btnPlan').textContent = aiImages ? 'Selecionar com o Claude' : aiOk ? 'Selecionar com o Claude (texto)' : 'Selecionar pelas regras';
+  refreshUI();
+  $('btnDlMp4').disabled = !S.render; $('btnDlPack').disabled = !hasSrt;
+  $('btnTag').disabled = !(aiImages && S.videos.length);
+  $('btnAnalyze').disabled = !vidFilesSel.length;
+}
+// resumo de cada etapa no trilho e o que falta para liberar cada uma
+function refreshUI() {
+  const n = S.narration, hasSrt = S.blocks.length > 0, nV = S.videos.length, hasPlan = S.plan.length > 0;
+  const falta = { narr: { msg: 'Envie ou gere a narração.', curto: 'narração', go: 's1' }, leg: { msg: 'Encaixar a legenda na fala.', curto: 'legenda', go: n ? 's2' : 's1' }, vid: { msg: 'Enviar os vídeos crus e separar os takes.', curto: 'takes', go: 's3' }, sel: { msg: 'Fazer a seleção dos takes.', curto: 'seleção', go: 's4' } };
+  ui.setEstado('s1', { sum: n ? `${num(n.duration, 1)} s · ${S.narrGerada ? 'gerada no ElevenLabs' : 'áudio enviado'}` : 'Envie o áudio' });
+  const ws = S.blocks.flatMap(b => b.words || []), conf = ws.length ? Math.round(100 * ws.filter(w => w.ok !== false).length / ws.length) : null;
+  ui.setEstado('s2', { gate: n ? [] : [falta.narr], sum: hasSrt ? `${S.blocks.length} blocos${conf != null ? ` · ${conf}% confirmados` : ''}` : (n ? 'Transcrever ou colar os blocos' : '') });
+  const nS = S.videos.reduce((a, v) => a + v.shots.length, 0), desc = S.videos.some(v => v.shots.some(x => x.desc));
+  ui.setEstado('s3', { sum: nV ? `${nV} vídeos · ${nS} takes${desc ? ' · descritos' : ''}` : 'Envie os vídeos crus' });
+  const g4 = []; if (!hasSrt) g4.push(falta.leg); if (!nV) g4.push(falta.vid);
+  const okp = S.plan.filter(p => p && !p.faltou), cm = okp.length ? Math.round(okp.reduce((a, p) => a + (p.conf || 0), 0) / okp.length) : 0;
+  ui.setEstado('s4', { gate: g4, sum: hasPlan ? `${S.slots.length} takes · confiança ${cm}%` : (g4.length ? '' : 'Pronta para selecionar') });
+  const r = syncResumo();
+  ui.setEstado('s5', { gate: hasPlan ? [] : [falta.sel], sum: hasPlan ? `${r.ok}/${r.n} cortes no tempo` : '' });
+  ui.setEstado('s6', { gate: hasPlan ? [] : [falta.sel], sum: S.render ? `MP4 pronto · ${num((S.render.blob?.size || 0) / 1048576, 1)} MB` : (hasPlan ? (S.qaBloqueia ? 'Veja a conferência' : 'Pronto para gravar') : '') });
+}
+function chip(id, txt, on) { $(id).textContent = txt; $(id).className = 'chip ' + (on === true ? 'on' : on === false ? 'off' : ''); }
+(async () => {
+  const o = load();
+  pv = new Preview($('pv'), { onTime: onPvTime, onState: onPvState }); pv.drawBlank('A prévia aparece quando a seleção estiver pronta');
+  setPublico(o?.publico || 'M'); setVersao(o?.versao || 'C1'); setLegModo(o?.legModo || 'transcrever');
+  if (o?.legenda && manual.has('legenda')) segSet('legenda', o.legenda); if (o?.paleta) segSet('paleta', o.paleta); if (o?.enquadrar) segSet('enquadrar', o.enquadrar);
+  setModoAudio(o?.modoAudio || 'takes');
+  fillVoices(o?.voz); if (o?.modelo) $('modelo').value = o.modelo; rotStats();
+  $('velVal').textContent = num(+$('velocidade').value) + '×'; $('musVolVal').textContent = $('musVol').value + ' dB';
+  if (S.lastGen && S.lastGen.flow_id) { $('btnGenLast').hidden = false; $('btnGenLast').title = `Última: ${S.lastGen.voz}`; }
+  updateProj();
+  { const id = ui.idDoHash(location.hash); go(id || 'sv'); } // a página inicial é a visão geral
+  try { encOk = typeof VideoEncoder !== 'undefined' && (await VideoEncoder.isConfigSupported({ codec: 'avc1.640028', width: 1080, height: 1920, bitrate: 1e7, framerate: 30 })).supported; } catch { encOk = false; }
+  chip('chipEnc', encOk ? 'Gravação ok' : 'Gravação: use Chrome/Edge no PC', encOk);
+  refreshButtons();
+  const [s, mcp] = await Promise.all([getSample(), el.getMcp()]);
+  aiOk = !!s; aiImages = !!(await imageLimits());
+  chip('chipAi', aiOk ? (aiImages ? 'Claude ok' : 'Claude: só texto') : 'Claude: modo regras', aiOk);
+  if (!aiImages) { $('autoTag').checked = false; $('autoTag').disabled = true; }
+  if (!aiOk) { $('revisar').checked = false; $('revisar').disabled = true; }
+  if (mcp) {
+    let st = 'unknown';
+    try { const r = await mcp.listTools(el.SERVER); const sv = (r.servers || []).find(x => x.server === el.SERVER); st = sv ? sv.authStatus : 'none'; } catch { st = 'unknown'; }
+    if (st === 'none') chip('chipEl', 'ElevenLabs: não conectado', false);
+    else if (st === 'needs_reauth') chip('chipEl', 'ElevenLabs: reconectar', false);
+    else chip('chipEl', 'ElevenLabs ok', true);
+    setTab(o?.tab || 'up');
+  } else {
+    chip('chipEl', window.__estudioWeb ? 'ElevenLabs: sem chave' : 'ElevenLabs: só no Claude', false); setTab('up');
+    $('btnGen').disabled = true; $('btnVozes').disabled = true;
+    $('pGen').querySelector('.note').textContent = window.__estudioWeb ? 'Para gerar a voz neste site, coloque a chave do ElevenLabs (ELEVENLABS_API_KEY) nas variáveis do projeto na Vercel. Dá para enviar o áudio pronto.' : 'Gerar a voz aqui só funciona com o app aberto no Claude (conector ElevenLabs). Dá para enviar o áudio pronto.';
+  }
+  refreshButtons();
+})();

@@ -1,0 +1,336 @@
+// Claude dentro do app (capacidade "sample"): olha as miniaturas dos planos e descreve cada um;
+// depois monta o plano de takes (grupos de 5 blocos, vídeo + segundos exatos), com justificativa por take.
+// Tudo que vem do Claude é validado no código (sem repetição, dentro do trecho limpo, duração certa).
+import { TAGS, PROBLEMAS, PARTES, freeWindows, literalScore } from './planner.js?v=11';
+import { contactSheet, thumbAt } from './video.js?v=11';
+import { CATEGORIAS } from './text.js?v=11';
+
+let _sample;
+export async function getSample() {
+  if (_sample !== undefined) return _sample;
+  try { _sample = (window.claude && typeof window.claude.use === 'function') ? await window.claude.use('sample') : null; }
+  catch { _sample = null; }
+  return _sample;
+}
+export async function imageLimits() {
+  const s = await getSample(); if (!s) return null;
+  try { const l = await s.limits(); return l.images || null; } catch { return null; }
+}
+
+export function errorText(e) {
+  const c = e && e.code;
+  return ({
+    not_granted: 'Você não liberou o uso do Claude neste app.',
+    sampling_disabled: 'O Claude não está disponível nesta conta.',
+    rate_limited: e && e.reason === 'usage_limit' ? 'Seu limite de uso do Claude acabou por agora.' : 'Muitos pedidos seguidos — espere um pouco e tente de novo.',
+    images_unavailable: 'Este app não pode mandar imagens pro Claude aqui.',
+    image_rejected: 'Uma das imagens foi recusada.',
+    invalid_json: 'A resposta do Claude veio fora do formato. Tente de novo.',
+    prompt_too_large: 'Material grande demais para um pedido só.',
+    session_expired: 'Sua sessão expirou: entre de novo no Claude.',
+    cancelled: 'Cancelado.',
+    refused: 'O Claude recusou este pedido.',
+  })[c] || ('Falha ao falar com o Claude' + (e && e.message ? ': ' + e.message : '.'));
+}
+
+// ---------- 1) descrever os planos ----------
+// caixa da peça devolvida pelo Claude: 4 frações [x0, y0, x1, y1] com área razoável, senão null
+function caixaValida(c) {
+  if (!Array.isArray(c) || c.length !== 4) return null;
+  const v = c.map(Number); if (v.some(x => !isFinite(x))) return null;
+  let [x0, y0, x1, y1] = v.map(x => Math.max(0, Math.min(1, x)));
+  if (x1 < x0) [x0, x1] = [x1, x0]; if (y1 < y0) [y0, y1] = [y1, y0];
+  if (x1 - x0 < 0.08 || y1 - y0 < 0.08) return null;
+  return [x0, y0, x1, y1].map(x => +x.toFixed(3));
+}
+export async function tagShots(videos, { publico = 'M', produto = '', onStep = () => {}, signal } = {}) {
+  const sample = await getSample(); if (!sample) throw { code: 'not_granted' };
+  const lim = await imageLimits(); if (!lim) throw { code: 'images_unavailable' };
+  const all = videos.flatMap(v => v.shots.map(s => ({ ...s, v })));
+  const perCall = Math.max(1, Math.min(lim.maxCount || 4, 4));
+  const results = {};
+  const rodada = async (lista, perSheet, extra) => {
+    const sheets = [];
+    for (let i = 0; i < lista.length; i += perSheet) sheets.push(lista.slice(i, i + perSheet));
+    for (let c = 0; c < sheets.length; c += perCall) {
+      const group = sheets.slice(c, c + perCall);
+      onStep(`${extra ? 'Conferindo de novo ' : 'Mostrando '}${group.reduce((n, g) => n + g.length, 0)} planos pro Claude (${Math.min(c + perCall, sheets.length)}/${sheets.length} folhas)…`);
+      const imgs = [];
+      for (const g of group) imgs.push(await contactSheet(g.map(s => ({ id: s.id, frames: [thumbAt(s.v, s.start + 0.15), thumbAt(s.v, (s.start + s.end) / 2), thumbAt(s.v, s.end - 0.15)].filter(Boolean).slice(0, 2) }))));
+      const ids = group.flat().map(s => s.id);
+      const prompt = `Você é editor de criativos de anúncio (Meta Ads) de moda. As imagens são folhas de contato de trechos de vídeos crus do Douyin. Cada célula tem um rótulo amarelo (ID do trecho) e 2 quadros desse trecho (início e meio).
+Produto anunciado: ${produto || 'peça de roupa'}. Público do anúncio: ${publico === 'H' ? 'homens' : 'mulheres'}.
+
+Para CADA ID abaixo, descreva o que aparece, olhando só a imagem:
+${ids.join(', ')}
+
+Seja literal e preciso: conte as peças do produto que aparecem, diga as cores e quais partes da peça estão em destaque.
+Responda APENAS um array JSON, um objeto por ID, neste formato:
+[{"id":"V1-S3","desc":"até 14 palavras, em português, dizendo exatamente o que se vê","tags":["..."],"qtd":1,"cores":["preto","bege"],"partes":["bolso"],"cor":"cor principal da peça","genero":"mulher|homem|nenhum","problemas":["..."],"nota":1-5,"caixa":[0.18,0.22,0.84,0.71],"quadro":0}]
+
+qtd = quantas peças do produto aparecem juntas (ex.: 3 calças lado a lado = 3; uma pessoa vestindo uma calça = 1).
+partes possíveis (só as que estão em destaque, em close ou sendo mostradas pela mão): ${Object.keys(PARTES).join(', ')}.
+
+tags possíveis (use só estas, quantas couberem): ${Object.keys(TAGS).join(', ')}.
+problemas possíveis: ${Object.keys(PROBLEMAS).join(', ')} (texto_na_tela = letreiro/legenda/texto chinês queimado no vídeo; pessoa_oposta = pessoa que não é do público do anúncio).
+nota = força visual para anúncio (5 = plano bonito, nítido, peça bem visível e com vida; 1 = fraco).
+caixa = onde está a PEÇA anunciada no 2º quadro da célula (o do meio), como frações da largura e da altura desse quadro: [esquerda, topo, direita, base], de 0 a 1. Ex.: shorts vestido no meio da tela = [0.2,0.25,0.8,0.65]. Se a peça não aparece, use null.
+quadro = em qual dos 2 quadros aparece o que você contou em qtd e partes: 1 = só no primeiro, 2 = só no segundo, 0 = nos dois.`;
+      const ans = await sample.json(prompt, { images: imgs, modelTier: 'default', signal });
+      for (const r of Array.isArray(ans) ? ans : []) {
+        if (!r || typeof r.id !== 'string' || !ids.includes(r.id)) continue;
+        results[r.id] = {
+          desc: String(r.desc || '').slice(0, 140),
+          qtd: Math.max(0, Math.min(20, Math.round(+r.qtd) || 0)),
+          cores: (Array.isArray(r.cores) ? r.cores : []).map(x => String(x).toLowerCase().slice(0, 20)).slice(0, 5),
+          partes: (Array.isArray(r.partes) ? r.partes : []).map(String).filter(p => PARTES[p]),
+          tags: (Array.isArray(r.tags) ? r.tags : []).map(String).filter(t => TAGS[t]),
+          cor: String(r.cor || '').toLowerCase().slice(0, 30),
+          genero: ['mulher', 'homem', 'nenhum'].includes(r.genero) ? r.genero : '',
+          problemas: (Array.isArray(r.problemas) ? r.problemas : []).map(String).filter(p => PROBLEMAS[p]),
+          nota: Math.max(1, Math.min(5, +r.nota || 3)),
+          caixa: caixaValida(r.caixa),
+          quadro: [0, 1, 2].includes(+r.quadro) ? +r.quadro : 0,
+        };
+      }
+    }
+  };
+  await rodada(all, 24, false);
+  // numa folha cheia o Claude às vezes pula um ID: pede de novo só os que faltaram, em folhas menores
+  // (trecho sem descrição pode ser de pessoa do outro público ou ter letreiro — não dá pra usar às cegas)
+  const faltam = all.filter(s => !results[s.id]);
+  if (faltam.length && !(signal && signal.aborted)) await rodada(faltam, 12, true).catch(() => {});
+  return results;
+}
+
+// ---------- 2) plano de takes ----------
+export async function planWithClaude(slots, blocks, videos, { publico = 'M', produto = '', publicoIdade = '', onStep = () => {}, signal } = {}) {
+  const sample = await getSample(); if (!sample) throw { code: 'not_granted' };
+  const catalog = videos.flatMap(v => v.shots.map(s => ({
+    id: s.id, video: v.name, inicio: +s.start.toFixed(2), fim: +s.end.toFixed(2), dur: +(s.end - s.start).toFixed(2),
+    desc: s.desc || '', tags: s.tags || [], qtd: s.qtd || null, cores: s.cores || (s.cor ? [s.cor] : []), partes: s.partes || [], nota: s.nota ?? null, problemas: s.problemas || [],
+  })));
+  const linhas = slots.map(s => `T${s.k + 1} | ${s.t0.toFixed(2)}–${s.t1.toFixed(2)}s (${s.dur.toFixed(2)}s) | blocos ${s.b0 + 1}${s.b1 > s.b0 ? '–' + (s.b1 + 1) : ''} | "${s.fala}"`).join('\n');
+  const guia = Object.values(CATEGORIAS).map(c => `- ${c.nome}: ${c.mostrar}`).join('\n');
+  onStep('O Claude está montando o plano de takes (pode levar 1–2 minutos)…');
+  const prompt = `Você é o editor de criativos de anúncio mais exigente do Brasil. Monte o plano de takes de um criativo vertical (9:16) de ${produto || 'moda'} para ${publico === 'H' ? 'homens' : 'mulheres'}${publicoIdade ? ' (' + publicoIdade + ')' : ''}. Os vídeos são considerados SEM áudio: a escolha é só visual.
+
+TAKES (já cortados no início de blocos do SRT — não mude tempos):
+${linhas}
+
+TRECHOS DISPONÍVEIS (cada um é um plano contínuo e limpo, sem transição; use qualquer janela dentro de [inicio, fim]):
+${JSON.stringify(catalog)}
+
+PADRÃO DOS CRIATIVOS CAMPEÕES DESTE ANUNCIANTE (o que mostrar quando a narradora fala):
+${guia}
+Regras:
+1. O take mostra LITERALMENTE o que a narração fala naquele momento. Se a fala cita uma quantidade ("3 calças", "kit de 6"), use um trecho com essa quantidade de peças (campo qtd). Se cita uma cor, use a peça dessa cor. Se cita uma parte (bolso, cós, cordão, fenda, botão, tecido…), use o close dessa parte (campo partes). Se cita uma ação (andar, agachar, esticar, girar), use essa ação. Só quando não existir trecho assim, use o mais próximo e diga isso no motivo. Lista de itens ("nylon, algodão e lycra", "regata, cropped, tênis") = um take DIFERENTE para cada item, mesmo que seja rápido; material, textura e detalhe (bolso, cós, fenda) sempre em ângulo mais FECHADO (close no tecido/detalhe, mão tocando), nunca corpo inteiro; calçado citado (tênis, rasteirinha) = look com os pés na tela. O ritmo dos cortes é o mesmo para qualquer público (masculino ou feminino): o dos criativos de referência.
+2. Abertura (T1): o plano mais forte, nítido, com a peça vestida e vida/movimento — prende o público desde o 1º segundo.
+3. CTA (último take): produto de frente, melhor cor, plano estável.
+4. NUNCA repita trecho: a mesma janela de tempo de um vídeo não pode aparecer duas vezes (deixe 0,25 s de folga entre janelas do mesmo plano).
+5. Evite dois takes seguidos do mesmo vídeo e da mesma cor. O padrão do criativo de referência do anunciante é o "corte casado": o take seguinte mantém o MESMO ângulo e a mesma posição da pessoa do take anterior e só troca a COR da peça (o shorts muda de cor no mesmo lugar, o movimento continua). Use isso sempre que houver takes assim; troque de ângulo quando a fala pede outra coisa (close, costas, várias peças).
+6. Evite trechos com problemas (texto na tela, pessoa do outro público, borrado).
+7. A janela precisa caber no trecho: inicio_no_video + duração do take <= fim do trecho.
+
+Pense em grupos de 5 takes, mas responda tudo de uma vez: APENAS um array JSON, um objeto por take, em ordem:
+[{"take":1,"trecho":"V2-S4","inicio_no_video":3.4,"motivo":"até 20 palavras: por que esse plano casa com a fala"}]`;
+  const ans = await sample.json(prompt, { modelTier: 'complex', signal });
+  return Array.isArray(ans) ? ans : [];
+}
+
+// ---------- 2b) o Claude ESCOLHE OLHANDO: de 5 em 5 blocos, vê a opção atual e as 3 melhores alternativas ----------
+// Cada linha da imagem é um take (T7…), as colunas A–D são as opções; cada célula mostra 2 quadros da janela
+// exata que vai entrar no vídeo (começo e meio). O Claude escolhe por take, com confiança e motivo.
+export async function escolherVendo(slots, plan, videos, { publico = 'M', produto = '', onStep = () => {}, signal, grupo = 5, onParcial = () => {} } = {}) {
+  const sample = await getSample(); if (!sample) throw { code: 'not_granted' };
+  const lim = await imageLimits(); if (!lim) throw { code: 'images_unavailable' };
+  const LET = 'ABCD';
+  const sv = new Map(videos.flatMap(v => v.shots.map(s => [s.id, { s, v }])));
+  const opcoes = {};
+  for (const sl of slots) {
+    const p = plan[sl.k];
+    opcoes[sl.k] = !p || p.faltou ? [] : [{ shotId: p.shotId, videoId: p.videoId, in: p.in, nota: p.nota }, ...(p.alts || []).slice(0, 3)].filter(o => sv.has(o.shotId));
+  }
+  const grupos = []; for (let i = 0; i < slots.length; i += grupo) grupos.push(slots.slice(i, i + grupo).map(sl => sl.k).filter(k => opcoes[k].length > 1));
+  const perCall = Math.max(1, Math.min(lim.maxCount || 4, 4));
+  const jobs = []; for (let g = 0; g < grupos.length; g += perCall) jobs.push(grupos.slice(g, g + perCall).filter(x => x.length));
+  const descr = (o) => { const x = sv.get(o.shotId); const s = x.s; const bits = [s.desc || (s.tags || []).map(t => TAGS[t] || t).join(', ') || 'sem descrição']; if (s.qtd > 1) bits.push(`${s.qtd} peças`); if ((s.partes || []).length) bits.push('close: ' + s.partes.map(q => PARTES[q] || q).join('/')); if ((s.problemas || []).length) bits.push('problema: ' + s.problemas.map(q => PROBLEMAS[q] || q).join('/')); return `${o.shotId} — ${bits.join('; ')} (nota ${o.nota ?? '?'})`; };
+  const res = {}; let feitos = 0;
+  const runJob = async (job) => {
+    const imgs = [], linhas = [];
+    for (let gi = 0; gi < job.length; gi++) {
+      const ks = job[gi]; const cells = [];
+      for (const k of ks) {
+        const sl = slots[k]; const ops = opcoes[k];
+        for (let i = 0; i < 4; i++) {
+          const o = ops[i]; const x = o && sv.get(o.shotId);
+          cells.push(x ? { id: `T${k + 1}${LET[i]}`, frames: [thumbAt(x.v, o.in + Math.min(0.15, sl.dur / 4)), thumbAt(x.v, o.in + sl.dur / 2)].filter(Boolean) } : { id: '', frames: [] });
+        }
+        linhas.push(`T${k + 1} | ${sl.t0.toFixed(2)}–${sl.t1.toFixed(2)} s (${sl.dur.toFixed(2)} s) | fala: "${sl.fala}"\n` + ops.map((o, i) => `   ${LET[i]}${i === 0 ? ' (atual)' : ''}: ${descr(o)}`).join('\n'));
+      }
+      imgs.push(await contactSheet(cells, { cols: 4 }));
+      linhas.push('');
+      linhas.splice(linhas.length - 1 - ks.length, 0, `— IMAGEM ${gi + 1}: takes ${ks.map(k => 'T' + (k + 1)).join(', ')} (uma linha por take, colunas A, B, C, D)`);
+    }
+    const prompt = `Você é o editor de criativos de anúncio (Meta Ads) mais exigente do Brasil, editando um vídeo vertical de ${produto || 'moda'} para ${publico === 'H' ? 'homens' : 'mulheres'}. Os vídeos não têm áudio; a narração é a fala de cada take.
+Nas imagens, cada LINHA é um take e cada COLUNA uma opção (A = escolha atual, B/C/D = alternativas). Cada célula tem o rótulo amarelo (ex.: T7B) e 2 quadros da janela exata que entra no vídeo (começo e meio).
+
+${linhas.join('\n')}
+Escolha a melhor opção para CADA take, olhando as imagens:
+1. O take mostra LITERALMENTE o que a fala diz naquele momento: quantidade de peças ("3 calças" = 3 peças juntas), cor citada, parte citada (bolso, cós, cordão, tecido…) e ação (andar, agachar, esticar). Lista de itens ("nylon, algodão e lycra", "regata, cropped, tênis") = um take DIFERENTE para cada item, mesmo que seja rápido; material, textura e detalhe (bolso, cós, fenda) sempre em ângulo mais FECHADO (close no tecido/detalhe, mão tocando), nunca corpo inteiro; calçado citado (tênis, rasteirinha) = look com os pés na tela. O ritmo dos cortes é o mesmo para qualquer público (masculino ou feminino): o dos criativos de referência.
+2. O primeiro take do vídeo (T1) prende no 1º segundo: o plano mais forte, nítido, peça vestida e com movimento.
+3. O último take (chamada "Clique em Saiba Mais") mostra o produto de frente, estável e bonito.
+4. Corte casado (o padrão do criativo de referência do anunciante): compare com a linha de cima (take anterior). Quando a fala não pede outra coisa, prefira a opção com o MESMO ângulo e a mesma posição da pessoa, mas com a peça de OUTRA COR — o shorts troca de cor no mesmo lugar e o movimento continua. Nunca dois takes seguidos iguais (mesmo vídeo, mesma cor e mesma pose).
+5. Fuja de texto na tela, pessoa do outro público, imagem borrada, escura ou parada.
+6. Sincronize com o movimento: prefira a opção em que a ação da pessoa (mão tocando, esticando, amassando, girando, andando) acontece junto com a fala, e em que o ângulo continua natural em relação ao take anterior.
+7. Nenhuma opção repete um take já usado no vídeo: escolha pela imagem, sem medo de trocar.
+8. Se nenhuma opção mostra o que a fala cita, escolha a mais próxima e dê confiança baixa.
+Responda APENAS um array JSON, um objeto por take listado:
+[{"take":7,"escolha":"B","confianca":0-100,"motivo":"até 18 palavras: o que a imagem mostra que casa com a fala"}]`;
+    const ans = await sample.json(prompt, { images: imgs, modelTier: 'default', signal });
+    const ksAll = job.flat();
+    for (const r of Array.isArray(ans) ? ans : []) {
+      const k = (+r.take) - 1; if (!ksAll.includes(k)) continue;
+      const i = LET.indexOf(String(r.escolha || '').trim().toUpperCase()[0]); const o = opcoes[k][i];
+      if (!o) continue;
+      res[k] = { shotId: o.shotId, videoId: o.videoId, in: o.in, opcao: LET[i], confClaude: Math.max(0, Math.min(100, Math.round(+r.confianca || 60))), motivo: String(r.motivo || '').slice(0, 180) };
+    }
+    feitos += ksAll.length; onStep(`O Claude escolheu ${feitos} de ${slots.length} takes olhando as opções…`); onParcial(res);
+  };
+  onStep(`Mostrando ao Claude as opções de cada take (de ${grupo} em ${grupo} blocos)…`);
+  const fila = jobs.slice(); const workers = Array.from({ length: Math.min(2, fila.length) }, async () => { while (fila.length) await runJob(fila.shift()); });
+  await Promise.all(workers);
+  return res;
+}
+
+// valida a resposta do Claude e devolve só o que respeita as regras
+export function acceptClaudePlan(ans, slots, videos, margem = 0.25) {
+  const shots = new Map(videos.flatMap(v => v.shots.map(s => [s.id, { ...s, videoId: v.id, videoName: v.name }])));
+  const used = {}; const locked = {}; const rejeitados = [];
+  for (const r of ans) {
+    const k = (+r.take) - 1; const slot = slots[k]; const sh = shots.get(String(r.trecho));
+    if (!slot || !sh) { rejeitados.push({ k, msg: 'trecho inexistente' }); continue; }
+    let x = +r.inicio_no_video; if (!isFinite(x)) x = sh.start;
+    x = Math.max(sh.start, Math.min(x, sh.end - slot.dur));
+    if (x + slot.dur > sh.end + 1e-3) { rejeitados.push({ k, msg: 'trecho curto demais' }); continue; }
+    // a fala cita quantidade/cor/parte e existe trecho que mostra isso: não aceito um trecho que não mostra
+    const lit = literalScore(sh, slot), best = Math.max(...[...shots.values()].map(x => literalScore(x, slot)));
+    if (best - lit >= 3) { rejeitados.push({ k, msg: 'não mostra o que a fala cita' }); continue; }
+    const wins = freeWindows(sh, used, slot.dur, margem);
+    if (!wins.length) { rejeitados.push({ k, msg: 'repetiria trecho' }); continue; }
+    if (!wins.some(w => Math.abs(w - x) < 0.051)) x = wins.reduce((a, b) => Math.abs(b - x) < Math.abs(a - x) ? b : a);
+    (used[sh.videoId] = used[sh.videoId] || []).push([x, x + slot.dur]);
+    locked[k] = { shotId: sh.id, in: +x.toFixed(3), fonte: 'Claude', motivo: String(r.motivo || '').slice(0, 200) };
+  }
+  return { locked, rejeitados };
+}
+
+// ---------- 3) revisar a transcrição (o reconhecimento de voz erra palavras parecidas) ----------
+// Só corrige o que foi ouvido errado; a ordem das palavras e o sentido ficam iguais. O texto volta a ser
+// alinhado à fala palavra por palavra, então uma troca errada aparece como "confiança baixa" no bloco.
+export async function fixTranscript(text, { produto = '', publico = 'M', signal } = {}) {
+  const sample = await getSample(); if (!sample) throw { code: 'not_granted' };
+  const prompt = `Abaixo está a transcrição automática de uma narração de anúncio em português do Brasil (criativo de moda para ${publico === 'H' ? 'homens' : 'mulheres'}${produto ? `, produto: ${produto}` : ''}).
+O reconhecimento de voz troca palavras por outras de som parecido (ex.: "laikra" em vez de "lycra", "cybermais" em vez de "Saiba Mais", "garanda" em vez de "garanta").
+Corrija SOMENTE as palavras ouvidas errado, a pontuação e as maiúsculas. Use o nome do produto quando ele aparecer deformado.
+Não resuma, não reescreva frases certas, não troque sinônimos, não mude a ordem, não acrescente nem tire nada que foi falado. Números falados podem ficar em algarismos; preço no formato 94,90.
+
+TRANSCRIÇÃO:
+${text}
+FIM
+
+Responda APENAS um objeto JSON: {"texto":"transcrição corrigida","trocas":[["errado","certo"]]}`;
+  const ans = await sample.json(prompt, { modelTier: 'default', signal });
+  const out = ans && typeof ans.texto === 'string' ? ans.texto.replace(/\s+/g, ' ').trim() : '';
+  const n0 = (text.match(/\S+/g) || []).length, n1 = (out.match(/\S+/g) || []).length;
+  if (!out || n1 < n0 * 0.8 || n1 > n0 * 1.2) return { texto: text, trocas: [], ok: false };
+  return { texto: out, trocas: Array.isArray(ans.trocas) ? ans.trocas.filter(t => Array.isArray(t) && t.length === 2).map(t => [String(t[0]), String(t[1])]).slice(0, 60) : [], ok: true };
+}
+
+// ---------- 4) legenda no estilo dos criativos de referência (revisar + dividir em blocos) ----------
+// Exemplo de divisão feito à mão pelo usuário: é o estilo que a legenda deve seguir.
+export const EXEMPLO_LEGENDA = `Mulher!
+Você
+vai arrasar
+com esse kit
+De compre 3!
+E Leve 6 Shorts!
+Por apenas
+NOVENTA E QUATRO E 90
+Com
+50% DE DESCONTO!
+Feito em
+poliéster,
+lyocell
+e nylon!
+Os shorts
+Liana
+são levinhos!
+Têm aquele
+toque fosco
+gostoso!
+E um caimento
+soltinho!
+Que não aperta
+em lugar
+nenhum!
+E o melhor!
+Eles não rasgam!
+Não amassam!
+Não desbotam!
+E ainda têm
+regulação
+térmica!
+E antiodor!
+Pra te deixar
+fresquinha!
+O dia inteiro!
+O cós elástico
+largo!
+Abraça
+sua cintura!
+Do jeitinho
+certo!
+E os microfuros
+dão aquele
+charme
+maravilhoso!
+Que combina
+com qualquer
+look!
+Mas corre!
+Amiga!
+Porque
+a promoção
+acaba neste
+domingo!
+Clique em Saiba Mais
+Agora!
+E garanta
+os seus
+antes
+que acabe!`;
+const normW = t => String(t).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9%]+/g, ' ').trim();
+export async function legendaComClaude(text, { produto = '', publico = 'M', revisar = true, signal } = {}) {
+  const sample = await getSample(); if (!sample) throw { code: 'not_granted' };
+  const prompt = `Você vai preparar a LEGENDA de um anúncio em vídeo (português do Brasil, moda ${publico === 'H' ? 'masculina' : 'feminina'}${produto ? `, produto: ${produto}` : ''}) a partir do texto da narração abaixo.
+${revisar ? `1) O texto veio do reconhecimento de voz, que troca palavras por outras de som parecido (ex.: "laikra" → "lycra", "cybermais" → "Saiba Mais", "garanda" → "garanta"). Corrija SÓ as palavras ouvidas errado. Não troque palavras certas, não resuma, não mude a ordem, não acrescente nem tire nada que foi falado.` : `1) Não mude nenhuma palavra: só divida e pontue.`}
+2) Divida em blocos curtos no MESMO estilo do exemplo: 1 a 3 palavras por bloco (no máximo ~16 letras), seguindo o ritmo da fala; cada frase termina com "!" (ou "?" se for pergunta); o bloco começa com "E", "Que", "Mas", "Porque", "Com"… em vez de terminar com eles; nunca termine bloco em artigo ou preposição solta (exceto quando a próxima parte é o preço ou o desconto, como "Por apenas" e "Com" no exemplo).
+3) Não parta: o preço falado, "X% DE DESCONTO", "Clique em Saiba Mais", "Leve 6 Shorts". Preço e desconto em MAIÚSCULAS, como no exemplo.
+
+EXEMPLO DO ESTILO (um bloco por linha):
+${EXEMPLO_LEGENDA}
+
+TEXTO DA NARRAÇÃO:
+${text}
+FIM
+
+Responda APENAS um objeto JSON: {"blocos":["bloco 1","bloco 2"],"trocas":[["errado","certo"]]}`;
+  const ans = await sample.json(prompt, { modelTier: 'default', signal });
+  let blocos = Array.isArray(ans && ans.blocos) ? ans.blocos.map(b => String(b).replace(/\s+/g, ' ').trim()).filter(Boolean) : [];
+  const w0 = normW(text).split(' ').filter(Boolean), w1 = normW(blocos.join(' ')).split(' ').filter(Boolean);
+  let ok = blocos.length > 0 && blocos.every(b => b.length <= 30);
+  if (ok && revisar) ok = w1.length >= w0.length * 0.8 && w1.length <= w0.length * 1.2;
+  if (ok && !revisar) ok = w0.join(' ') === w1.join(' ');
+  return { blocos: ok ? blocos : [], ok, trocas: ok && Array.isArray(ans.trocas) ? ans.trocas.filter(t => Array.isArray(t) && t.length === 2).map(t => [String(t[0]), String(t[1])]).slice(0, 60) : [] };
+}

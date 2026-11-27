@@ -1,0 +1,44 @@
+{
+ "modelo": "onnx-community/whisper-base_timestamped",
+ "arquivos": {
+  "onnx/encoder_model_quantized.onnx": {
+   "parts": [
+    "encoder_model_quantized.part1.txt",
+    "encoder_model_quantized.part2.txt"
+   ],
+   "gzip": true,
+   "bytes": 23159167,
+   "sha256": "2714484ebe1bae7c1646e8eadb768bb9d415cf11763466d21f23039a29c62e6f",
+   "tamanhoPartes": [
+    18000000,
+    2666612
+   ]
+  },
+  "onnx/decoder_model_merged_quantized.onnx": {
+   "parts": [
+    "decoder_model_merged_quantized.part1.txt",
+    "decoder_model_merged_quantized.part2.txt",
+    "decoder_model_merged_quantized.part3.txt"
+   ],
+   "gzip": true,
+   "bytes": 53712708,
+   "sha256": "cf9a8d5bcddc0917a0078135b484cedcaf44f28909cd91910abd29dced9171db",
+   "tamanhoPartes": [
+    18000000,
+    18000000,
+    13241064
+   ]
+  }
+ },
+ "wasm": {
+  "parts": [
+   "ort-wasm.part1.txt"
+  ],
+  "gzip": true,
+  "bytes": 21596019,
+  "sha256": "c46655e8a94afc45338d4cb2b840475f88e5012d524509916e505079c00bfa39",
+  "tamanhoPartes": [
+   6696204
+  ]
+ }
+}

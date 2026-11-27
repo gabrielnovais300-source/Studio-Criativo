@@ -1,0 +1,384 @@
+// Análise dos vídeos crus no navegador: acha cortes e transições internas, separa os planos
+// contínuos ("shots") e guarda miniaturas. Equivale ao "detect_dry_cuts" do programa Python,
+// mas sem PySceneDetect/YOLO e marcando os trechos instáveis (transições, borrões) para nunca usar.
+
+const SW = 54, SH = 96, BW = 6, BH = 8; // grade de 9×12 blocos
+const THUMB_W = 108, THUMB_H = 192;
+
+function waitEvent(el, ev, timeoutMs = 20000) {
+  return new Promise((res, rej) => {
+    const t = setTimeout(() => { cleanup(); rej(new Error('Tempo esgotado esperando ' + ev)); }, timeoutMs);
+    const ok = () => { cleanup(); res(); };
+    const bad = () => { cleanup(); rej(new Error('Não consegui ler o vídeo (formato não suportado?)')); };
+    function cleanup() { clearTimeout(t); el.removeEventListener(ev, ok); el.removeEventListener('error', bad); }
+    el.addEventListener(ev, ok, { once: true }); el.addEventListener('error', bad, { once: true });
+  });
+}
+
+let stage = null;
+export function videoStage() {
+  if (!stage) {
+    stage = document.createElement('div');
+    stage.style.cssText = 'position:fixed;left:0;bottom:0;width:4px;height:4px;overflow:hidden;opacity:0.01;pointer-events:none;z-index:-1';
+    document.body.appendChild(stage);
+  }
+  return stage;
+}
+
+export async function openVideo(file) {
+  const v = document.createElement('video');
+  v.muted = true; v.playsInline = true; v.preload = 'auto'; v.crossOrigin = 'anonymous';
+  v.src = URL.createObjectURL(file);
+  v.style.cssText = 'width:4px;height:4px';
+  videoStage().appendChild(v);
+  await waitEvent(v, 'loadedmetadata');
+  if (v.readyState < 2) await waitEvent(v, 'loadeddata').catch(() => {});
+  return v;
+}
+
+export async function seek(v, t) {
+  t = Math.max(0, Math.min(t, (v.duration || 0) - 0.001));
+  if (Math.abs(v.currentTime - t) < 0.0005 && v.readyState >= 2) return;
+  const p = waitEvent(v, 'seeked', 15000);
+  v.currentTime = t;
+  await p;
+}
+
+function coverRect(vw, vh, W, H, zoom = 1, ax = 0.5, ay = 0.5) {
+  const s = Math.max(W / vw, H / vh) * zoom;
+  const dw = vw * s, dh = vh * s;
+  return [(W - dw) * ax, (H - dh) * ay, dw, dh];
+}
+
+function blockMeans(data) {
+  const nx = SW / BW, ny = SH / BH, out = new Float32Array(nx * ny * 3);
+  for (let by = 0; by < ny; by++) for (let bx = 0; bx < nx; bx++) {
+    let r = 0, g = 0, b = 0;
+    for (let y = by * BH; y < by * BH + BH; y++) for (let x = bx * BW; x < bx * BW + BW; x++) {
+      const i = (y * SW + x) * 4; r += data[i]; g += data[i + 1]; b += data[i + 2];
+    }
+    const k = (by * nx + bx) * 3, n = BW * BH; out[k] = r / n; out[k + 1] = g / n; out[k + 2] = b / n;
+  }
+  return out;
+}
+function changeRatio(a, b) {
+  let ch = 0; const n = a.length / 3;
+  for (let i = 0; i < a.length; i += 3) {
+    const d = (Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2])) / 3;
+    if (d > 10) ch++;
+  }
+  return ch / n;
+}
+function sharpness(data) { // energia de borda (pra evitar quadros borrados)
+  let s = 0, n = 0;
+  for (let y = 1; y < SH - 1; y += 2) for (let x = 1; x < SW - 1; x += 2) {
+    const i = (y * SW + x) * 4, g = data[i] + data[i + 1] + data[i + 2];
+    const gx = data[i + 4] + data[i + 5] + data[i + 6] - (data[i - 4] + data[i - 3] + data[i - 2]);
+    const gy = data[i + SW * 4] + data[i + SW * 4 + 1] + data[i + SW * 4 + 2] - (data[i - SW * 4] + data[i - SW * 4 + 1] + data[i - SW * 4 + 2]);
+    s += Math.abs(gx) + Math.abs(gy); n++;
+  }
+  return s / n;
+}
+
+// "Pose/enquadramento" do quadro: histograma de orientação das bordas numa grade 6×8 (4 direções),
+// indiferente à cor da peça. Dois takes com o mesmo ângulo e a mesma posição da pessoa ficam parecidos
+// mesmo com shorts de cores diferentes: é o corte "troca de cor no mesmo lugar" do criativo de referência.
+function poseDesc(d) {
+  const N = SW * SH, Y = new Float32Array(N);
+  for (let i = 0, j = 0; i < N; i++, j += 4) Y[i] = d[j] * 0.299 + d[j + 1] * 0.587 + d[j + 2] * 0.114;
+  const Hh = new Float32Array(192);
+  for (let y = 1; y < SH - 1; y++) for (let x = 1; x < SW - 1; x++) {
+    const i = y * SW + x, gx = Y[i + 1] - Y[i - 1], gy = Y[i + SW] - Y[i - SW];
+    const m = Math.hypot(gx, gy); if (m < 1) continue;
+    let a = Math.atan2(gy, gx); if (a < 0) a += Math.PI;
+    const b = Math.min(3, (a / (Math.PI / 4)) | 0), cx = Math.min(5, (x / 9) | 0), cy = Math.min(7, (y / 12) | 0);
+    Hh[(cy * 6 + cx) * 4 + b] += m;
+  }
+  let n = 0; for (let i = 0; i < 192; i++) { Hh[i] = Math.sqrt(Hh[i]); n += Hh[i] * Hh[i]; } n = Math.sqrt(n) || 1;
+  const q = new Int8Array(192); for (let i = 0; i < 192; i++) q[i] = Math.round(Hh[i] / n * 127);
+  return q;
+}
+function corCentro(d) { // cor média do miolo do quadro (onde a peça costuma estar)
+  let r = 0, g = 0, b = 0, k = 0;
+  for (let y = 24; y < 72; y++) for (let x = 14; x < 40; x++) { const i = (y * SW + x) * 4; r += d[i]; g += d[i + 1]; b += d[i + 2]; k++; }
+  return [Math.round(r / k), Math.round(g / k), Math.round(b / k)];
+}
+
+// Percorre o vídeo tocando acelerado e lendo cada quadro apresentado.
+async function sampleByPlayback(v, onProgress, rate = 2) {
+  const small = document.createElement('canvas'); small.width = SW; small.height = SH;
+  const sctx = small.getContext('2d', { willReadFrequently: true });
+  const th = document.createElement('canvas'); th.width = THUMB_W; th.height = THUMB_H;
+  const tctx = th.getContext('2d');
+  const samples = []; const thumbs = []; let nextThumb = 0;
+  const dur = v.duration;
+  await seek(v, 0);
+  return await new Promise((resolve, reject) => {
+    let finished = false, lastT = -1, stall = null;
+    const finish = () => { if (finished) return; finished = true; clearInterval(stall); v.pause(); resolve({ samples, thumbs }); };
+    let fd = 1 / 30, gaps = [], prevGy = null;
+    const grab = (mediaTime) => {
+      if (mediaTime <= lastT + 1e-4) return;
+      if (lastT >= 0) {
+        // Com o navegador carregado (dois vídeos ao mesmo tempo, computador lento) ele pula quadros e um corte
+        // curto pode passar entre duas amostras: mede o intervalo real e toca mais devagar até ver quase todos.
+        const gp = mediaTime - lastT;
+        if (gp > 0.008 && gp < fd) fd = gp; // menor intervalo visto = duração de um quadro
+        gaps.push(gp); if (gaps.length > 15) gaps.shift();
+        if (gaps.length === 15) {
+          const med = gaps.slice().sort((x, y) => x - y)[7];
+          if (med > fd * 2.2 && v.playbackRate > 1) { v.playbackRate = Math.max(1, v.playbackRate * 0.75); gaps = []; }
+          else if (med <= fd * 1.25 && v.playbackRate < 2.5) { v.playbackRate = Math.min(2.5, v.playbackRate * 1.2); gaps = []; }
+        }
+      }
+      lastT = mediaTime;
+      const [x, y, w, h] = coverRect(v.videoWidth, v.videoHeight, SW, SH);
+      sctx.drawImage(v, x, y, w, h);
+      const d = sctx.getImageData(0, 0, SW, SH).data;
+      // diferença média de brilho para a amostra anterior (pixel a pixel): denuncia o "corte de zoom" do Douyin,
+      // que muda a imagem inteira de uma vez sem mudar as cores (a grade de médias quase não percebe)
+      const gy = new Uint8Array(SW * SH); for (let i = 0, j = 0; i < gy.length; i++, j += 4) gy[i] = (d[j] * 77 + d[j + 1] * 150 + d[j + 2] * 29) >> 8;
+      let dif = 0; if (prevGy) { for (let i = 0; i < gy.length; i++) dif += Math.abs(gy[i] - prevGy[i]); dif /= gy.length; }
+      prevGy = gy;
+      samples.push({ t: mediaTime, dif, b: blockMeans(d), sharp: sharpness(d), luma: (() => { let s = 0; for (let i = 0; i < d.length; i += 16) s += d[i] + d[i + 1] + d[i + 2]; return s / (d.length / 16) / 3; })(), pose: poseDesc(d), cor: corCentro(d) });
+      if (mediaTime >= nextThumb) {
+        const [tx, ty, tw, tht] = coverRect(v.videoWidth, v.videoHeight, THUMB_W, THUMB_H);
+        tctx.drawImage(v, tx, ty, tw, tht);
+        const t = mediaTime;
+        thumbs.push({ t, url: th.toDataURL('image/jpeg', 0.72) });
+        nextThumb = t + 0.5;
+      }
+      onProgress && onProgress(Math.min(1, mediaTime / dur));
+    };
+    if ('requestVideoFrameCallback' in v) {
+      const cb = (now, meta) => { if (finished) return; grab(meta.mediaTime); if (!v.ended) v.requestVideoFrameCallback(cb); };
+      v.requestVideoFrameCallback(cb);
+    } else {
+      const loop = () => { if (finished) return; grab(v.currentTime); requestAnimationFrame(loop); };
+      requestAnimationFrame(loop);
+    }
+    v.addEventListener('ended', finish, { once: true });
+    let lastSeen = -1, still = 0;
+    stall = setInterval(() => { // se o navegador travar a reprodução, termina com o que tem
+      if (v.currentTime === lastSeen) { still++; if (still > 16) { if (v.currentTime > dur - 0.3) finish(); else { v.play().catch(() => {}); if (still > 40) finish(); } } }
+      else { still = 0; lastSeen = v.currentTime; }
+    }, 250);
+    v.playbackRate = rate;
+    v.play().catch(err => reject(new Error('O navegador não deixou tocar o vídeo para análise: ' + err.message)));
+  });
+}
+
+// "impressão digital" do quadro (dHash 8×12 sobre a grade de médias): quadros quase iguais têm hash parecido
+function dhash(b) {
+  const nx = SW / BW, ny = SH / BH; let bits = '';
+  for (let y = 0; y < ny; y++) for (let x = 0; x < nx - 1; x++) {
+    const k = (y * nx + x) * 3, l = k + 3;
+    bits += (b[k] + b[k + 1] + b[k + 2]) > (b[l] + b[l + 1] + b[l + 2]) ? '1' : '0';
+  }
+  let hex = ''; for (let i = 0; i < bits.length; i += 4) hex += parseInt(bits.slice(i, i + 4).padEnd(4, '0'), 2).toString(16);
+  return hex;
+}
+export function hashDist(a, b) {
+  if (!a || !b || a.length !== b.length) return 99; let d = 0;
+  for (let i = 0; i < a.length; i++) { let x = parseInt(a[i], 16) ^ parseInt(b[i], 16); while (x) { d += x & 1; x >>= 1; } }
+  return d; // de 0 a 96
+}
+export const MOTIVOS = { transicao: 'transição ou corte', borrado: 'borrado', preto: 'tela preta', curto: 'curto demais (< 0,5 s)', parado: 'parado (foto ou congelado)' };
+
+// cortes, trechos instáveis e takes (com o motivo de cada descarte) a partir da série de quadros
+export function detectShots(samples, dur) {
+  const n = samples.length;
+  const r = new Float32Array(n);
+  for (let i = 1; i < n; i++) r[i] = changeRatio(samples[i].b, samples[i - 1].b);
+  const cuts = [], cutR = [], unstable = [];
+  const med = (a) => { const s = Array.from(a).sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
+  // borrão de movimento (chicote, transição "fluida" que não vira corte): nitidez caindo abaixo de 40% da mediana do vídeo
+  const medSharp = med(samples.map(x => x.sharp));
+  const T = i => samples[Math.max(0, Math.min(n - 1, i))].t;
+  const pico = (a, b) => { let m = 0; for (const x of samples) if (x.t > a && x.t <= b) m = Math.max(m, x.sharp); return m; };
+  for (let i = 1; i < n; i++) {
+    const lo = Math.max(1, i - 6), hi = Math.min(n, i + 7);
+    const around = []; for (let k = lo; k < hi; k++) if (Math.abs(k - i) > 1) around.push(r[k]);
+    const base = med(around);
+    const isPeak = r[i] >= (r[i - 1] || 0) && r[i] >= (r[i + 1] || 0);
+    // mudança quase total é corte mesmo em cena agitada (amostras espaçadas somam muito movimento na base)
+    if (r[i] >= 0.42 && r[i] >= Math.min(0.75, base * 2.2 + 0.1) && isPeak) {
+      const t0 = samples[i - 1].t, t1 = samples[i].t, t = (t0 + t1) / 2;
+      // o corte está em algum ponto entre as duas amostras: descarta o intervalo inteiro (+ folga), não só ±0,12 s do meio
+      const a = Math.min(t - 0.12, t0 - 0.04), b = Math.max(t + 0.12, t1 + 0.04);
+      if (!cuts.length || t - cuts[cuts.length - 1] > 0.25) { cuts.push(t); cutR.push([a, b]); }
+      else cutR[cutR.length - 1][1] = Math.max(cutR[cutR.length - 1][1], b);
+    }
+    // "corte de zoom" e efeitos rápidos do Douyin (zoom, espelho, troca de roupa): a imagem inteira muda de uma vez,
+    // pixel a pixel, mas as cores quase não mudam — a grade de médias não percebe. Pico isolado da diferença de brilho.
+    const nbD = []; for (let k = lo; k < hi; k++) if (Math.abs(k - i) > 1) nbD.push(samples[k].dif || 0);
+    const dif = samples[i].dif || 0;
+    if (dif >= 15 && dif >= med(nbD) * 2.6 + 3 && samples[i].t - samples[i - 1].t <= 0.1) unstable.push([samples[i - 1].t - 0.04, samples[i].t + 0.04, 'transicao']);
+    // lacuna: o navegador pulou muitos quadros e a imagem mudou no meio — não dá pra saber o que houve ali
+    if (samples[i].t - samples[i - 1].t > 0.25 && r[i] >= 0.35) unstable.push([samples[i - 1].t, samples[i].t, 'transicao']);
+    // transição/borrão: vários quadros seguidos mudando muito
+    if (r[i] >= 0.45 && i >= 2 && r[i - 1] >= 0.45) unstable.push([T(i - 2), T(i + 1), 'transicao']);
+    if (samples[i].sharp < Math.max(8, 0.4 * medSharp) && samples[i].luma > 20) unstable.push([T(i - 1), T(i + 1), 'borrado']);
+    // borrão de zoom/chicote mais leve (transição "fluida" do Douyin): bem menos nítido que o melhor quadro dos
+    // ±0,6 s em volta E a imagem mudando ao mesmo tempo — é efeito de transição, não plano limpo
+    if (r[i] >= 0.3 && samples[i].sharp < 0.72 * pico(samples[i].t - 0.6, samples[i].t + 0.6)) unstable.push([T(i - 1), T(i + 1), 'borrado']);
+    // vale de nitidez (nítido antes, nítido depois, mole no meio): fusão com desfoque ou chicote, mesmo quando o fundo
+    // fica igual e só a peça muda (a mudança de cor não chega a 70% da tela)
+    { const tt = samples[i].t, L = pico(tt - 0.6, tt - 0.15), R = pico(tt + 0.15, tt + 0.6);
+      if (L > 0 && R > 0 && samples[i].sharp < 0.8 * Math.min(L, R)) unstable.push([T(i - 1), T(i + 1), 'borrado']); }
+    if (samples[i].luma < 12) unstable.push([T(i - 1), T(i + 1), 'preto']); // tela preta
+  }
+  for (const [a, b] of cutR) unstable.push([a, b, 'transicao']);
+  // fusão/troca lenta (o vídeo cru troca de pessoa ou de peça sem corte seco): em 0,4 s quase tudo muda,
+  // mas quadro a quadro muda pouco — vira trecho instável e separa os takes (nada de um take "99% certo")
+  for (let i = 1, j = 0; i < n; i++) {
+    while (j + 1 < i && samples[j + 1].t <= samples[i].t - 0.4) j++;
+    if (samples[i].t - samples[j].t < 0.3) continue;
+    const longo = changeRatio(samples[i].b, samples[j].b);
+    if (longo < 0.7) continue;
+    let mx = 0; for (let k = j + 1; k <= i; k++) mx = Math.max(mx, r[k]);
+    // mudou quase tudo em 0,4 s sem nenhum salto seco no meio = fusão (o corte seco já é tratado acima).
+    // A fusão começa bem antes de ficar evidente (a outra cena entra transparente): recua 0,5 s
+    if (mx < 0.45) unstable.push([samples[j].t - 0.5, samples[i].t + 0.2, 'transicao']);
+  }
+  // une trechos instáveis (guarda os motivos)
+  unstable.sort((a, b) => a[0] - b[0]);
+  const U = [];
+  for (const [a, b, why] of unstable) {
+    const last = U[U.length - 1];
+    if (last && a <= last[1] + 0.05) { last[1] = Math.max(last[1], b); last[2].add(why); } else U.push([a, b, new Set([why])]);
+  }
+  // Desfoque de entrada/saída colado num corte ou transição (efeito comum nos vídeos do Douyin): nos primeiros
+  // quadros depois do corte a imagem ainda está se formando (a nitidez sobe em rampa). Estende o trecho enquanto
+  // a nitidez estiver abaixo de 85% da melhor dos 0,4 s seguintes (ou anteriores, antes do corte), até 0,45 s.
+  for (const u of U) {
+    const [a, b] = u; let fim = b, ini = a;
+    for (let i = 0; i < n; i++) {
+      const x = samples[i]; if (x.t <= b) continue; if (x.t > b + 0.45) break;
+      if (x.sharp < 0.85 * pico(x.t, x.t + 0.4)) fim = i + 1 < n ? samples[i + 1].t : x.t + 0.04;
+      else { fim = Math.max(fim, x.t); break; } // o take começa num quadro que foi visto e está nítido
+    }
+    for (let i = n - 1; i >= 0; i--) {
+      const x = samples[i]; if (x.t >= a) continue; if (x.t < a - 0.45) break;
+      if (x.sharp < 0.85 * pico(x.t - 0.4, x.t - 1e-6)) ini = i > 0 ? samples[i - 1].t : x.t - 0.04;
+      else { ini = Math.min(ini, x.t); break; } // e termina num quadro que foi visto e está nítido
+    }
+    if (fim > b + 0.07 || ini < a - 0.07) u[2].add('borrado');
+    u[0] = ini; u[1] = fim;
+  }
+  U.sort((x, y) => x[0] - y[0]);
+  for (let i = U.length - 1; i > 0; i--) if (U[i][0] <= U[i - 1][1] + 0.05) { U[i - 1][1] = Math.max(U[i - 1][1], U[i][1]); for (const w of U[i][2]) U[i - 1][2].add(w); U.splice(i, 1); }
+  // só o corte seco entre duas cenas (±0,12 s) não é um trecho: não aparece como descartado
+  const rejeitados = U.filter(([a, b, why]) => b - a >= 0.08 && !(why.size === 1 && why.has('transicao') && b - a < 0.3)).map(([a, b, why]) => ({ start: +Math.max(0, a).toFixed(3), end: +Math.min(dur, b).toFixed(3), motivos: [...why] }));
+  // takes = partes estáveis entre os trechos instáveis
+  const parts = []; let s = 0.05;
+  for (const [a, b] of U) { if (a > s) parts.push([s, a]); s = Math.max(s, b); }
+  if (dur - 0.05 > s) parts.push([s, dur - 0.05]);
+  const shots = [];
+  for (const [a, b] of parts) {
+    if (b - a < 0.5) { if (b - a >= 0.15) rejeitados.push({ start: +a.toFixed(3), end: +b.toFixed(3), motivos: ['curto'] }); continue; }
+    let m = 0, mx = 0, k = 0, sh = 0, lu = 0, mid = null;
+    for (let i = 1; i < n; i++) if (samples[i].t >= a && samples[i].t <= b) {
+      m += r[i]; mx = Math.max(mx, r[i]); sh += samples[i].sharp; lu += samples[i].luma; k++;
+      if (!mid || Math.abs(samples[i].t - (a + b) / 2) < Math.abs(mid.t - (a + b) / 2)) mid = samples[i];
+    }
+    const motion = k ? m / k : 0;
+    // parado = nenhum bloco da imagem muda (foto, congelado, tela estática): regra "só takes com movimento real"
+    if (k >= 4 && mx < 0.012 && motion < 0.004) { rejeitados.push({ start: +a.toFixed(3), end: +b.toFixed(3), motivos: ['parado'] }); continue; }
+    const luma = k ? lu / k : 128;
+    // curva de movimento a cada 0,1 s (para a janela do take começar junto com a ação da pessoa)
+    const curva = []; for (let t = a; t < b - 1e-6; t += 0.1) { let mm = 0, nn = 0; for (let i = 1; i < n; i++) if (samples[i].t >= t && samples[i].t < t + 0.1) { mm += r[i]; nn++; } curva.push(+(nn ? mm / nn : (curva.length ? curva[curva.length - 1] : motion)).toFixed(3)); }
+    // pose e cor a cada 0,1 s (para casar o corte com o take anterior: mesmo ângulo, outra cor)
+    const pose = [], corAm = []; let si = 0;
+    for (let t = a; t < b - 1e-6; t += 0.1) {
+      while (si + 1 < n && Math.abs(samples[si + 1].t - t) <= Math.abs(samples[si].t - t)) si++;
+      pose.push(samples[si].pose || null); corAm.push(samples[si].cor || null);
+    }
+    shots.push({ start: +a.toFixed(3), end: +b.toFixed(3), motion, curva, pose, corAm, sharp: k ? sh / k : 0, luma: +luma.toFixed(1),
+      exposicao: luma < 38 ? 'escuro' : luma > 232 ? 'estourado' : 'ok', hash: mid ? dhash(mid.b) : '' });
+  }
+  rejeitados.sort((x, y) => x.start - y.start);
+  return { cuts, unstable: U.map(([a, b]) => [a, b]), shots, rejeitados };
+}
+
+// takes quase iguais (mesmo enquadramento e conteúdo), em qualquer vídeo: evita dois seguidos iguais
+export function marcarParecidos(videos, limiar = 10) {
+  const all = videos.flatMap(v => v.shots);
+  for (const s of all) s.parecidos = [];
+  for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+    if (hashDist(all[i].hash, all[j].hash) <= limiar) { all[i].parecidos.push(all[j].id); all[j].parecidos.push(all[i].id); }
+  }
+}
+
+// Letreiro queimado (texto chinês, marca) fica parado enquanto o resto do vídeo muda:
+// mede, em faixas da borda, quantos pixels são fixos E têm contorno forte.
+export async function detectOverlay(thumbs) {
+  const pick = thumbs.length <= 24 ? thumbs : Array.from({ length: 24 }, (_, i) => thumbs[Math.floor(i * (thumbs.length - 1) / 23)]);
+  if (pick.length < 6) return { crop: 'C', score: {} };
+  const c = document.createElement('canvas'); c.width = THUMB_W; c.height = THUMB_H;
+  const g = c.getContext('2d', { willReadFrequently: true });
+  // frequência com que cada pixel é contorno forte: letreiro fica "sempre com contorno" no mesmo lugar,
+  // mesmo quando o texto troca de uma cena pra outra
+  const N = THUMB_W * THUMB_H, edge = new Float32Array(N); let n = 0;
+  for (const t of pick) {
+    const im = await new Promise(r => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = t.url; });
+    if (!im) continue; n++;
+    g.drawImage(im, 0, 0); const d = g.getImageData(0, 0, THUMB_W, THUMB_H).data;
+    const y = new Float32Array(N); for (let i = 0; i < N; i++) y[i] = (d[i * 4] + d[i * 4 + 1] + d[i * 4 + 2]) / 3;
+    for (let r = 1; r < THUMB_H - 1; r++) for (let x = 1; x < THUMB_W - 1; x++) {
+      const i = r * THUMB_W + x;
+      if (Math.abs(y[i + 1] - y[i - 1]) + Math.abs(y[i + THUMB_W] - y[i - THUMB_W]) > 70) edge[i]++;
+    }
+  }
+  const band = (x0, x1, y0, y1) => {
+    let hit = 0, tot = 0;
+    for (let r = Math.max(1, y0); r < Math.min(THUMB_H - 1, y1); r++) for (let x = Math.max(1, x0); x < Math.min(THUMB_W - 1, x1); x++) { tot++; if (edge[r * THUMB_W + x] / n >= 0.45) hit++; }
+    return tot ? hit / tot : 0;
+  };
+  const score = { esquerda: band(0, 20, 8, 184), direita: band(88, 108, 8, 184), centro: band(34, 74, 40, 150), topo: band(20, 88, 0, 22) };
+  let crop = 'C';
+  const base = score.centro + 0.002;
+  if (score.esquerda > 0.012 && score.esquerda > 3 * base && score.esquerda >= score.direita) crop = 'L';
+  else if (score.direita > 0.012 && score.direita > 3 * base) crop = 'R';
+  else if (score.topo > 0.01 && score.topo > 3 * base) crop = 'Z';
+  return { crop, score };
+}
+
+export async function analyzeVideo(file, onProgress) {
+  const v = await openVideo(file);
+  try {
+    const dur = v.duration;
+    const { samples, thumbs } = await sampleByPlayback(v, onProgress);
+    if (samples.length < 5) throw new Error('Não consegui ler os quadros deste vídeo.');
+    const { cuts, unstable, shots, rejeitados } = detectShots(samples, dur);
+    const overlay = await detectOverlay(thumbs).catch(() => ({ crop: 'C', score: {} }));
+    return { name: file.name, duration: dur, width: v.videoWidth, height: v.videoHeight, cuts, unstable, shots, rejeitados, thumbs, overlay };
+  } finally {
+    v.pause(); URL.revokeObjectURL(v.src); v.remove();
+  }
+}
+
+export function thumbAt(video, t) {
+  const th = video.thumbs; if (!th || !th.length) return null;
+  let best = th[0]; for (const x of th) if (Math.abs(x.t - t) < Math.abs(best.t - t)) best = x;
+  return best.url;
+}
+
+// folha de contato para o Claude: cada célula = 2 quadros do shot + rótulo
+export async function contactSheet(cells, { cols = 6, label = s => s.id } = {}) {
+  const fw = 96, fh = 170, pad = 6, lab = 22;
+  const cw = fw * 2 + pad * 3, ch = fh + lab + pad * 2;
+  const rows = Math.ceil(cells.length / cols);
+  const c = document.createElement('canvas'); c.width = cols * cw; c.height = rows * ch;
+  const g = c.getContext('2d');
+  g.fillStyle = '#111'; g.fillRect(0, 0, c.width, c.height);
+  const load = (url) => new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = url; });
+  for (let i = 0; i < cells.length; i++) {
+    const s = cells[i], x0 = (i % cols) * cw, y0 = Math.floor(i / cols) * ch;
+    const ims = await Promise.all(s.frames.map(load));
+    ims.forEach((im, k) => { if (im) g.drawImage(im, x0 + pad + k * (fw + pad), y0 + pad + lab, fw, fh); });
+    g.fillStyle = '#ffd400'; g.font = 'bold 17px Arial'; g.textBaseline = 'top';
+    g.fillText(label(s), x0 + pad, y0 + 3);
+  }
+  return await new Promise(res => c.toBlob(res, 'image/jpeg', 0.85));
+}

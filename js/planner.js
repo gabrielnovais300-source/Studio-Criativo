@@ -1,0 +1,488 @@
+// Plano de takes: divide a narração em takes (sempre cortando no início de um bloco do SRT)
+// e escolhe o trecho de vídeo de cada take, sem repetir trecho nenhum.
+// Regras tiradas dos criativos de referência (ver "Padrão"): take ~1–1,6 s, corte em início de palavra,
+// o take que ilustra uma palavra-chave entra no começo do bloco que a contém (0–0,35 s antes dela),
+// gancho com o plano mais forte, CTA com o produto de frente.
+import { categoriasDaFala } from './text.js?v=11';
+
+export const TAGS = {
+  corpo_inteiro: 'corpo inteiro', meio_corpo: 'meio corpo', close_tecido: 'close no tecido', mao_no_tecido: 'mão no tecido',
+  esticando: 'puxando/esticando', amassando: 'amassando/torcendo o tecido', cintura_cos: 'cintura/cós/cordão', costas: 'de costas', lateral: 'de lado', detalhe: 'detalhe (bolso, fenda, botão)',
+  andando: 'andando', movimento: 'movimento/ação', kit_varias: 'várias peças/cores', dobrado_pilha: 'dobrado/pilha', segurando_peca: 'segurando a peça',
+  cabide: 'no cabide', brinde: 'brinde/acessório', calcado: 'calçado/look', externo: 'externo/sol', forro: 'forro/interno',
+};
+export const PARTES = {
+  cos: 'cós/elástico', cordao: 'cordão', bolso: 'bolso', fenda: 'fenda', botao: 'botão', costura: 'costura', ziper: 'zíper',
+  barra: 'barra', microfuros: 'microfuros/furinhos', forro: 'forro/interno', etiqueta: 'etiqueta', tecido: 'textura do tecido',
+};
+export const PROBLEMAS = {
+  texto_na_tela: 'texto na tela', marca_dagua: "marca d'água", borrado: 'borrado', escuro: 'escuro', transicao: 'transição', pessoa_oposta: 'pessoa do outro público',
+};
+
+const NEED = {
+  gancho: { corpo_inteiro: 2, movimento: 2, andando: 1.5, kit_varias: 1.5, segurando_peca: 1 },
+  kit: { kit_varias: 3, dobrado_pilha: 2.5, segurando_peca: 2, cabide: 1.5 },
+  preco: { corpo_inteiro: 2, meio_corpo: 1.5, segurando_peca: 1, kit_varias: 1 },
+  tecido: { close_tecido: 3, mao_no_tecido: 2.5, detalhe: 1 },
+  toque: { mao_no_tecido: 3.5, close_tecido: 2 },
+  resistencia: { esticando: 4, mao_no_tecido: 1.5, movimento: 1 },
+  amassar: { amassando: 4, mao_no_tecido: 2, close_tecido: 1 },
+  cintura: { cintura_cos: 3, mao_no_tecido: 1, meio_corpo: 1 },
+  caimento: { costas: 2.5, lateral: 2.5, andando: 2, corpo_inteiro: 1.5 },
+  detalhe: { detalhe: 3, close_tecido: 1.5, cintura_cos: 1 },
+  cor: { corpo_inteiro: 2, meio_corpo: 1.5 },
+  frescor: { externo: 2.5, andando: 2, movimento: 1, close_tecido: 1 },
+  forro: { forro: 3, detalhe: 1.5, close_tecido: 1 },
+  brinde: { brinde: 4 },
+  acao: { movimento: 3, andando: 2, esticando: 1 },
+  look: { calcado: 2.5, corpo_inteiro: 2.5, andando: 1 },
+  urgencia: { kit_varias: 2, movimento: 2, andando: 1.5, corpo_inteiro: 1 },
+  cta: { corpo_inteiro: 2.5, meio_corpo: 1.5, andando: 1 },
+  _: { corpo_inteiro: 1, meio_corpo: 1, movimento: 1, andando: 1, lateral: 1, costas: 1 },
+};
+const STRONG_CUT = new Set(['brinde', 'kit', 'preco', 'detalhe', 'forro', 'tecido', 'resistencia', 'amassar', 'cta', 'toque', 'cintura']);
+const PRIORITY = ['brinde', 'forro', 'kit', 'detalhe', 'tecido', 'resistencia', 'amassar', 'toque', 'cintura', 'frescor', 'look', 'caimento', 'preco', 'acao', 'cor', 'urgencia'];
+
+export const RITMOS = {
+  mov: { alvo: 1.0, min: 0.5, max: 1.9, nome: 'Igual ao seu criativo (.mov, ~1 s)' },
+  rapido: { alvo: 0.95, min: 0.5, max: 1.7, nome: 'Rápido (~1,0 s)' },
+  padrao: { alvo: 1.2, min: 0.55, max: 2.0, nome: 'Padrão das referências (~1,2 s)' },
+  calmo: { alvo: 1.5, min: 0.7, max: 2.4, nome: 'Calmo (~1,5 s)' },
+  bloco: { alvo: 0, min: 0.3, max: 99, nome: '1 take por bloco da legenda' },
+};
+
+// ---------- 1) takes (slots) ----------
+export function segmentSlots(blocks, audioDur, ritmoKey = 'mov') {
+  const R = RITMOS[ritmoKey] || RITMOS.mov;
+  const n = blocks.length;
+  const S = blocks.map(b => b.start).concat([audioDur]);
+  const cats = blocks.map(b => b.cats || categoriasDaFala(b.text));
+  const ctaIdx = blocks.findIndex(b => (b.cats || categoriasDaFala(b.text)).includes('cta'));
+  const itens = blocks.map(b => exigencia(b.text).itens.map(i => i.tipo + ':' + i.chave));
+  if (ritmoKey === 'bloco') {
+    const slots = []; let i = 0;
+    while (i < n) { let j = i; while (j + 1 < n && S[j + 1] - S[i] < R.min) j++; slots.push([i, j]); i = j + 1; }
+    return slots.map(([i, j], k) => makeSlot(k, i, j, blocks, S, cats));
+  }
+  const best = new Array(n + 1).fill(Infinity), prev = new Array(n + 1).fill(-1);
+  best[0] = 0;
+  for (let j = 0; j < n; j++) {
+    for (let i = j; i >= 0 && S[j + 1] - S[i] <= 6; i--) {
+      if (best[i] === Infinity) continue;
+      const D = S[j + 1] - S[i];
+      const first = i === 0, last = j === n - 1;
+      const isCta = ctaIdx >= 0 && i >= ctaIdx;
+      const T = first ? Math.max(R.alvo, 1.4) : R.alvo;
+      const mx = first ? Math.max(R.max, 2.6) : (last || isCta ? Math.max(R.max, 3.2) : R.max);
+      let c = ((D - T) / T) ** 2 * 4;
+      // bloco que cita um item (material, cor, parte, peça do look) pode ser curto: o take rápido também mostra
+      const minimo = itens.slice(i, j + 1).some(x => x.length) ? Math.min(R.min, 0.4) : R.min;
+      if (D < minimo) c += 20 + (minimo - D) * 40;
+      if (D > mx) c += 20 + (D - mx) * 12;
+      for (let m = i + 1; m <= j; m++) {
+        const novo = cats[m].filter(x => STRONG_CUT.has(x) && !cats[m - 1].includes(x));
+        if (novo.length) c += 1.5;
+        if (m === ctaIdx) c += 6;
+        // lista de itens ("nylon, algodão e lycra"): nunca dois itens diferentes no mesmo take
+        if (itens[m].length && itens[m - 1].length && itens[m].some(x => !itens[m - 1].includes(x))) c += 14;
+        else if (itens[m].length && itens.slice(i, m).some(x => x.length) && itens[m].some(x => !itens.slice(i, m).flat().includes(x))) c += 10;
+      }
+      if (best[i] + c < best[j + 1]) { best[j + 1] = best[i] + c; prev[j + 1] = i; }
+    }
+  }
+  const ranges = [];
+  for (let j = n; j > 0; j = prev[j]) ranges.push([prev[j], j - 1]);
+  return ranges.reverse().map(([i, j], k) => makeSlot(k, i, j, blocks, S, cats));
+}
+
+function makeSlot(k, i, j, blocks, S, cats) {
+  const fala = blocks.slice(i, j + 1).map(b => b.text).join(' ');
+  const c = []; for (let m = i; m <= j; m++) for (const x of cats[m]) if (!c.includes(x)) c.push(x);
+  return { k, b0: i, b1: j, t0: +S[i].toFixed(3), t1: +S[j + 1].toFixed(3), dur: +(S[j + 1] - S[i]).toFixed(3), fala, cats: c, catsInicio: cats[i] };
+}
+
+// ---------- 2) escolha dos trechos ----------
+function needWeights(slot, isFirst, isLast) {
+  const w = {};
+  const add = (cat, f) => { for (const [t, v] of Object.entries(NEED[cat] || {})) w[t] = (w[t] || 0) + v * f; };
+  const list = slot.cats.length ? slot.cats : ['_'];
+  for (const c of list) add(c, slot.catsInicio.includes(c) ? 1 : 0.6);
+  if (isFirst) add('gancho', 1.2);
+  if (isLast) add('cta', 0.8);
+  return w;
+}
+
+export function freeWindows(shot, used, D, margin = 0.25) {
+  const out = [];
+  const iv = (used[shot.videoId] || []).slice().sort((a, b) => a[0] - b[0]);
+  for (let x = shot.start; x + D <= shot.end + 1e-6; x += 0.1) {
+    const a = x - margin, b = x + D + margin;
+    if (!iv.some(([u0, u1]) => a < u1 && b > u0)) out.push(+x.toFixed(3));
+  }
+  return out;
+}
+
+// correspondência literal fala ↔ imagem: quantidade de peças, cor e parte da peça citadas
+const sa = t => String(t || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const fala0 = slot => slot.fala || '';
+const NUM = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, doze: 12 };
+const PECA = '(calcas?|shorts?|bermudas?|pecas?|camisetas?|camisas?|blusas?|regatas?|cuecas?|calcinhas?|meias?|pijamas?|vestidos?|saias?|conjuntos?|cores|modelos?|unidades)';
+export function quantidadeDaFala(fala) {
+  const f = sa(fala);
+  let m = new RegExp(`\\b(\\d{1,2}|${Object.keys(NUM).join('|')})\\s+(lindas?\\s+|lindos?\\s+)?${PECA}\\b`).exec(f) || /\bkit (?:de|com) (\d{1,2}|uma|duas|dois|tres|quatro|cinco|seis|oito|dez|doze)\b/.exec(f);
+  if (!m) return null; const v = /^\d+$/.test(m[1]) ? +m[1] : NUM[m[1]]; return v > 1 ? v : null;
+}
+const CORES = [['preto', /\bpret[oa]s?\b/], ['branco', /\bbranc[oa]s?\b/], ['azul', /\bazu(l|is)\b|\bjeans\b/], ['verde', /\bverdes?\b/], ['vermelho', /\bvermelh[oa]s?\b/], ['rosa', /\brosas?\b/], ['cinza', /\bcinzas?\b/], ['bege', /\bbeges?\b|\bnude\b|\bcaqui\b/], ['marrom', /\bmarro(m|ns)\b|\bcaramelo\b/], ['amarelo', /\bamarel[oa]s?\b/], ['laranja', /\blaranjas?\b/], ['vinho', /\bvinho\b|\bbordo\b/]];
+const PARTE_RE = { microfuros: /\b(microfuros?|furinhos?|furos)\b/, cos: /\b(cos|elastico|cintura)\b/, cordao: /\bcordao|cordinha\b/, bolso: /\bbolsos?\b/, fenda: /\bfend(a|inha)\b/, botao: /\bbot(ao|oes)\b/, costura: /\bcostura/, ziper: /\bziper\b/, barra: /\bbarra\b/, forro: /\bforr(o|ad)/, etiqueta: /\betiqueta\b/, tecido: /\b(tecido|malha|textura|toque)\b/ };
+// ---------- o que a fala manda mostrar ----------
+// Padrão dos criativos de referência: cada item citado ganha o SEU take (3 calças → as 3; "nylon, algodão e lycra"
+// → um take para cada material, sempre num ângulo mais fechado); ritmo igual para qualquer público.
+const MATERIAIS = { nylon: /\bn(y|a|ai|ai)lon\b/, algodao: /\balgodao\b/, lycra: /\b(lycra|laicra|elastano|spandex)\b/, poliester: /\bpoliester\b/, poliamida: /\bpoliamida\b/,
+  viscose: /\bviscose\b/, linho: /\blinho\b/, seda: /\bseda\b/, malha: /\bmalha\b/, jeans: /\b(jeans|denim)\b/, couro: /\bcouro\b/, tactel: /\btactel\b/, dryfit: /\bdry ?fit\b/, microfibra: /\bmicrofibra\b/, suplex: /\bsuplex\b/, moletom: /\bmolet(om|on)\b/, tricot: /\btric(o|ot)\b/ };
+const TEXTURA = /\b(tecido|textura|toque|macio|maciez|levinho|levissim|geladinh|fresquinh|respiravel|material|composicao)\b/;
+const LOOK = { regata: /\bregatas?\b/, cropped: /\bcroppeds?\b/, camiseta: /\bcamisetas?\b/, blusa: /\bblusas?\b/, camisa: /\bcamisas?\b/, jaqueta: /\bjaquetas?\b/,
+  tenis: /\btenis\b/, rasteirinha: /\brasteirinhas?\b/, sandalia: /\bsandalias?\b/, salto: /\bsaltos?\b/, bota: /\bbotas?\b/, chinelo: /\bchinelos?\b/, sapato: /\bsapat(o|enis)s?\b/ };
+const CALCADOS = new Set(['tenis', 'rasteirinha', 'sandalia', 'salto', 'bota', 'chinelo', 'sapato']);
+const NOME_PARTE = { microfuros: 'nos microfuros', cos: 'no cós/elástico', cordao: 'no cordão', bolso: 'no bolso', fenda: 'na fenda', botao: 'no botão', costura: 'na costura', ziper: 'no zíper', barra: 'na barra', forro: 'no forro', etiqueta: 'na etiqueta', tecido: 'no tecido' };
+const NOME_MAT = { algodao: 'algodão', poliester: 'poliéster', dryfit: 'dry fit', tricot: 'tricô' };
+const NOME_LOOK = { tenis: 'tênis', sandalia: 'sandália', sapato: 'sapato/sapatênis' };
+export function exigencia(fala) {
+  const f = sa(fala), itens = [];
+  const q = quantidadeDaFala(f); if (q) itens.push({ tipo: 'qtd', chave: 'qtd' + q, rotulo: `as ${q} peças juntas` });
+  for (const [k, re] of Object.entries(MATERIAIS)) if (re.test(f)) itens.push({ tipo: 'material', chave: k, rotulo: `close no tecido · ${NOME_MAT[k] || k}` });
+  for (const [k, re] of Object.entries(PARTE_RE)) if (k !== 'tecido' && re.test(f)) itens.push({ tipo: 'parte', chave: k, rotulo: `close ${NOME_PARTE[k]}` });
+  for (const [c, re] of CORES) if (re.test(f)) itens.push({ tipo: 'cor', chave: c, rotulo: `peça ${c}` });
+  for (const [k, re] of Object.entries(LOOK)) if (re.test(f)) itens.push({ tipo: 'look', chave: k, rotulo: CALCADOS.has(k) ? `look com ${NOME_LOOK[k] || k} (pés na tela)` : `look com ${k}` });
+  const textura = TEXTURA.test(f);
+  const close = itens.some(i => i.tipo === 'material' || i.tipo === 'parte') || textura;
+  const angulo = close ? 'close' : itens.some(i => i.tipo === 'look' && CALCADOS.has(i.chave)) ? 'aberto' : itens.some(i => i.tipo === 'qtd') ? 'médio' : null;
+  return { itens, close, textura, angulo };
+}
+const ehClose = sh => { const t = sh.tags || []; return t.includes('close_tecido') || t.includes('mao_no_tecido') || t.includes('detalhe') || (sh.partes || []).includes('tecido'); };
+const ehAberto = sh => { const t = sh.tags || []; return t.includes('corpo_inteiro') || t.includes('andando'); };
+export function anguloDoTake(sh) { return ehClose(sh) ? 'close' : ehAberto(sh) ? 'aberto' : (sh.tags || []).includes('meio_corpo') ? 'médio' : '—'; }
+
+export function literalScore(shot, slot) {
+  const f = sa(slot.fala); let s = 0;
+  const q = quantidadeDaFala(f);
+  if (q && shot.qtd) s += shot.qtd === q ? 7 : (shot.qtd > q ? 1 : -3);
+  else if (q && (shot.tags || []).includes('kit_varias')) s += 1;
+  const cores = (shot.cores && shot.cores.length ? shot.cores : [shot.cor]).map(sa).join(' ');
+  for (const [c, re] of CORES) if (re.test(f)) s += cores.includes(c) || (c === 'azul' && cores.includes('jeans')) ? 3 : -0.5;
+  for (const [p, re] of Object.entries(PARTE_RE)) if (re.test(f)) s += (shot.partes || []).includes(p) ? 3.5 : 0;
+  // material, textura e detalhe pedem ângulo fechado (close); look com calçado pede os pés na tela
+  const ex = exigencia(fala0(slot));
+  const nMat = ex.itens.filter(i => i.tipo === 'material').length, nParte = ex.itens.filter(i => i.tipo === 'parte').length;
+  if (nMat || ex.textura) s += ehClose(shot) ? 4 : ehAberto(shot) ? -2.5 : 0;
+  if (nParte) s += ehClose(shot) ? 1.5 : ehAberto(shot) ? -1.5 : 0;
+  for (const it of ex.itens) if (it.tipo === 'look') {
+    const t = shot.tags || [];
+    if (CALCADOS.has(it.chave)) s += t.includes('calcado') ? 3 : ehAberto(shot) ? 1.5 : ehClose(shot) ? -1.5 : 0;
+    else s += t.includes('meio_corpo') || t.includes('corpo_inteiro') ? 1.5 : ehClose(shot) ? -1 : 0;
+  }
+  return s;
+}
+
+// ---------- corte casado (fluxo) ----------
+// O criativo de referência corta trocando a COR da peça no MESMO enquadramento/pose (a pessoa continua o
+// movimento e o shorts muda de cor). Mede isso com o descritor de pose (bordas, indiferente à cor) de cada
+// take, centrado pela média de todos os vídeos do projeto, e a diferença de cor no miolo do quadro.
+// Calibrado no .mov: cortes do usuário ≈ 0,27 (mediana), pares aleatórios ≈ -0,05, mesmo take ≈ 0,55.
+export function prepararFluxo(shots) {
+  const soma = new Float64Array(192); let n = 0;
+  for (const sh of shots) for (const v of sh.pose || []) if (v) { for (let i = 0; i < 192; i++) soma[i] += v[i]; n++; }
+  if (n < 10) return null;
+  const media = Float32Array.from(soma, x => x / n);
+  const cache = new Map();
+  const vec = (v) => { if (!v) return null; let z = cache.get(v); if (z) return z; z = new Float32Array(192); let q = 0; for (let i = 0; i < 192; i++) { z[i] = v[i] - media[i]; q += z[i] * z[i]; } q = Math.sqrt(q) || 1; for (let i = 0; i < 192; i++) z[i] /= q; cache.set(v, z); return z; };
+  return { vec };
+}
+function amostra(arr, shot, t) { if (!arr || !arr.length) return null; const i = Math.max(0, Math.min(arr.length - 1, Math.round((t - shot.start) * 10))); return arr[i]; }
+// casamento entre o fim do take A (tA) e o começo do take B (tB)
+export function fluxo(F, A, tA, B, tB) {
+  if (!F || !A || !B) return null;
+  const a = F.vec(amostra(A.pose, A, tA - 0.05)), b = F.vec(amostra(B.pose, B, tB + 0.03));
+  if (!a || !b) return null;
+  let pose = 0; for (let i = 0; i < 192; i++) pose += a[i] * b[i];
+  const ca = amostra(A.corAm, A, tA - 0.05), cb = amostra(B.corAm, B, tB + 0.03);
+  const dc = ca && cb ? Math.hypot(ca[0] - cb[0], ca[1] - cb[1], ca[2] - cb[2]) : 0;
+  return { pose, dc };
+}
+const casaDe = f => f ? Math.max(0, Math.min(1, (f.pose - 0.05) / 0.35)) : 0;
+const trocaDe = f => f ? Math.max(0, Math.min(1, (f.dc - 15) / 35)) : 0;
+export function bonusFluxo(f, mesmoVideo) {
+  if (!f) return 0;
+  const casa = casaDe(f), troca = trocaDe(f);
+  let b = casa * (0.15 + 1.0 * troca);                         // mesmo ângulo trocando a cor: o corte do .mov
+  if (mesmoVideo && casa > 0.6 && troca < 0.3) b -= 1.0;        // mesmo vídeo, mesma pose e mesma cor: parece engasgo
+  return b;
+}
+export function descreverFluxo(f) {
+  if (!f) return '';
+  const casa = casaDe(f), troca = trocaDe(f);
+  if (casa >= 0.6) return troca >= 0.5 ? 'corte casado: mesmo ângulo, troca de cor' : 'corte casado: continua o movimento';
+  if (casa >= 0.3) return troca >= 0.5 ? 'ângulo parecido, troca de cor' : 'ângulo parecido';
+  return 'troca de ângulo';
+}
+
+// Pontuação de um take para um bloco, separada nas partes que explicam a escolha (pontos brutos):
+//   fala      = mostra o que a narração diz (quantidade, cor, parte da peça, ação/categoria)
+//   visual    = força visual para anúncio (nota do Claude, nitidez, sem problemas, exposição)
+//   vida      = movimento real (prende mais, principalmente no gancho)
+//   variedade = não repetir vídeo, cor, enquadramento quase igual nem trecho já usado
+export function scoreParts(shot, slot, ctx) {
+  const w = needWeights(slot, ctx.isFirst, ctx.isLast); const tags = shot.tags || [];
+  let fala = literalScore(shot, slot);
+  for (const t of tags) fala += w[t] || 0;
+  const nota = shot.nota ?? (shot.sharp > 14 ? 3.5 : 3);
+  let visual = 0.7 * (nota - 3);
+  for (const p of shot.problemas || []) visual -= p === 'pessoa_oposta' ? 8 : p === 'borrado' ? 3 : p === 'transicao' ? 4 : 2;
+  if (shot.exposicao && shot.exposicao !== 'ok') visual -= 1.5;                    // escuro ou estourado
+  if (shot.semDesc) visual -= 4; // o Claude não descreveu: pode ser pessoa do outro público ou ter letreiro
+  if (ctx.isFirst) { visual += (nota - 3) * 1.2; if ((shot.problemas || []).length) visual -= 3; }
+  const mv = Math.min(1, (shot.motion || 0) / 0.1);
+  let vida = (ctx.isFirst ? 0.8 : 0.25) * mv;
+  if (!tags.length) vida += 0.3 * (shot.motion > 0.08 ? 1 : 0);                   // sem IA: viés por planos com vida
+  let variedade = 0;
+  if (ctx.prev) {
+    if (ctx.prev.videoId === shot.videoId) variedade -= 2.5;
+    if (ctx.prev.cor && shot.cor && ctx.prev.cor === shot.cor) variedade -= 0.6;
+    if (ctx.prev2 && ctx.prev2.cor && ctx.prev2.cor === shot.cor && ctx.prev.cor === shot.cor) variedade -= 1.2; // 3 seguidos da mesma cor
+  }
+  if (ctx.next && ctx.next.cor && shot.cor && ctx.next.cor === shot.cor) variedade -= 0.4;
+  if (ctx.next && ctx.next.videoId === shot.videoId) variedade -= 2.5;
+  if ((ctx.prev && (shot.parecidos || []).includes(ctx.prev.id)) || (ctx.next && (shot.parecidos || []).includes(ctx.next.id))) variedade -= 2.5; // quase igual ao vizinho
+  if (ctx.near && ctx.near.includes(shot.videoId)) variedade -= 1.2;               // mesmo vídeo 2 takes antes/depois
+  if (ctx.usedShots && (shot.parecidos || []).some(id => ctx.usedShots.has(id))) variedade -= 3; // a mesma cena já apareceu
+  const QUADRO = ['close_tecido', 'meio_corpo', 'corpo_inteiro', 'costas', 'lateral'];
+  if (ctx.prev && QUADRO.some(q => (shot.tags || []).includes(q) && (ctx.prev.tags || []).includes(q))) variedade -= 0.6; // mesmo enquadramento seguido
+  if (ctx.usedShots && ctx.usedShots.has(shot.id)) variedade -= 1.2;
+  const uso = ctx.videoUse ? (ctx.videoUse[shot.videoId] || 0) : 0;               // espalha o uso entre os vídeos
+  variedade -= 0.7 * uso; if (ctx.videoUse && !uso) variedade += 0.4;
+  return { fala, visual, vida, variedade };
+}
+export function scoreShot(shot, slot, ctx) { const p = scoreParts(shot, slot, ctx); return p.fala + p.visual + p.vida + p.variedade; }
+// nota de 0 a 100 = 50 + 6 × pontos (as partes somam exatamente a nota mostrada)
+export const PESO_NOTA = 6;
+export function notaDe(raw) { return Math.max(1, Math.min(99, Math.round(50 + PESO_NOTA * raw))); }
+export function temPistaLiteral(slot) {
+  const f = sa(slot.fala);
+  return !!quantidadeDaFala(f) || CORES.some(([, re]) => re.test(f)) || Object.values(PARTE_RE).some(re => re.test(f));
+}
+
+// De onde a imagem sai dentro do take: na fala de AÇÃO (toque, esticar, amassar, andar, gancho) a janela
+// começa quando o movimento acontece, para a mão tocar o tecido junto com a palavra; na fala de PREÇO,
+// DETALHE ou CTA, o trecho mais estável (o selo e o detalhe ficam legíveis). Sem curva de movimento:
+// começa logo depois do início do take (ação recém-começada).
+const ACAO = new Set(['gancho', 'toque', 'resistencia', 'amassar', 'acao', 'caimento', 'urgencia', 'frescor', 'look', 'tecido', 'cintura']);
+const ESTAVEL = new Set(['preco', 'cta', 'detalhe', 'kit']);
+export function escolherEntrada(shot, wins, slot) {
+  const pad = wins.find(w => w >= shot.start + 0.1) ?? wins[0];
+  const c = shot.curva; if (!c || !c.length || wins.length < 2) return pad;
+  const cats = slot.catsInicio && slot.catsInicio.length ? slot.catsInicio : slot.cats || [];
+  const quer = cats.some(x => ACAO.has(x)) ? 1 : cats.some(x => ESTAVEL.has(x)) ? -1 : 0;
+  if (!quer) return pad;
+  const janela = Math.min(slot.dur, 1.0);
+  const media = (x) => { const i0 = Math.max(0, Math.round((x - shot.start) * 10)), i1 = Math.min(c.length, i0 + Math.max(1, Math.round(janela * 10))); let m = 0; for (let i = i0; i < i1; i++) m += c[i]; return i1 > i0 ? m / (i1 - i0) : 0; };
+  let best = pad, bs = -Infinity;
+  for (const x of wins) {
+    const m = media(x); const sc = (quer > 0 ? m : -Math.abs(m - 0.03)) - 0.004 * Math.max(0, x - shot.start); // empate: o mais perto do começo
+    if (sc > bs) { bs = sc; best = x; }
+  }
+  return best;
+}
+
+// entrada que combina o movimento (escolherEntrada) com o casamento com o take anterior e o próximo
+export function escolherEntradaFluxo(shot, wins, slot, F, prev, next) {
+  // fala com pista literal (quantidade, cor, parte) que este take cumpre: a janela precisa conter um dos quadros
+  // que o Claude viu ao descrever o take (início+0,15 s ou o meio) — o resto do take pode já mostrar outra coisa
+  if (literalScore(shot, slot) >= 3) {
+    const f1 = shot.start + 0.15, f2 = (shot.start + shot.end) / 2, q = shot.quadro || 0;
+    const ok = wins.filter(x => (q !== 2 && x <= f1 + 0.05 && x + slot.dur >= f1) || (q !== 1 && x <= f2 && x + slot.dur >= f2));
+    if (ok.length) wins = ok;
+  }
+  const base = escolherEntrada(shot, wins, slot);
+  if (!F || (!prev && !next) || !shot.pose || wins.length < 2) return base;
+  let best = base, bs = -Infinity;
+  for (const x of wins) {
+    let c = 0;
+    if (prev) c += bonusFluxo(fluxo(F, prev.shot, prev.out, shot, x), prev.shot.videoId === shot.videoId);
+    if (next) c += bonusFluxo(fluxo(F, shot, x + slot.dur, next.shot, next.in), next.shot.videoId === shot.videoId);
+    const sc = c - 0.25 * Math.abs(x - base) - (x === base ? -0.05 : 0); // prefere ficar perto da entrada pelo movimento
+    if (sc > bs) { bs = sc; best = x; }
+  }
+  return best;
+}
+function fluxoTotal(F, plan, k, shot, x, dur, byId) {
+  const pp = plan[k - 1], nx = plan[k + 1]; let b = 0;
+  if (pp && !pp.faltou) { const A = byId.get(pp.shotId); if (A) b += bonusFluxo(fluxo(F, A, pp.out, shot, x), A.videoId === shot.videoId); }
+  if (nx && !nx.faltou) { const B = byId.get(nx.shotId); if (B) b += bonusFluxo(fluxo(F, shot, x + dur, B, nx.in), B.videoId === shot.videoId); }
+  return Math.min(2, b);
+}
+
+export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, excluir = {} } = {}) {
+  const shots = videos.flatMap(v => v.shots.map(s => ({ ...s, videoId: v.id, videoName: v.name })));
+  const byId = new Map(shots.map(s => [s.id, s])); const F = prepararFluxo(shots);
+  const used = {}; const usedShots = new Set(); const plan = new Array(slots.length).fill(null); const videoUse = {};
+  const take = (k, shot, x, fonte, motivo, extra = {}) => {
+    plan[k] = { slot: k, shotId: shot.id, videoId: shot.videoId, videoName: shot.videoName, in: x, out: +(x + slots[k].dur).toFixed(3), fonte, motivo, ...extra };
+    (used[shot.videoId] = used[shot.videoId] || []).push([x, x + slots[k].dur]); usedShots.add(shot.id);
+    videoUse[shot.videoId] = (videoUse[shot.videoId] || 0) + 1;
+  };
+  // trechos travados (escolha manual ou da IA já validada)
+  for (const [k, l] of Object.entries(locked)) {
+    const shot = shots.find(s => s.id === l.shotId); if (!shot || !slots[k]) continue;
+    const extra = {}; for (const f of ['confClaude', 'travado', 'rejeitados', 'motivoRegras']) if (l[f] !== undefined) extra[f] = l[f];
+    take(+k, shot, l.in, l.fonte || 'manual', l.motivo || 'Escolhido à mão', extra);
+  }
+  // ordem: fala que cita quantidade ("leve 6 shorts") primeiro, depois necessidades específicas, gancho e CTA
+  const prio = slots.map(s => {
+    const p = PRIORITY.findIndex(c => s.catsInicio.includes(c));
+    return { k: s.k, p: quantidadeDaFala(sa(s.fala)) ? -3 : s.k === 0 ? -2 : s.k === slots.length - 1 ? -1 : (p < 0 ? 99 : p) };
+  }).sort((a, b) => a.p - b.p || a.k - b.k);
+  for (const { k } of prio) {
+    if (plan[k]) continue;
+    const slot = slots[k];
+    let best = null;
+    // 1ª tentativa: só takes que ainda não entraram no vídeo (nenhum take se repete);
+    // 2ª, só se não sobrar nenhum: aceita outro trecho de um take já usado, marcado como repetido
+    for (const reuso of [false, true]) {
+      for (const shot of shots) {
+        if (excluir[k] && excluir[k].includes(shot.id)) continue;
+        if (!reuso && usedShots.has(shot.id)) continue;
+        const wins = freeWindows(shot, used, slot.dur, margem);
+        if (!wins.length) continue;
+        const near = [plan[k - 2], plan[k + 2]].filter(p => p && !p.faltou).map(p => p.videoId);
+        const ctx = { isFirst: k === 0, isLast: k === slots.length - 1, prev: plan[k - 1] && shots.find(s => s.id === plan[k - 1].shotId), prev2: plan[k - 2] && !plan[k - 2].faltou && byId.get(plan[k - 2].shotId), next: plan[k + 1] && shots.find(s => s.id === plan[k + 1].shotId), usedShots, near, videoUse };
+        const pv = plan[k - 1] && !plan[k - 1].faltou ? { shot: byId.get(plan[k - 1].shotId), out: plan[k - 1].out } : null;
+        const nv = plan[k + 1] && !plan[k + 1].faltou ? { shot: byId.get(plan[k + 1].shotId), in: plan[k + 1].in } : null;
+        const x = escolherEntradaFluxo(shot, wins, slot, F, pv && pv.shot ? pv : null, nv && nv.shot ? nv : null);
+        const sc = scoreShot(shot, slot, ctx) + (F ? fluxoTotal(F, plan, k, shot, x, slot.dur, byId) : 0);
+        if (!best || sc > best.sc) best = { shot, x, sc, reuso };
+      }
+      if (best) break;
+    }
+    if (!best) { plan[k] = { slot: k, faltou: true, motivo: 'Não sobrou trecho limpo longo o bastante — adicione mais vídeos ou escolha à mão.' }; continue; }
+    const extra = excluir[k] ? { rejeitados: excluir[k].slice() } : {};
+    if (best.reuso) extra.repetido = true;
+    take(k, best.shot, best.x, 'regras', explain(best.shot, slot, k, slots.length) + (best.reuso ? ' · faltaram takes novos: reusa outro trecho deste take' : ''), extra);
+  }
+  if (F) refinarFluxo(plan, slots, shots, byId, F, { margem, excluir });
+  return plan;
+}
+
+// 2ª passada, em ordem de tempo: com os vizinhos já definidos, troca a entrada (e, se valer, o take) para o
+// corte casar com o anterior e o próximo — sem mexer em take travado, manual ou escolhido pelo Claude, e sem
+// perder o que a fala pede (a nota da fala continua dentro da soma).
+function refinarFluxo(plan, slots, shots, byId, F, { margem = 0.25, excluir = {} } = {}) {
+  for (let volta = 0; volta < 2; volta++) {
+    for (let k = 0; k < slots.length; k++) {
+      const p = plan[k]; if (!p || p.faltou || p.fonte !== 'regras' || p.travado) continue;
+      const slot = slots[k];
+      const used = {}; const usedShots = new Set(); const videoUse = {};
+      plan.forEach((q, j) => { if (q && !q.faltou && j !== k) { (used[q.videoId] = used[q.videoId] || []).push([q.in, q.out]); usedShots.add(q.shotId); videoUse[q.videoId] = (videoUse[q.videoId] || 0) + 1; } });
+      const near = [plan[k - 2], plan[k + 2]].filter(q => q && !q.faltou).map(q => q.videoId);
+      const ctx = { isFirst: k === 0, isLast: k === slots.length - 1, prev: plan[k - 1] && !plan[k - 1].faltou ? byId.get(plan[k - 1].shotId) : null, prev2: plan[k - 2] && !plan[k - 2].faltou ? byId.get(plan[k - 2].shotId) : null, next: plan[k + 1] && !plan[k + 1].faltou ? byId.get(plan[k + 1].shotId) : null, usedShots, near, videoUse };
+      const pv = ctx.prev ? { shot: ctx.prev, out: plan[k - 1].out } : null, nv = ctx.next ? { shot: ctx.next, in: plan[k + 1].in } : null;
+      const avalia = (shot) => {
+        const wins = shot.id === p.shotId ? freeWindows(shot, used, slot.dur, margem).concat([p.in]) : freeWindows(shot, used, slot.dur, margem);
+        if (!wins.length) return null;
+        const x = escolherEntradaFluxo(shot, wins, slot, F, pv, nv);
+        return { shot, x, sc: scoreShot(shot, slot, ctx) + fluxoTotal(F, plan, k, shot, x, slot.dur, byId) };
+      };
+      const atual = avalia(byId.get(p.shotId)); if (!atual) continue;
+      const cands = shots.filter(s => s.id !== p.shotId && !usedShots.has(s.id) && !(excluir[k] || []).includes(s.id))
+        .map(s => ({ s, b: scoreShot(s, slot, ctx) })).sort((a, b) => b.b - a.b).slice(0, 8).map(c => avalia(c.s)).filter(Boolean);
+      let best = atual; for (const c of cands) if (c.sc > best.sc + 0.3) best = c;
+      if (best.shot.id !== p.shotId || Math.abs(best.x - p.in) > 1e-3) {
+        const extra = {}; for (const f of best.shot.id === p.shotId ? ['rejeitados', 'repetido'] : ['rejeitados']) if (p[f] !== undefined) extra[f] = p[f];
+        plan[k] = { slot: k, shotId: best.shot.id, videoId: best.shot.videoId, videoName: best.shot.videoName, in: best.x, out: +(best.x + slot.dur).toFixed(3), fonte: 'regras', motivo: best.shot.id === p.shotId ? p.motivo : explain(best.shot, slot, k, slots.length), ...extra };
+      }
+    }
+  }
+}
+
+function explain(shot, slot, k, n) {
+  const what = (shot.tags || []).slice(0, 3).map(t => TAGS[t] || t).join(', ');
+  const lit = [];
+  const q = quantidadeDaFala(slot.fala); if (q && shot.qtd === q) lit.push(`mostra as ${q} peças citadas`);
+  for (const [c, re] of CORES) if (re.test(sa(slot.fala)) && (shot.cores || [shot.cor]).map(sa).join(' ').includes(c)) lit.push(`peça ${c} citada`);
+  for (const [p, re] of Object.entries(PARTE_RE)) if (re.test(sa(slot.fala)) && (shot.partes || []).includes(p)) lit.push(`close de ${PARTES[p]}`);
+  const why = lit.length ? `A fala diz "${slot.fala}": ${lit.join(', ')}` : k === 0 ? 'Abertura: plano mais forte disponível' : k === n - 1 ? 'Fechamento/CTA: produto em destaque' : (slot.catsInicio[0] ? `Fala sobre ${slot.catsInicio.join(', ')}` : 'Variação de plano');
+  return what ? `${why} → ${what}${shot.desc ? ' (' + shot.desc + ')' : ''}` : why;
+}
+
+// Para cada take do plano final: nota 0–100 com as partes, confiança e as 3 melhores alternativas
+// que cabem sem repetir trecho de outro take. É isso que a tela de seleção mostra e o Claude revisa.
+export function enrichPlan(plan, slots, videos, { margem = 0.25 } = {}) {
+  const shots = videos.flatMap(v => v.shots.map(s => ({ ...s, videoId: v.id, videoName: v.name })));
+  const byId = new Map(shots.map(s => [s.id, s])); const F = prepararFluxo(shots);
+  const videoUse = {}; plan.forEach(p => { if (p && !p.faltou) videoUse[p.videoId] = (videoUse[p.videoId] || 0) + 1; });
+  plan.forEach((p, k) => {
+    if (!p || p.faltou) return;
+    const slot = slots[k]; const used = {};
+    plan.forEach((q, j) => { if (q && !q.faltou && j !== k) (used[q.videoId] = used[q.videoId] || []).push([q.in, q.out]); });
+    const usedShots = new Set(plan.filter((q, j) => q && !q.faltou && j !== k).map(q => q.shotId));
+    const vu = { ...videoUse }; vu[p.videoId] = Math.max(0, (vu[p.videoId] || 1) - 1);
+    const near = [plan[k - 2], plan[k + 2]].filter(q => q && !q.faltou).map(q => q.videoId);
+    const ctx = { isFirst: k === 0, isLast: k === slots.length - 1, prev: plan[k - 1] && !plan[k - 1].faltou ? byId.get(plan[k - 1].shotId) : null, prev2: plan[k - 2] && !plan[k - 2].faltou ? byId.get(plan[k - 2].shotId) : null, next: plan[k + 1] && !plan[k + 1].faltou ? byId.get(plan[k + 1].shotId) : null, usedShots, near, videoUse: vu };
+    const cand = [];
+    for (const sh of shots) {
+      if ((p.rejeitados || []).includes(sh.id)) continue;
+      if (sh.id !== p.shotId && usedShots.has(sh.id)) continue; // alternativa nunca é um take que já está no vídeo
+      const wins = sh.id === p.shotId ? [p.in] : freeWindows(sh, used, slot.dur, margem);
+      if (!wins.length) continue;
+      const pv = ctx.prev ? { shot: ctx.prev, out: plan[k - 1].out } : null, nv = ctx.next ? { shot: ctx.next, in: plan[k + 1].in } : null;
+      const x = sh.id === p.shotId ? p.in : escolherEntradaFluxo(sh, wins, slot, F, pv, nv);
+      const parts = scoreParts(sh, slot, ctx); parts.fluxo = F ? +fluxoTotal(F, plan, k, sh, x, slot.dur, byId).toFixed(3) : 0;
+      const raw = parts.fala + parts.visual + parts.vida + parts.variedade + parts.fluxo;
+      cand.push({ shotId: sh.id, videoId: sh.videoId, in: x, raw, nota: notaDe(raw), parts, lit: literalScore(sh, slot) });
+    }
+    cand.sort((a, b) => b.raw - a.raw);
+    const me = cand.find(c => c.shotId === p.shotId) || { raw: 0, nota: 50, parts: { fala: 0, visual: 0, vida: 0, variedade: 0, fluxo: 0 }, lit: 0 };
+    const outros = cand.filter(c => c.shotId !== p.shotId);
+    const melhorOutro = outros[0];
+    // confiança: folga sobre a melhor alternativa + a fala cita algo e o take mostra (ou não)
+    const margin = me.raw - (melhorOutro ? melhorOutro.raw : me.raw - 3);
+    let conf = 100 / (1 + Math.exp(-(margin - 0.6) / 0.75));
+    const pista = temPistaLiteral(slot);
+    if (pista && me.lit >= 3) conf += 12;
+    if (pista && me.lit < 1) conf = Math.min(conf, 38);
+    if (typeof p.confClaude === 'number') conf = 0.45 * conf + 0.55 * p.confClaude;
+    if (p.fonte === 'manual') conf = Math.max(conf, 80);
+    p.nota = me.nota; p.parts = me.parts; p.lit = me.lit; p.pista = pista;
+    const fz = ctx.prev && F ? fluxo(F, ctx.prev, plan[k - 1].out, byId.get(p.shotId), p.in) : null;
+    p.fluxo = fz ? { pose: +fz.pose.toFixed(3), dc: Math.round(fz.dc), txt: descreverFluxo(fz) } : null;
+    p.conf = Math.max(3, Math.min(99, Math.round(conf)));
+    p.alts = outros.slice(0, 3).map(c => ({ shotId: c.shotId, videoId: c.videoId, in: +c.in.toFixed(3), nota: c.nota, parts: c.parts }));
+  });
+  return plan;
+}
+export function nivelConfianca(c) { return c >= 75 ? 'alta' : c >= 50 ? 'media' : 'baixa'; }
+
+// ---------- 3) validação ----------
+export function validatePlan(plan, slots, videos, audioDur) {
+  const issues = [];
+  const shotsById = new Map(videos.flatMap(v => v.shots.map(s => [s.id, { ...s, videoId: v.id }])));
+  const iv = {};
+  plan.forEach((p, k) => {
+    const s = slots[k];
+    if (!p || p.faltou) { issues.push({ k, tipo: 'erro', msg: `Take ${k + 1} sem vídeo.` }); return; }
+    const sh = shotsById.get(p.shotId);
+    if (!sh) { issues.push({ k, tipo: 'erro', msg: `Take ${k + 1}: plano inexistente.` }); return; }
+    if (p.in < sh.start - 1e-3 || p.in + s.dur > sh.end + 1e-3) issues.push({ k, tipo: 'erro', msg: `Take ${k + 1}: passa do trecho limpo (pode pegar transição).` });
+    (iv[p.videoId] = iv[p.videoId] || []).push([p.in, p.in + s.dur, k]);
+    if (k > 0 && plan[k - 1] && plan[k - 1].videoId === p.videoId && Math.abs(plan[k - 1].out - p.in) < 0.05) issues.push({ k, tipo: 'aviso', msg: `Takes ${k} e ${k + 1} são contínuos do mesmo vídeo (parece que não cortou).` });
+  });
+  for (const list of Object.values(iv)) {
+    list.sort((a, b) => a[0] - b[0]);
+    for (let i = 1; i < list.length; i++) if (list[i][0] < list[i - 1][1] - 1e-3) issues.push({ k: list[i][2], tipo: 'erro', msg: `Takes ${list[i - 1][2] + 1} e ${list[i][2] + 1} repetem o mesmo trecho.` });
+  }
+  const vistos = new Map(); plan.forEach((p, k) => { if (!p || p.faltou) return; if (vistos.has(p.shotId)) issues.push({ k, tipo: 'aviso', repetido: true, msg: `Takes ${vistos.get(p.shotId) + 1} e ${k + 1} usam o mesmo take (${p.shotId}): faltaram takes novos.` }); else vistos.set(p.shotId, k); });
+  const cov = slots.length ? slots[slots.length - 1].t1 : 0;
+  if (Math.abs(cov - audioDur) > 0.02) issues.push({ k: -1, tipo: 'erro', msg: 'Os takes não cobrem a narração inteira.' });
+  for (let k = 1; k < slots.length; k++) if (Math.abs(slots[k].t0 - slots[k - 1].t1) > 1e-3) issues.push({ k, tipo: 'erro', msg: `Buraco entre os takes ${k} e ${k + 1}.` });
+  return issues;
+}
+
+export function fmt(t) { return (Math.round(t * 1000) / 1000).toFixed(2).replace('.', ',') + 's'; }

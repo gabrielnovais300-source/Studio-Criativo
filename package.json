@@ -1,0 +1,6 @@
+{
+  "name": "estudio-de-criativos",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" }
+}

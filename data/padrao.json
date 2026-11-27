@@ -1,0 +1,1059 @@
+{
+ "resumo": [
+  "Cada criativo tem de 16 a 34 takes em 30–35 s. Take mediano de 1,17 s (metade dos takes entre 0,74 e 1,45 s). Bermudas masculinas cortam mais rápido (~1,0 s); calças femininas, mais devagar (~1,4 s).",
+  "O corte cai no começo de uma palavra (mediana de 0,06 s de distância), mas NÃO necessariamente no começo da frase: corta-se no meio da frase para manter o ritmo.",
+  "Quando a fala cita algo concreto (kit, brinde, tecido, forro, puxão, preço), o take que mostra isso entra no começo do bloco que contém a palavra, de 0 a 0,35 s ANTES dela. Ex.: relógio entra 0,18–0,25 s antes de \"relógio\"; óculos entra junto com \"óculos\".",
+  "C1 e C2 do mesmo produto usam exatamente o mesmo corpo de imagens (do \"feita em…\" até o fim); só o gancho (primeiros 5–8 s) muda de texto e de takes.",
+  "O mesmo vídeo cru aparece várias vezes, mas nunca o mesmo trecho: alterna cores e enquadramentos (close / meio / inteiro) a cada take.",
+  "Abertura: produto vestido com movimento ou o kit na mão. Fechamento: produto de frente com o selo CTA; às vezes volta à imagem do começo.",
+  "Legenda: C1 em itálico (frases curtas, a 57% da altura) e C2 em caixa alta; nas calças Aurora, karaokê em caixa alta com a palavra falada em magenta (no C1 ela também cresce).",
+  "Selos medidos nos vídeos: preço no meio da tela (a legenda some enquanto ele aparece), “Clique em / Saiba Mais” a 44% com a legenda seguindo embaixo, desconto e oferta numa faixa a 67–73% que fica o vídeo todo. Magenta (235, 0, 140) no feminino, verde (13, 112, 42) no masculino.",
+  "Nas bermudas Bravox o vídeo fica dentro de uma moldura branca sobre fundo de cor; nos outros, tela cheia com cortes secos."
+ ],
+ "roteiro": [
+  [
+   "0–5 s",
+   "Gancho + kit + preço",
+   "\"Amiga!/Mulher!/Olha só/Fala, irmão!\" + quantidade do kit + preço"
+  ],
+  [
+   "5–9 s",
+   "Composição + nome",
+   "\"Feito em X, Y e Z, a <produto>…\""
+  ],
+  [
+   "9–17 s",
+   "Benefícios",
+   "não amassa, não desbota/laceia/rasga, caimento, cintura, sem apertar"
+  ],
+  [
+   "17–22 s",
+   "Tecnologia + identidade",
+   "térmica, antiodor, elasticidade; \"pra quem impõe respeito\" / \"pra mulher que ama se sentir linda\""
+  ],
+  [
+   "22–27 s",
+   "Oferta / brinde",
+   "\"E sabe o melhor?/E ainda vem…\": leve X pague Y, relógio + óculos, 100 primeiros"
+  ],
+  [
+   "27–30 s",
+   "Urgência",
+   "\"Mas corre! A promoção acaba nesse domingo… perdeu pra sempre / depois disso já era\""
+  ],
+  [
+   "últimos 2–3 s",
+   "CTA",
+   "\"Clique em Saiba Mais e garanta já a sua antes que acabe\""
+  ]
+ ],
+ "criativos": [
+  {
+   "id": "k1",
+   "arquivo": "C1.mp4",
+   "produto": "Calça Aurora (feminino)",
+   "versao": "C1",
+   "duracao": "29,7 s",
+   "takes": 16,
+   "takeMediano": 1.6,
+   "beats": [
+    {
+     "de": 0.0,
+     "ate": 4.8,
+     "fala": "Amiga, olha só esse kit de 3 calças lindas por apenas 97,90!",
+     "imagem": "Modelo de jeans claro segura as outras duas calças (azul-marinho e caramelo) e balança o kit; depois mãos na cintura com o selo R$ 97,90. Gancho longo, de um take só."
+    },
+    {
+     "de": 4.8,
+     "ate": 6.4,
+     "fala": "Feito em malha de seda gelo, lyocell",
+     "imagem": "Transição com brilho → jeans de lado, mão no tecido."
+    },
+    {
+     "de": 6.4,
+     "ate": 7.8,
+     "fala": "e poliéster, as",
+     "imagem": "Cós da calça caramelo, mão puxando o cós."
+    },
+    {
+     "de": 7.8,
+     "ate": 9.3,
+     "fala": "calças Aurora têm um toque macio",
+     "imagem": "Caramelo de frente, mãos deslizando na coxa."
+    },
+    {
+     "de": 9.3,
+     "ate": 10.8,
+     "fala": "que desliza na pele e",
+     "imagem": "Calça cinza, mão deslizando no tecido."
+    },
+    {
+     "de": 10.8,
+     "ate": 11.8,
+     "fala": "um caimento impecável",
+     "imagem": "Jeans de costas (caimento)."
+    },
+    {
+     "de": 11.8,
+     "ate": 14.1,
+     "fala": "que valoriza seu corpo sem apertar",
+     "imagem": "Caramelo de costas, chaveiro no bolso, mão no quadril."
+    },
+    {
+     "de": 14.1,
+     "ate": 15.7,
+     "fala": "e ainda vem com conforto térmico e tecnologia",
+     "imagem": "Jeans de corpo inteiro, ambiente claro."
+    },
+    {
+     "de": 15.7,
+     "ate": 17.3,
+     "fala": "antiodor para te manter",
+     "imagem": "Calça verde-oliva de corpo inteiro."
+    },
+    {
+     "de": 17.3,
+     "ate": 18.8,
+     "fala": "fresca o dia todo",
+     "imagem": "Jeans andando."
+    },
+    {
+     "de": 18.8,
+     "ate": 19.6,
+     "fala": "Não amassa, não",
+     "imagem": "Jeans de frente, mão alisando."
+    },
+    {
+     "de": 19.6,
+     "ate": 20.4,
+     "fala": "laceia e",
+     "imagem": "Jeans de costas, puxando o cós elástico."
+    },
+    {
+     "de": 20.4,
+     "ate": 21.0,
+     "fala": "combina com",
+     "imagem": "Caramelo de costas."
+    },
+    {
+     "de": 21.0,
+     "ate": 22.4,
+     "fala": "qualquer look, mas corre",
+     "imagem": "Caramelo andando, corpo inteiro com tênis."
+    },
+    {
+     "de": 22.4,
+     "ate": 23.2,
+     "fala": "A promoção dura",
+     "imagem": "Jeans, mãos no cós."
+    },
+    {
+     "de": 23.2,
+     "ate": 26.0,
+     "fala": "até esse domingo, se não agir agora, perdeu pra sempre",
+     "imagem": "Jeans de frente e andando."
+    },
+    {
+     "de": 26.0,
+     "ate": 28.0,
+     "fala": "Clique em Saiba Mais e garanta já a sua",
+     "imagem": "Close dos pés/barra (tênis) e mão no bolso + selo CTA."
+    },
+    {
+     "de": 28.0,
+     "ate": 29.7,
+     "fala": "antes que acabe",
+     "imagem": "Volta ao kit: modelo segurando as 3 calças (fecha como abriu)."
+    }
+   ]
+  },
+  {
+   "id": "k2",
+   "arquivo": "C2.mp4",
+   "produto": "Calça Aurora (feminino)",
+   "versao": "C2",
+   "duracao": "30,1 s",
+   "takes": 20,
+   "takeMediano": 1.45,
+   "beats": [
+    {
+     "de": 0.0,
+     "ate": 1.7,
+     "fala": "Mulher, você vai ficar um arraso",
+     "imagem": "Calça cinza de corpo inteiro, andando de frente."
+    },
+    {
+     "de": 1.7,
+     "ate": 3.3,
+     "fala": "com esse kit de três calças",
+     "imagem": "Jeans de corpo inteiro andando; flash de close na cintura."
+    },
+    {
+     "de": 3.3,
+     "ate": 5.1,
+     "fala": "por apenas 97,90",
+     "imagem": "Caramelo de corpo inteiro + selo R$ 97,90."
+    },
+    {
+     "de": 5.1,
+     "ate": 6.5,
+     "fala": "Feito em malha de seda gelo",
+     "imagem": "Jeans de frente, mão no cós."
+    },
+    {
+     "de": 6.5,
+     "ate": 8.2,
+     "fala": "lyocell e poliéster",
+     "imagem": "Jeans de lado, mão puxando o tecido no quadril."
+    },
+    {
+     "de": 8.2,
+     "ate": 9.7,
+     "fala": "as calças Aurora não amassam",
+     "imagem": "As 3 calças balançando na mão (kit)."
+    },
+    {
+     "de": 9.7,
+     "ate": 10.8,
+     "fala": "não laceiam",
+     "imagem": "Jeans de costas, puxando o cós."
+    },
+    {
+     "de": 10.8,
+     "ate": 12.2,
+     "fala": "tem um ajuste perfeito que",
+     "imagem": "Calça cinza, mãos no cós e zíper."
+    },
+    {
+     "de": 12.2,
+     "ate": 13.3,
+     "fala": "modela a sua silhueta",
+     "imagem": "Jeans de costas."
+    },
+    {
+     "de": 13.3,
+     "ate": 14.6,
+     "fala": "sem apertar",
+     "imagem": "Caramelo de costas, chaveiro, mão no quadril."
+    },
+    {
+     "de": 14.6,
+     "ate": 15.8,
+     "fala": "com conforto térmico",
+     "imagem": "Jeans de corpo inteiro com tênis."
+    },
+    {
+     "de": 15.8,
+     "ate": 17.2,
+     "fala": "e tecnologia antiodor",
+     "imagem": "Jeans de lado, mãos no cós."
+    },
+    {
+     "de": 17.2,
+     "ate": 18.6,
+     "fala": "te mantém fresca",
+     "imagem": "Caramelo de lado, mão na coxa."
+    },
+    {
+     "de": 18.6,
+     "ate": 20.0,
+     "fala": "até nos dias mais quentes",
+     "imagem": "Jeans andando, corpo inteiro."
+    },
+    {
+     "de": 20.0,
+     "ate": 21.0,
+     "fala": "com um toque maravilhoso",
+     "imagem": "Caramelo de costas, mãos no quadril."
+    },
+    {
+     "de": 21.0,
+     "ate": 23.2,
+     "fala": "que combina com qualquer look",
+     "imagem": "Caramelo andando com tênis."
+    },
+    {
+     "de": 23.2,
+     "ate": 24.5,
+     "fala": "Mas corre, a promoção acaba",
+     "imagem": "Jeans de frente."
+    },
+    {
+     "de": 24.5,
+     "ate": 25.8,
+     "fala": "nesse domingo. Se não garantir",
+     "imagem": "Caramelo, meio corpo."
+    },
+    {
+     "de": 25.8,
+     "ate": 27.4,
+     "fala": "agora, perdeu pra sempre",
+     "imagem": "Cinza de corpo inteiro."
+    },
+    {
+     "de": 27.4,
+     "ate": 30.1,
+     "fala": "Clique em Saiba Mais e garanta já a sua",
+     "imagem": "Cinza e depois jeans, meio corpo + selo CTA."
+    }
+   ]
+  },
+  {
+   "id": "k3",
+   "arquivo": "C1_1.mp4",
+   "produto": "Calça Solena (feminino, inverno)",
+   "versao": "C1",
+   "duracao": "34,0 s",
+   "takes": 23,
+   "takeMediano": 1.23,
+   "beats": [
+    {
+     "de": 0.0,
+     "ate": 1.2,
+     "fala": "Mulher, só você pra arrasar",
+     "imagem": "Close da calça marrom xadrez com bota de salto, mão na coxa."
+    },
+    {
+     "de": 1.2,
+     "ate": 2.2,
+     "fala": "com esse kit",
+     "imagem": "Marrom de corpo inteiro, botões na cintura."
+    },
+    {
+     "de": 2.2,
+     "ate": 3.6,
+     "fala": "de três calças Solena",
+     "imagem": "Modelo segurando as calças do kit, abertas na mão."
+    },
+    {
+     "de": 3.6,
+     "ate": 5.6,
+     "fala": "por 87,90",
+     "imagem": "Segurando preta e creme + selo R$ 87,90; depois cinza e marrom de corpo inteiro."
+    },
+    {
+     "de": 5.6,
+     "ate": 6.6,
+     "fala": "Feitas com algodão",
+     "imagem": "Moldura rosa: close da barra com bota, mão no tecido."
+    },
+    {
+     "de": 6.6,
+     "ate": 7.4,
+     "fala": "poliéster e viscose",
+     "imagem": "Close da textura do tecido dobrado."
+    },
+    {
+     "de": 7.4,
+     "ate": 8.2,
+     "fala": "a Solena",
+     "imagem": "Marrom com botões, mãos (moldura)."
+    },
+    {
+     "de": 8.2,
+     "ate": 9.4,
+     "fala": "não amassam",
+     "imagem": "Creme em close, mão amassando e alisando o tecido."
+    },
+    {
+     "de": 9.4,
+     "ate": 10.6,
+     "fala": "não desbotam",
+     "imagem": "Creme de corpo inteiro (cor clara intacta)."
+    },
+    {
+     "de": 10.6,
+     "ate": 12.2,
+     "fala": "cintura alta que modela de verdade",
+     "imagem": "Cinza + blusa laranja, mãos na cintura alta."
+    },
+    {
+     "de": 12.2,
+     "ate": 14.2,
+     "fala": "valoriza seu corpo e não aperta",
+     "imagem": "Cinza, mãos no quadril, de lado/costas."
+    },
+    {
+     "de": 14.2,
+     "ate": 15.6,
+     "fala": "nem um pouco",
+     "imagem": "Cinza de corpo inteiro com bota."
+    },
+    {
+     "de": 15.6,
+     "ate": 17.2,
+     "fala": "E ainda vem elasticidade",
+     "imagem": "Creme: mãos esticando o tecido (teste de elasticidade)."
+    },
+    {
+     "de": 17.2,
+     "ate": 18.4,
+     "fala": "e aquele toque de regulação",
+     "imagem": "Creme de lado, mão na coxa."
+    },
+    {
+     "de": 18.4,
+     "ate": 19.8,
+     "fala": "térmica pra você",
+     "imagem": "Cinza de corpo inteiro."
+    },
+    {
+     "de": 19.8,
+     "ate": 21.4,
+     "fala": "se sentir bem em qualquer clima",
+     "imagem": "Marrom andando."
+    },
+    {
+     "de": 21.4,
+     "ate": 23.8,
+     "fala": "É pra mulher que quer praticidade de verdade e ama",
+     "imagem": "Cinza e marrom de costas, mãos (moldura)."
+    },
+    {
+     "de": 23.8,
+     "ate": 25.0,
+     "fala": "se sentir linda",
+     "imagem": "Creme de corpo inteiro, blusa vermelha."
+    },
+    {
+     "de": 25.0,
+     "ate": 26.2,
+     "fala": "do jeitinho que gosta, mas corre",
+     "imagem": "Cinza de corpo inteiro."
+    },
+    {
+     "de": 26.2,
+     "ate": 27.2,
+     "fala": "mulher, essa oferta",
+     "imagem": "Close da calça marrom flare com salto."
+    },
+    {
+     "de": 27.2,
+     "ate": 28.6,
+     "fala": "de levar 3 pagando só 2",
+     "imagem": "Mãos dobrando as calças (pilha)."
+    },
+    {
+     "de": 28.6,
+     "ate": 29.8,
+     "fala": "termina domingo",
+     "imagem": "Marrom andando; flash de luz (transição)."
+    },
+    {
+     "de": 29.8,
+     "ate": 30.8,
+     "fala": "Clique em Saiba Mais",
+     "imagem": "Creme de corpo inteiro + selo CTA."
+    },
+    {
+     "de": 30.8,
+     "ate": 32.0,
+     "fala": "e garanta já o seu kit",
+     "imagem": "Close da bota branca e barra creme."
+    },
+    {
+     "de": 32.0,
+     "ate": 34.0,
+     "fala": "antes que acabe",
+     "imagem": "Marrom, depois creme com blusa mostarda."
+    }
+   ]
+  },
+  {
+   "id": "k4",
+   "arquivo": "C2_1.mp4",
+   "produto": "Calça Solena (feminino, inverno)",
+   "versao": "C2",
+   "duracao": "32,4 s",
+   "takes": 17,
+   "takeMediano": 1.43,
+   "beats": [
+    {
+     "de": 0.0,
+     "ate": 1.7,
+     "fala": "Amiga, olha só esse kit maravilhoso",
+     "imagem": "Creme de corpo inteiro → segurando calças marrom e preta abertas (kit)."
+    },
+    {
+     "de": 1.7,
+     "ate": 2.5,
+     "fala": "com 3 calças",
+     "imagem": "Duas calças (cinza e creme) seguradas."
+    },
+    {
+     "de": 2.5,
+     "ate": 3.5,
+     "fala": "Solena",
+     "imagem": "Creme de corpo inteiro."
+    },
+    {
+     "de": 3.5,
+     "ate": 5.0,
+     "fala": "por 87,90",
+     "imagem": "Marrom com bota + selo R$ 87,90."
+    },
+    {
+     "de": 5.0,
+     "ate": 6.0,
+     "fala": "Feitas com algodão",
+     "imagem": "Moldura: close da bota e do tecido."
+    },
+    {
+     "de": 6.0,
+     "ate": 6.7,
+     "fala": "poliéster",
+     "imagem": "Textura do tecido dobrado."
+    },
+    {
+     "de": 6.7,
+     "ate": 7.5,
+     "fala": "e viscose, as Solenas",
+     "imagem": "Marrom com botões (moldura)."
+    },
+    {
+     "de": 7.5,
+     "ate": 8.5,
+     "fala": "são o tipo de calça",
+     "imagem": "Creme de corpo inteiro."
+    },
+    {
+     "de": 8.5,
+     "ate": 9.5,
+     "fala": "que não amassa",
+     "imagem": "Creme em close, alisando (moldura)."
+    },
+    {
+     "de": 9.5,
+     "ate": 10.2,
+     "fala": "não desbota",
+     "imagem": "Creme de corpo inteiro."
+    },
+    {
+     "de": 10.2,
+     "ate": 11.7,
+     "fala": "cintura alta que abraça",
+     "imagem": "Close da cintura xadrez com botões."
+    },
+    {
+     "de": 11.7,
+     "ate": 12.7,
+     "fala": "valoriza e não incomoda",
+     "imagem": "Marrom, mãos no quadril."
+    },
+    {
+     "de": 12.7,
+     "ate": 13.7,
+     "fala": "nada. E ainda tem",
+     "imagem": "Cinza de corpo inteiro."
+    },
+    {
+     "de": 13.7,
+     "ate": 15.2,
+     "fala": "elasticidade máxima",
+     "imagem": "Creme: esticando o tecido."
+    },
+    {
+     "de": 15.2,
+     "ate": 17.0,
+     "fala": "e aquele toque de regulação térmica",
+     "imagem": "Creme de lado."
+    },
+    {
+     "de": 17.0,
+     "ate": 18.0,
+     "fala": "pra você ficar",
+     "imagem": "Creme com blusa vermelha."
+    },
+    {
+     "de": 18.0,
+     "ate": 19.7,
+     "fala": "confortável de verdade, seja frio",
+     "imagem": "Cinza com bota."
+    },
+    {
+     "de": 19.7,
+     "ate": 20.5,
+     "fala": "ou calor. Isso aqui",
+     "imagem": "Marrom andando."
+    },
+    {
+     "de": 20.5,
+     "ate": 22.4,
+     "fala": "é pra mulher que ama se sentir linda",
+     "imagem": "Close da cintura creme com botões dourados, mãos."
+    },
+    {
+     "de": 22.4,
+     "ate": 23.0,
+     "fala": "não importa o look",
+     "imagem": "Creme de corpo inteiro."
+    },
+    {
+     "de": 23.0,
+     "ate": 24.0,
+     "fala": "mas corre, essa oferta",
+     "imagem": "Marrom flare (moldura)."
+    },
+    {
+     "de": 24.0,
+     "ate": 25.4,
+     "fala": "de levar 3, pagando só 2",
+     "imagem": "Mãos dobrando as calças (pilha)."
+    },
+    {
+     "de": 25.4,
+     "ate": 28.4,
+     "fala": "termina domingo. Se não garantir agora, perdeu pra sempre",
+     "imagem": "Marrom de frente e andando."
+    },
+    {
+     "de": 28.4,
+     "ate": 29.0,
+     "fala": "Clique em Saiba Mais",
+     "imagem": "Cinza de corpo inteiro + selo CTA."
+    },
+    {
+     "de": 29.0,
+     "ate": 30.2,
+     "fala": "e garanta já o seu kit",
+     "imagem": "Close da bota e da barra."
+    },
+    {
+     "de": 30.2,
+     "ate": 32.4,
+     "fala": "antes que acabe",
+     "imagem": "Creme com blusa mostarda."
+    }
+   ]
+  },
+  {
+   "id": "k5",
+   "arquivo": "C1.mov",
+   "produto": "Bermuda Titan (masculino)",
+   "versao": "C1",
+   "duracao": "31,7 s",
+   "takes": 31,
+   "takeMediano": 1.17,
+   "beats": [
+    {
+     "de": 0.0,
+     "ate": 1.4,
+     "fala": "Olha só, tem cara pagando",
+     "imagem": "Bermuda laranja de frente (da cintura pra baixo)."
+    },
+    {
+     "de": 1.4,
+     "ate": 2.8,
+     "fala": "caro em bermuda fraca",
+     "imagem": "Close na laranja, mão puxando a barra."
+    },
+    {
+     "de": 2.8,
+     "ate": 4.0,
+     "fala": "que vira estufa",
+     "imagem": "Close do tecido laranja."
+    },
+    {
+     "de": 4.0,
+     "ate": 5.3,
+     "fala": "e você leva o kit Titan",
+     "imagem": "Modelo segurando as bermudas do kit na mão."
+    },
+    {
+     "de": 5.3,
+     "ate": 6.6,
+     "fala": "completo de 5 peças",
+     "imagem": "Troca de cores na mão (caqui, cinza)."
+    },
+    {
+     "de": 6.6,
+     "ate": 8.2,
+     "fala": "por 94,90",
+     "imagem": "Laranja vestida + selo R$ 94,90 (verde)."
+    },
+    {
+     "de": 8.2,
+     "ate": 10.2,
+     "fala": "feita em poliamida de elite e microfibra",
+     "imagem": "Caqui: escova passando no tecido (teste de resistência)."
+    },
+    {
+     "de": 10.2,
+     "ate": 11.4,
+     "fala": "Ela não rasga",
+     "imagem": "Laranja: puxando o tecido com força."
+    },
+    {
+     "de": 11.4,
+     "ate": 12.6,
+     "fala": "corrige a postura e reduz",
+     "imagem": "Caqui de corpo inteiro, de frente."
+    },
+    {
+     "de": 12.6,
+     "ate": 13.8,
+     "fala": "a fadiga no treino pesado",
+     "imagem": "Laranja com movimento."
+    },
+    {
+     "de": 13.8,
+     "ate": 15.2,
+     "fala": "A tecnologia Flash Dry",
+     "imagem": "Laranja meio corpo de frente."
+    },
+    {
+     "de": 15.2,
+     "ate": 16.4,
+     "fala": "joga o suor pra fora",
+     "imagem": "Caqui, mão no bolso."
+    },
+    {
+     "de": 16.4,
+     "ate": 17.6,
+     "fala": "e impede mal cheiro",
+     "imagem": "Caqui, mão alisando o tecido."
+    },
+    {
+     "de": 17.6,
+     "ate": 19.0,
+     "fala": "mantendo você seco e focado",
+     "imagem": "Caqui andando, com tênis."
+    },
+    {
+     "de": 19.0,
+     "ate": 20.0,
+     "fala": "É equipamento pra quem impõe",
+     "imagem": "Laranja andando."
+    },
+    {
+     "de": 20.0,
+     "ate": 21.4,
+     "fala": "respeito no trabalho e encara",
+     "imagem": "Cinza de corpo inteiro."
+    },
+    {
+     "de": 21.4,
+     "ate": 22.6,
+     "fala": "sol forte sem assar a perna",
+     "imagem": "Caqui com celular no bolso."
+    },
+    {
+     "de": 22.6,
+     "ate": 23.8,
+     "fala": "E ainda vem relógio tático",
+     "imagem": "Caixa do relógio sendo aberta → relógio (brinde literal)."
+    },
+    {
+     "de": 23.8,
+     "ate": 25.4,
+     "fala": "e óculos de sol grátis pra completar",
+     "imagem": "Óculos de sol em cima de um toco de madeira."
+    },
+    {
+     "de": 25.4,
+     "ate": 26.4,
+     "fala": "Mas corre, a promoção",
+     "imagem": "Laranja de frente."
+    },
+    {
+     "de": 26.4,
+     "ate": 27.4,
+     "fala": "é válida até esse domingo",
+     "imagem": "Cores do kit na mão."
+    },
+    {
+     "de": 27.4,
+     "ate": 28.6,
+     "fala": "depois disso já era",
+     "imagem": "Caqui."
+    },
+    {
+     "de": 28.6,
+     "ate": 30.5,
+     "fala": "Clica em Saiba Mais e garanta já a sua",
+     "imagem": "Laranja andando + selo CTA."
+    },
+    {
+     "de": 30.5,
+     "ate": 31.7,
+     "fala": "antes que acabe",
+     "imagem": "Preta."
+    }
+   ]
+  },
+  {
+   "id": "k6",
+   "arquivo": "C2.mov",
+   "produto": "Bermuda Titan (masculino)",
+   "versao": "C2",
+   "duracao": "31,3 s",
+   "takes": 32,
+   "takeMediano": 1.02,
+   "beats": [
+    {
+     "de": 0.0,
+     "ate": 1.4,
+     "fala": "Olha só, bermuda boa",
+     "imagem": "Close na laranja (logo bordado)."
+    },
+    {
+     "de": 1.4,
+     "ate": 2.6,
+     "fala": "de verdade, não enrola",
+     "imagem": "Close na laranja, mão no tecido."
+    },
+    {
+     "de": 2.6,
+     "ate": 4.5,
+     "fala": "não amassa e nem rasga fácil no trampo",
+     "imagem": "Laranja de frente, andando com tênis."
+    },
+    {
+     "de": 4.5,
+     "ate": 6.0,
+     "fala": "E o kit Titan de 5 peças",
+     "imagem": "Segurando as bermudas do kit (caqui, cinza, laranja)."
+    },
+    {
+     "de": 6.0,
+     "ate": 6.8,
+     "fala": "está saindo",
+     "imagem": "Laranja."
+    },
+    {
+     "de": 6.8,
+     "ate": 7.9,
+     "fala": "por menos de 100 contos",
+     "imagem": "Laranja + selo R$ 100."
+    },
+    {
+     "de": 7.9,
+     "ate": 31.3,
+     "fala": "(do \"feita em poliamida\" até o fim)",
+     "imagem": "Mesma sequência de imagens do C1, take por take: escova no tecido, puxão, postura, relógio, óculos, CTA."
+    }
+   ]
+  },
+  {
+   "id": "k7",
+   "arquivo": "C1_2.mp4",
+   "produto": "Bermuda Bravox (masculino)",
+   "versao": "C1",
+   "duracao": "34,5 s",
+   "takes": 34,
+   "takeMediano": 1.02,
+   "beats": [
+    {
+     "de": 0.0,
+     "ate": 1.4,
+     "fala": "Fala, irmão! Por menos",
+     "imagem": "Bermuda verde de frente, relógio no pulso."
+    },
+    {
+     "de": 1.4,
+     "ate": 2.9,
+     "fala": "de cento e dez conto, você leva",
+     "imagem": "Verde + selo R$ 110."
+    },
+    {
+     "de": 2.9,
+     "ate": 4.2,
+     "fala": "seis bermudas Bravox",
+     "imagem": "Mão passando pelas 6 cores penduradas."
+    },
+    {
+     "de": 4.2,
+     "ate": 5.4,
+     "fala": "com 50% de",
+     "imagem": "3 bermudas lado a lado + selo 50% OFF."
+    },
+    {
+     "de": 5.4,
+     "ate": 6.2,
+     "fala": "desconto",
+     "imagem": "Vermelha de corpo inteiro."
+    },
+    {
+     "de": 6.2,
+     "ate": 7.4,
+     "fala": "Feita em poliéster",
+     "imagem": "Close na verde, mão puxando o tecido (moldura)."
+    },
+    {
+     "de": 7.4,
+     "ate": 8.4,
+     "fala": "e nylon tático, a Bravox",
+     "imagem": "Verde de lado, cordão."
+    },
+    {
+     "de": 8.4,
+     "ate": 9.8,
+     "fala": "tem regulação térmica",
+     "imagem": "Close na vermelha com fumaça/vapor saindo do tecido."
+    },
+    {
+     "de": 9.8,
+     "ate": 11.2,
+     "fala": "e tecnologia antiodor",
+     "imagem": "Vermelha, mãos esticando a barra."
+    },
+    {
+     "de": 11.2,
+     "ate": 11.8,
+     "fala": "que não amassa",
+     "imagem": "Mão alisando a vermelha."
+    },
+    {
+     "de": 11.8,
+     "ate": 12.6,
+     "fala": "não desbota",
+     "imagem": "Azul-marinho de frente."
+    },
+    {
+     "de": 12.6,
+     "ate": 13.4,
+     "fala": "e aguenta o tranco",
+     "imagem": "Preta no gramado."
+    },
+    {
+     "de": 13.4,
+     "ate": 14.8,
+     "fala": "sem rasgar",
+     "imagem": "Preta, passo alto com a perna (ação)."
+    },
+    {
+     "de": 14.8,
+     "ate": 16.2,
+     "fala": "Ainda vem forro em elastano",
+     "imagem": "Preta virada mostrando o forro interno."
+    },
+    {
+     "de": 16.2,
+     "ate": 18.0,
+     "fala": "que não irrita, não marca e segura",
+     "imagem": "Verde no gramado, de frente e meio corpo."
+    },
+    {
+     "de": 18.0,
+     "ate": 19.0,
+     "fala": "o conforto. Foi feita",
+     "imagem": "Vermelha de corpo inteiro."
+    },
+    {
+     "de": 19.0,
+     "ate": 20.2,
+     "fala": "pra quem vive no corre",
+     "imagem": "Vermelha, perna levantada e andando."
+    },
+    {
+     "de": 20.2,
+     "ate": 21.2,
+     "fala": "exige desempenho",
+     "imagem": "Verde."
+    },
+    {
+     "de": 21.2,
+     "ate": 22.4,
+     "fala": "e impõe respeito. E pros 100",
+     "imagem": "Preta."
+    },
+    {
+     "de": 22.4,
+     "ate": 23.8,
+     "fala": "primeiros que garantirem, ainda rola",
+     "imagem": "Azul-marinho."
+    },
+    {
+     "de": 23.8,
+     "ate": 25.2,
+     "fala": "relógio tático",
+     "imagem": "Close do relógio."
+    },
+    {
+     "de": 25.2,
+     "ate": 27.2,
+     "fala": "e óculos de sol grátis pra fechar",
+     "imagem": "Óculos de sol no suporte."
+    },
+    {
+     "de": 27.2,
+     "ate": 28.4,
+     "fala": "Mas corre, a promoção é só",
+     "imagem": "Pilha de bermudas coloridas sendo apalpada."
+    },
+    {
+     "de": 28.4,
+     "ate": 29.6,
+     "fala": "até domingo",
+     "imagem": "Várias cores lado a lado no gramado."
+    },
+    {
+     "de": 29.6,
+     "ate": 31.2,
+     "fala": "e pode acabar a qualquer momento",
+     "imagem": "Preta no gramado."
+    },
+    {
+     "de": 31.2,
+     "ate": 32.4,
+     "fala": "Clica em Saiba Mais",
+     "imagem": "Vermelha + selo CTA + 50% OFF."
+    },
+    {
+     "de": 32.4,
+     "ate": 34.5,
+     "fala": "e garante a sua antes que acabe",
+     "imagem": "Cinza, depois vermelha."
+    }
+   ]
+  },
+  {
+   "id": "k8",
+   "arquivo": "C2_2.mp4",
+   "produto": "Bermuda Bravox (masculino)",
+   "versao": "C2",
+   "duracao": "35,6 s",
+   "takes": 32,
+   "takeMediano": 1.05,
+   "beats": [
+    {
+     "de": 0.0,
+     "ate": 1.5,
+     "fala": "Bermuda boa de verdade",
+     "imagem": "Verde de frente, relógio no pulso."
+    },
+    {
+     "de": 1.5,
+     "ate": 4.3,
+     "fala": "não enrola, não amassa e nem rasga fácil no trampo",
+     "imagem": "Verde, mão no bolso (meio corpo)."
+    },
+    {
+     "de": 4.3,
+     "ate": 5.5,
+     "fala": "E o kit Bravox",
+     "imagem": "Mão passando pelas 6 cores penduradas."
+    },
+    {
+     "de": 5.5,
+     "ate": 6.0,
+     "fala": "está saindo",
+     "imagem": "Preta."
+    },
+    {
+     "de": 6.0,
+     "ate": 7.2,
+     "fala": "por menos de 110 conto",
+     "imagem": "3 cores lado a lado + selo R$ 110."
+    },
+    {
+     "de": 7.2,
+     "ate": 35.6,
+     "fala": "(do \"feita em poliéster\" até o fim)",
+     "imagem": "Mesma sequência de imagens do C1, take por take: fumaça na térmica, forro, relógio, óculos, CTA."
+    }
+   ]
+  }
+ ],
+ "anteriores": "Os 12 criativos de ontem (shorts, regatas, capri, camisola e pijama) seguem a mesma estrutura, com corte ainda mais regular (~1,0 s) e legenda de 1 a 3 palavras."
+}
