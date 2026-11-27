@@ -299,8 +299,11 @@ $('btnSplit').addEventListener('click', () => {
 asr.onProgress(p => {
   if (S.asrDono === 'montagem') { if (p.stage === 'modelo') status('mtStatus', p.cached ? 'Modelo de transcrição já estava guardado no navegador.' : `Baixando o modelo de transcrição (só na 1ª vez)… ${Math.round(p.frac * 100)}%`); return; }
   if (p.stage === 'modelo') { prog('pAlign', p.frac * 0.6); status('stAlign', p.cached ? 'Modelo de transcrição já estava guardado no navegador.' : `Baixando o modelo de transcrição (só na 1ª vez)… ${Math.round(p.frac * 100)}%`); }
-  else if (p.stage === 'iniciando') { prog('pAlign', 0.62); status('stAlign', 'Iniciando a transcrição…'); }
-  else if (p.stage === 'transcrevendo') { prog('pAlign', 0.66 + 0.24 * (p.frac || 0)); status('stAlign', p.recuperando ? `Conferindo trechos com voz que ficaram sem palavra (${p.recuperando})…` : p.partes > 1 ? `Transcrevendo a narração (parte ${p.parte} de ${p.partes})…` : 'Transcrevendo a narração…'); }
+  else if (p.stage === 'iniciando') {
+    prog('pAlign', 0.62); status('stAlign', 'Iniciando a transcrição…');
+    clearTimeout(window.__asrIni); window.__asrIni = setTimeout(() => { if (/^Iniciando a transcrição/.test($('stAlign').textContent)) status('stAlign', 'Iniciando a transcrição… está demorando mais que o normal. Se não andar em 1 minuto, recarregue a página (Ctrl+F5 ou Cmd+Shift+R) e use o Google Chrome.'); }, 60000);
+  }
+  else if (p.stage === 'transcrevendo') { clearTimeout(window.__asrIni); prog('pAlign', 0.66 + 0.24 * (p.frac || 0)); status('stAlign', p.recuperando ? `Conferindo trechos com voz que ficaram sem palavra (${p.recuperando})…` : p.partes > 1 ? `Transcrevendo a narração (parte ${p.parte} de ${p.partes})…` : 'Transcrevendo a narração…'); }
 });
 function calib() { return { advanceMs: +$('advMs').value, prerollMs: +$('preMs').value, postrollMs: +$('postMs').value, minDurMs: +$('minDurMs').value, quantizeMs: 10 }; }
 // encaixe: cada palavra do texto ganha o tempo em que é falada (alinhamento forçado por trecho)
