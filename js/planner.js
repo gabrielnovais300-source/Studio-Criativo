@@ -3,7 +3,7 @@
 // Regras tiradas dos criativos de referência (ver "Padrão"): take ~1–1,6 s, corte em início de palavra,
 // o take que ilustra uma palavra-chave entra no começo do bloco que a contém (0–0,35 s antes dela),
 // gancho com o plano mais forte, CTA com o produto de frente.
-import { categoriasDaFala } from './text.js?v=13';
+import { categoriasDaFala } from './text.js?v=14';
 
 export const TAGS = {
   corpo_inteiro: 'corpo inteiro', meio_corpo: 'meio corpo', close_tecido: 'close no tecido', mao_no_tecido: 'mão no tecido',
@@ -72,7 +72,37 @@ export function itensHerdados(blocks) {
 }
 const textoHerdado = herd => herd.map(i => PALAVRA_ITEM[i.tipo] || i.chave).join(' ');
 
+// Um bloco de legenda com DOIS itens ("algodão e lycra", "bolso e fenda", "preto e caramelo") vira dois
+// trechos de corte, cada um começando na palavra do seu item (pelo tempo das palavras). A legenda não muda:
+// só o corte, para cada material/parte/cor ganhar o seu take.
+const CONECTOR = new Set(['e', 'ou', 'com', 'de', 'em', 'a', 'o', 'as', 'os', 'no', 'na', 'nos', 'nas', 'do', 'da', 'um', 'uma', 'uns', 'umas', 'tambem', 'mais', 'tem', 'e']);
+export function dividirPorItens(blocks) {
+  const out = [];
+  blocks.forEach((b, i) => {
+    const ws = (b.words || []).filter(w => w && w.start != null && w.ok !== false && w.w);
+    const base = { ...b, orig: b.orig ?? i };
+    if (ws.length < 2 || ws.length !== (b.words || []).length || exigencia(b.text).itens.length < 2) { out.push(base); return; }
+    const itensDe = (w) => exigencia(w).itens.filter(it => ['material', 'parte', 'cor', 'look', 'textura', 'caimento'].includes(it.tipo)).map(it => it.tipo + ':' + it.chave);
+    const cortes = []; let atual = null;
+    ws.forEach((w, j) => {
+      const its = itensDe(w.w); if (!its.length) return;
+      // corta só quando começa um item DIFERENTE ("toque macio" é um item só; "algodão | e lycra" são dois)
+      if (atual && j > 0 && its.some(x => !atual.has(x))) { let c = j; const lim = cortes.length ? cortes[cortes.length - 1] : 0; while (c - 1 > lim && j - c < 2 && CONECTOR.has(sa(ws[c - 1].w).replace(/[^a-z]/g, ''))) c--; cortes.push(c); atual = new Set(its); }
+      else atual = new Set([...(atual || []), ...its]);
+    });
+    const ini = [0, ...cortes.filter((c, k, a) => c > 0 && (k === 0 || c > a[k - 1]))];
+    const partes = ini.map((c, k) => { const fim = k + 1 < ini.length ? ini[k + 1] : ws.length; return ws.slice(c, fim); });
+    const tIni = (k) => k === 0 ? b.start : +Math.max(ws[ini[k]].start - 0.09, ws[ini[k] - 1].end ?? ws[ini[k]].start - 0.09).toFixed(3);
+    // cada pedaço precisa de tempo para virar take (≥ 0,3 s); se não der, o bloco fica inteiro
+    const ok = partes.every((ps, k) => (k + 1 < partes.length ? tIni(k + 1) : b.end) - tIni(k) >= 0.3);
+    if (!ok || partes.length < 2) { out.push(base); return; }
+    partes.forEach((ps, k) => out.push({ ...base, text: ps.map(w => w.w).join(' '), words: ps, start: tIni(k), end: k + 1 < partes.length ? tIni(k + 1) : b.end, pedaco: k + 1 }));
+  });
+  return out;
+}
+
 export function segmentSlots(blocks, audioDur, ritmoKey = 'mov', videos = null) {
+  blocks = dividirPorItens(blocks);
   const R = RITMOS[ritmoKey] || RITMOS.mov;
   const n = blocks.length;
   const S = blocks.map(b => b.start).concat([audioDur]);
@@ -139,7 +169,9 @@ function makeSlot(k, i, j, blocks, S, cats, H) {
   const fala = blocks.slice(i, j + 1).map(b => b.text).join(' ');
   const c = []; for (let m = i; m <= j; m++) for (const x of cats[m]) if (!c.includes(x)) c.push(x);
   const herda = H && H[i] && !H[i].own.length && H[i].herd.length ? textoHerdado(H[i].herd) : '';
-  return { k, b0: i, b1: j, t0: +S[i].toFixed(3), t1: +S[j + 1].toFixed(3), dur: +(S[j + 1] - S[i]).toFixed(3), fala, cats: c, catsInicio: cats[i], ...(herda ? { herda } : {}) };
+  const w0 = (blocks[i].words || []).find(w => w && w.start != null && w.ok !== false);
+  // b0/b1 = blocos da LEGENDA (um bloco dividido por itens continua sendo um bloco só na legenda)
+  return { k, b0: blocks[i].orig ?? i, b1: blocks[j].orig ?? j, t0: +S[i].toFixed(3), t1: +S[j + 1].toFixed(3), dur: +(S[j + 1] - S[i]).toFixed(3), fala, cats: c, catsInicio: cats[i], ...(w0 ? { tFala: w0.start } : {}), ...(herda ? { herda } : {}) };
 }
 
 // ---------- 2) escolha dos trechos ----------
@@ -353,7 +385,8 @@ export function descreverFluxo(f) {
 //   variedade = não repetir vídeo, cor, enquadramento quase igual nem trecho já usado
 export function scoreParts(shot, slot, ctx) {
   const w = needWeights(slot, ctx.isFirst, ctx.isLast); const tags = shot.tags || [];
-  let fala = literalScore(shot, slot);
+  // fala que cita item (material, parte, cor, quantidade…): mostrar o item pesa mais que corte casado e variedade
+  let fala = literalScore(shot, slot) * (exigencia(falaVisual(slot)).itens.length ? 1.3 : 1);
   for (const t of tags) fala += w[t] || 0;
   const nota = shot.nota ?? (shot.sharp > 14 ? 3.5 : 3);
   let visual = 0.7 * (nota - 3);
@@ -489,7 +522,45 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
     take(k, best.shot, best.x, 'regras', explain(best.shot, slot, k, slots.length) + (best.reuso ? ' · faltaram takes novos: reusa outro trecho deste take' : ''), extra);
   }
   if (F) refinarFluxo(plan, slots, shots, byId, F, { margem, excluir });
+  trocarPorConteudo(plan, slots, shots, byId, F, { margem, excluir });
   return plan;
+}
+
+// Passada de SENTIDO: a escolha em ordem de prioridade pode dar um take raro (o único close do tecido, a única
+// pilha de peças) para uma fala que precisava menos dele. Aqui dois takes trocam de lugar quando, juntos,
+// mostram melhor o que as duas falas dizem — o conteúdo manda, o resto (casamento, variedade) só desempata.
+function trocarPorConteudo(plan, slots, shots, byId, F, { margem = 0.25, excluir = {} } = {}) {
+  const livre = (k) => { const p = plan[k]; return p && !p.faltou && p.fonte === 'regras' && !p.travado; };
+  const itemSlot = slots.map(sl => exigencia(falaVisual(sl)).itens.length > 0);
+  const ctxDe = (k, usedShots, videoUse) => ({ isFirst: k === 0, isLast: k === slots.length - 1, prev: plan[k - 1] && !plan[k - 1].faltou ? byId.get(plan[k - 1].shotId) : null, prev2: plan[k - 2] && !plan[k - 2].faltou ? byId.get(plan[k - 2].shotId) : null, next: plan[k + 1] && !plan[k + 1].faltou ? byId.get(plan[k + 1].shotId) : null, usedShots, near: [plan[k - 2], plan[k + 2]].filter(q => q && !q.faltou).map(q => q.videoId), videoUse });
+  const estado = (excl) => { const used = {}, usedShots = new Set(), videoUse = {}; plan.forEach((q, j) => { if (q && !q.faltou && !excl.includes(j)) { (used[q.videoId] = used[q.videoId] || []).push([q.in, q.out]); usedShots.add(q.shotId); videoUse[q.videoId] = (videoUse[q.videoId] || 0) + 1; } }); return { used, usedShots, videoUse }; };
+  const val = (k, sh, x, E) => scoreShot(sh, slots[k], ctxDe(k, E.usedShots, E.videoUse)) + (F ? fluxoTotal(F, plan, k, sh, x, slots[k].dur, byId) : 0);
+  for (let volta = 0; volta < 2; volta++) {
+    let mudou = false;
+    for (let i = 0; i < slots.length; i++) {
+      if (!livre(i) || !itemSlot[i]) continue;
+      for (let j = 0; j < slots.length; j++) {
+        if (j === i || !livre(j)) continue;
+        const A = byId.get(plan[i].shotId), B = byId.get(plan[j].shotId); if (!A || !B || A.id === B.id) continue;
+        if ((excluir[i] || []).includes(B.id) || (excluir[j] || []).includes(A.id)) continue;
+        const litAntes = literalScore(A, slots[i]) + literalScore(B, slots[j]);
+        const litDepois = literalScore(B, slots[i]) + literalScore(A, slots[j]);
+        if (litDepois < litAntes + 1.5) continue;                    // só troca se mostrar CLARAMENTE melhor
+        const E = estado([i, j]);
+        const wB = freeWindows(B, E.used, slots[i].dur, margem), wA = freeWindows(A, E.used, slots[j].dur, margem);
+        if (!wB.length || !wA.length) continue;
+        const xB = escolherEntrada(B, wB, slots[i]), xA = escolherEntrada(A, wA, slots[j]);
+        const antes = val(i, A, plan[i].in, E) + val(j, B, plan[j].in, E);
+        const pi = plan[i], pj = plan[j];
+        plan[i] = { ...pi, shotId: B.id, videoId: B.videoId, videoName: B.videoName, in: xB, out: +(xB + slots[i].dur).toFixed(3), motivo: explain(B, slots[i], i, slots.length) };
+        plan[j] = { ...pj, shotId: A.id, videoId: A.videoId, videoName: A.videoName, in: xA, out: +(xA + slots[j].dur).toFixed(3), motivo: explain(A, slots[j], j, slots.length) };
+        const depois = val(i, B, xB, E) + val(j, A, xA, E);
+        if (depois > antes + 0.5) { mudou = true; continue; }
+        plan[i] = pi; plan[j] = pj;                                   // não compensou: desfaz
+      }
+    }
+    if (!mudou) break;
+  }
 }
 
 // 2ª passada, em ordem de tempo: com os vizinhos já definidos, troca a entrada (e, se valer, o take) para o
@@ -575,7 +646,13 @@ export function enrichPlan(plan, slots, videos, { margem = 0.25 } = {}) {
     const fz = ctx.prev && F ? fluxo(F, ctx.prev, plan[k - 1].out, byId.get(p.shotId), p.in) : null;
     p.fluxo = fz ? { pose: +fz.pose.toFixed(3), dc: Math.round(fz.dc), txt: descreverFluxo(fz) } : null;
     p.conf = Math.max(3, Math.min(99, Math.round(conf)));
-    p.alts = outros.slice(0, 3).map(c => ({ shotId: c.shotId, videoId: c.videoId, in: +c.in.toFixed(3), nota: c.nota, parts: c.parts }));
+    // fala que cita item: as alternativas priorizam o que MOSTRA o item (é o que o Claude e você vão comparar)
+    let alts = outros.slice(0, 3);
+    if (exigencia(falaVisual(slot)).itens.length) {
+      const conteudo = outros.filter(c => c.lit >= 3).sort((a, b) => b.lit - a.lit || b.raw - a.raw).slice(0, 2);
+      alts = [...conteudo, ...outros.filter(c => !conteudo.includes(c))].slice(0, 3);
+    }
+    p.alts = alts.map(c => ({ shotId: c.shotId, videoId: c.videoId, in: +c.in.toFixed(3), nota: c.nota, parts: c.parts }));
   });
   return plan;
 }

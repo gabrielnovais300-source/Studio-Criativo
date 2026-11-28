@@ -1,9 +1,9 @@
 // Claude dentro do app (capacidade "sample"): olha as miniaturas dos planos e descreve cada um;
 // depois monta o plano de takes (grupos de 5 blocos, vídeo + segundos exatos), com justificativa por take.
 // Tudo que vem do Claude é validado no código (sem repetição, dentro do trecho limpo, duração certa).
-import { TAGS, PROBLEMAS, PARTES, freeWindows, literalScore, exigencia, anguloDoTake, falaVisual } from './planner.js?v=13';
-import { contactSheet, thumbAt } from './video.js?v=13';
-import { CATEGORIAS } from './text.js?v=13';
+import { TAGS, PROBLEMAS, PARTES, freeWindows, literalScore, exigencia, anguloDoTake, falaVisual } from './planner.js?v=14';
+import { contactSheet, thumbAt } from './video.js?v=14';
+import { CATEGORIAS } from './text.js?v=14';
 
 let _sample;
 export async function getSample() {
@@ -178,7 +178,7 @@ Nas imagens, cada LINHA é um take e cada COLUNA uma opção (A = escolha atual,
 
 ${linhas.join('\n')}
 Escolha a melhor opção para CADA take, olhando as imagens:
-0. SINCRONIA É O MAIS IMPORTANTE: quando a linha do take diz "A IMAGEM PRECISA MOSTRAR", escolha a opção cuja IMAGEM (não a descrição) mostra exatamente isso nos 2 quadros — vale mais que beleza, corte casado ou variedade. Ex.: fala "nylon" → close no tecido/mão tocando ou esticando o tecido, nunca mão no bolso; fala "bolsos" → o bolso na tela; "compre 3, leve 6" → várias peças juntas, nunca 1 peça só.
+0. O MAIS IMPORTANTE É O SENTIDO: a imagem precisa fazer sentido total com o que a narradora fala naquele take. Quando a linha diz "A IMAGEM PRECISA MOSTRAR", escolha a opção cuja IMAGEM (não a descrição) mostra exatamente isso nos 2 quadros — vale mais que beleza, corte casado, variedade ou o tempo exato do corte (o take certo que entra uma fração antes ou depois da palavra é melhor que um take bonito que mostra outra coisa). Cada material citado é um take diferente, cada um mostrando o tecido de perto. Ex.: fala "nylon" → close no tecido/mão tocando ou esticando o tecido, nunca mão no bolso; fala "bolsos" → o bolso na tela; "compre 3, leve 6" → várias peças juntas, nunca 1 peça só.
 1. O take mostra LITERALMENTE o que a fala diz naquele momento: quantidade de peças ("3 calças" = 3 peças juntas), cor citada, parte citada (bolso, cós, cordão, tecido…) e ação (andar, agachar, esticar). Lista de itens ("nylon, algodão e lycra", "regata, cropped, tênis") = um take DIFERENTE para cada item, mesmo que seja rápido; material, textura e detalhe (bolso, cós, fenda) sempre em ângulo mais FECHADO (close no tecido/detalhe, mão tocando), nunca corpo inteiro; calçado citado (tênis, rasteirinha) = look com os pés na tela. O ritmo dos cortes é o mesmo para qualquer público (masculino ou feminino): o dos criativos de referência.
 2. O primeiro take do vídeo (T1) prende no 1º segundo: o plano mais forte, nítido, peça vestida e com movimento.
 3. O último take (chamada "Clique em Saiba Mais") mostra o produto de frente, estável e bonito.

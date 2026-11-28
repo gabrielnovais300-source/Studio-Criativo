@@ -1,20 +1,20 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer } from './text.js?v=13';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=13';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=13';
-import { Montagem, ligarFora } from './podcast-ui.js?v=13';
-import * as asr from './asr.js?v=13';
-import * as ui from './ui.js?v=13';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=13';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=13';
-import { analisarNoNavegador } from './visao.js?v=13';
-import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=13';
-import * as el from './eleven.js?v=13';
-import { renderVideo, stickerTimeline } from './render.js?v=13';
-import { valorPorMenos } from './mov.js?v=13';
-import { Preview } from './preview.js?v=13';
-import { renderTimeline, setPlayhead } from './timeline.js?v=13';
-import { makeZip } from './zip.js?v=13';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer } from './text.js?v=14';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=14';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=14';
+import { Montagem, ligarFora } from './podcast-ui.js?v=14';
+import * as asr from './asr.js?v=14';
+import * as ui from './ui.js?v=14';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=14';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=14';
+import { analisarNoNavegador } from './visao.js?v=14';
+import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=14';
+import * as el from './eleven.js?v=14';
+import { renderVideo, stickerTimeline } from './render.js?v=14';
+import { valorPorMenos } from './mov.js?v=14';
+import { Preview } from './preview.js?v=14';
+import { renderTimeline, setPlayhead } from './timeline.js?v=14';
+import { makeZip } from './zip.js?v=14';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -937,7 +937,7 @@ function computeSync() {
   const fps = +$('fps').value || 60, fr = 1 / fps;
   S.sync = S.slots.map((sl, k) => {
     const b = S.blocks[sl.b0]; const w0 = b && (b.words || []).find(w => w && w.start != null);
-    const fala = w0 ? w0.start : (b ? b.start : sl.t0);
+    const fala = sl.tFala != null ? sl.tFala : w0 ? w0.start : (b ? b.start : sl.t0);
     const corte = Math.round(sl.t0 * fps) / fps, d = corte - fala;
     let st = 'ok';
     if (k > 0 && (d > fr + 0.002 || d < -0.12)) st = d > 3 * fr + 0.002 || d < -0.2 ? 'ba' : 'wa';
@@ -1203,9 +1203,16 @@ $('btnDlPack').addEventListener('click', async () => saveFile(`${slug()}_pacote.
 
 // plano em texto: grupos de 5 blocos, vídeo + segundos exatos por bloco
 function planRows() {
-  return S.blocks.map((b, i) => {
-    const k = S.slots.findIndex(s => i >= s.b0 && i <= s.b1); const sl = S.slots[k], p = S.plan[k]; const off = b.start - sl.t0; const ok = p && !p.faltou;
-    return { bloco: i + 1, inicio: b.start, fim: b.end, fala: b.text, take: k + 1, video: ok ? p.videoName : '', vIn: ok ? p.in + off : null, vOut: ok ? p.in + off + (b.end - b.start) : null, motivo: p ? p.motivo || '' : '', fonte: p ? p.fonte || '' : '' };
+  // um bloco pode ser dividido entre dois takes (ex.: "algodão e lycra"): uma linha por pedaço
+  return S.blocks.flatMap((b, i) => {
+    const ks = S.slots.map((s, k) => k).filter(k => S.slots[k].b0 <= i && S.slots[k].b1 >= i && S.slots[k].t1 > b.start + 0.01 && S.slots[k].t0 < b.end - 0.01);
+    if (!ks.length) ks.push(S.slots.findIndex(s => i >= s.b0 && i <= s.b1));
+    return ks.map(k => {
+      const sl = S.slots[k], p = S.plan[k]; const ok = p && !p.faltou;
+      const a = Math.max(b.start, sl.t0), z = ks.length > 1 ? Math.min(b.end, sl.t1) : b.end, off = a - sl.t0;
+      const fala = ks.length > 1 ? (b.words || []).filter(w => w && w.start != null && w.start >= a - 0.1 && w.start < z - 0.02).map(w => w.w).join(' ') || b.text : b.text;
+      return { bloco: i + 1, inicio: a, fim: z, fala, take: k + 1, video: ok ? p.videoName : '', vIn: ok ? p.in + off : null, vOut: ok ? p.in + off + (z - a) : null, motivo: p ? p.motivo || '' : '', fonte: p ? p.fonte || '' : '' };
+    });
   });
 }
 function planTxt() {
