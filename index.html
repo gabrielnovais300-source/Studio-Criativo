@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estúdio de Criativos</title>
-<link rel="stylesheet" href="css/app.css?v=16">
+<link rel="stylesheet" href="css/app.css?v=17">
+<link rel="stylesheet" href="css/hud.css?v=17">
 <script>try{const t=localStorage.getItem('estudio-tema');if(t)document.documentElement.dataset.theme=t}catch{}</script>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -152,7 +153,7 @@
     <canvas class="wave" id="wave" width="1600" height="220" role="img" aria-label="Forma de onda da narração"></canvas>
     <audio id="narrPlayer" controls hidden></audio>
   </div>
-  <footer class="sf"><span></span><button class="btn" data-go="s2" data-next>Próxima: Legenda →</button></footer>
+  <footer class="sf"><span></span><button class="btn" data-go="s2" data-next>Próxima: Legenda</button></footer>
 </section>
 
 <!-- 2 · Legenda -->
@@ -174,7 +175,7 @@
   </div>
   <div class="card"><div class="row between"><h3>Legenda com tempo</h3><span class="mute sm" id="srtResumo"></span></div>
     <div class="scroll"><table class="stack" id="tblSrt"><thead><tr><th>#</th><th>Início</th><th>Fim</th><th>Duração</th><th>Texto</th><th>Confiança</th><th>Ouvir</th></tr></thead><tbody></tbody></table></div></div>
-  <footer class="sf"><button class="btn ghost" data-go="s1">← Narração</button><button class="btn" data-go="s3" data-next>Próxima: Vídeos e takes →</button></footer>
+  <footer class="sf"><button class="btn ghost" data-go="s1">← Narração</button><button class="btn" data-go="s3" data-next>Próxima: Vídeos e takes</button></footer>
 </section>
 
 <!-- 3 · Vídeos e takes -->
@@ -190,7 +191,7 @@
   </div>
   <div class="row between mb10" id="vidBar" hidden><div class="seg sm" id="vidFiltro" role="group" aria-label="Mostrar"><button data-v="todos" aria-pressed="true">Todos</button><button data-v="usaveis" aria-pressed="false">Usáveis</button><button data-v="descartados" aria-pressed="false">Descartados</button></div><span class="mute sm" id="vidLegenda"></span></div>
   <div id="vidList"></div>
-  <footer class="sf"><button class="btn ghost" data-go="s2">← Legenda</button><button class="btn" data-go="s4" data-next>Próxima: Seleção →</button></footer>
+  <footer class="sf"><button class="btn ghost" data-go="s2">← Legenda</button><button class="btn" data-go="s4" data-next>Próxima: Seleção</button></footer>
 </section>
 
 <!-- 4 · Seleção -->
@@ -212,7 +213,7 @@
   <details class="card"><summary>Plano detalhado (de 5 em 5 blocos, com vídeo e segundos exatos)</summary>
     <div class="scroll mt10"><table class="stack" id="tblPlan"><thead><tr><th>Take</th><th>Tempo</th><th>Blocos</th><th>Fala</th><th>Vídeo</th><th>Trecho usado</th><th>Quadro</th><th>Por quê</th><th>Trocar</th></tr></thead><tbody></tbody></table></div>
   </details>
-  <footer class="sf"><button class="btn ghost" data-go="s3">← Vídeos e takes</button><button class="btn" data-go="s5" data-next>Próxima: Sincronia →</button></footer>
+  <footer class="sf"><button class="btn ghost" data-go="s3">← Vídeos e takes</button><button class="btn" data-go="s5" data-next>Próxima: Sincronia</button></footer>
 </section>
 
 <!-- 5 · Sincronia -->
@@ -254,7 +255,7 @@
       </div>
     </div>
   </div>
-  <footer class="sf"><button class="btn ghost" data-go="s4">← Seleção</button><button class="btn" data-go="s6" data-next>Próxima: Exportar →</button></footer>
+  <footer class="sf"><button class="btn ghost" data-go="s4">← Seleção</button><button class="btn" data-go="s6" data-next>Próxima: Exportar</button></footer>
 </section>
 
 <!-- 6 · Exportar -->
@@ -382,7 +383,7 @@
   </tbody></table></dialog>
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="anuncio" class="sr" aria-live="polite"></div>
-<script src="js/web.js?v=16"></script>
-<script type="module" src="js/main.js?v=16"></script>
+<script src="js/web.js?v=17"></script>
+<script type="module" src="js/main.js?v=17"></script>
 </body>
 </html>
