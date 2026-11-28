@@ -1,7 +1,7 @@
 // Prévia ao vivo da edição: toca a narração (+ música) e, por cima, o trecho de cada take
 // recortado em 9:16, com a mesma legenda e os mesmos selos da gravação final.
-import { W, H, framingFor, makeOverlay, loadFonts, drawVideoLayer } from './render.js?v=20';
-import { openVideo, seek } from './video.js?v=20';
+import { W, H, framingFor, makeOverlay, loadFonts, drawVideoLayer } from './render.js?v=21';
+import { openVideo, seek } from './video.js?v=21';
 
 const SCALE = 0.5; // a prévia desenha em 540×960 (metade), a gravação em 1080×1920
 

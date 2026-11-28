@@ -1,21 +1,21 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer } from './text.js?v=20';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=20';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=20';
-import { Montagem, ligarFora } from './podcast-ui.js?v=20';
-import * as asr from './asr.js?v=20';
-import * as ui from './ui.js?v=20';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=20';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=20';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=20';
-import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=20';
-import * as el from './eleven.js?v=20';
-import * as gem from './gemini.js?v=20';
-import { renderVideo, stickerTimeline } from './render.js?v=20';
-import { valorPorMenos } from './mov.js?v=20';
-import { Preview } from './preview.js?v=20';
-import { renderTimeline, setPlayhead } from './timeline.js?v=20';
-import { makeZip } from './zip.js?v=20';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer } from './text.js?v=21';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=21';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=21';
+import { Montagem, ligarFora } from './podcast-ui.js?v=21';
+import * as asr from './asr.js?v=21';
+import * as ui from './ui.js?v=21';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=21';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=21';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=21';
+import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=21';
+import * as el from './eleven.js?v=21';
+import * as gem from './gemini.js?v=21';
+import { renderVideo, stickerTimeline } from './render.js?v=21';
+import { valorPorMenos } from './mov.js?v=21';
+import { Preview } from './preview.js?v=21';
+import { renderTimeline, setPlayhead } from './timeline.js?v=21';
+import { makeZip } from './zip.js?v=21';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -658,6 +658,21 @@ function lockedFromPlan(except = new Set()) {
   const L = {}; S.plan.forEach((p, k) => { if (p && !p.faltou && !except.has(k)) L[k] = { shotId: p.shotId, in: p.in, fonte: p.fonte, motivo: p.motivo, travado: p.travado, confClaude: p.confClaude, rejeitados: p.rejeitados, motivoRegras: p.motivoRegras }; });
   return L;
 }
+// Quantos trechos que citam um item ficaram com um take que mostra exatamente isso — e, dos que não, se é porque
+// nenhum vídeo tem essa imagem (regata, tênis… que não foram gravados) ou porque o take certo já foi usado.
+function resumoItens(porClaude) {
+  const ks = S.slots.map((x, k) => [x, k]).filter(([x]) => exigencia(falaVisual(x)).itens.length);
+  if (!porClaude) return `${ks.length} trechos citam um item (material, detalhe, quantidade, prova) e cada um ganhou o seu take. A análise no navegador é uma estimativa: com o Claude descrevendo os takes, o encaixe fica bem mais preciso.`;
+  const todos = S.videos.flatMap(v => v.shots.map(s => ({ ...s, videoId: v.id }))).filter(sh => !(sh.problemas || []).includes('pessoa_oposta'));
+  const ruins = ks.filter(([x, k]) => { const p = S.plan[k], sv = p && !p.faltou ? shotById(p.shotId) : null; return !sv || literalScore(sv.s, x) < 3; });
+  const semImagem = ruins.filter(([x]) => !todos.some(sh => literalScore(sh, x) >= 3));
+  const nome = ([x]) => '“' + String(x.fala || '').replace(/[.,!?;:…]+$/, '').trim() + '”';
+  let t = `${ks.length} trechos citam um item (material, detalhe, quantidade, prova); ${ks.length - ruins.length} mostram exatamente o que a fala diz.`;
+  if (semImagem.length) t += ` ${semImagem.length} sem nenhuma imagem disso nos vídeos (${semImagem.slice(0, 4).map(nome).join(', ')}${semImagem.length > 4 ? '…' : ''}): entrou o take mais próximo.`;
+  const resto = ruins.length - semImagem.length;
+  if (resto) t += ` ${resto} com o take certo já usado num trecho mais importante (${ruins.filter(r => !semImagem.includes(r)).slice(0, 3).map(nome).join(', ')}).`;
+  return t;
+}
 function planRules(marcar = true) {
   if (!canPlan()) throw new Error('faltam etapas');
   aplicarPublicoAuto();
@@ -665,7 +680,7 @@ function planRules(marcar = true) {
   const antes = S.slots, plano = S.plan; ensureSlots();
   S.plan = planDeterministic(S.slots, S.videos, { locked: travadosPara(S.slots, antes, plano) });
   const porClaude = S.videos.some(v => v.shots.some(x => x.claude));
-  afterPlan(`Seleção pelas regras sobre ${porClaude ? 'a descrição que o Claude fez de cada take' : 'a análise de cada take no navegador'}: ${S.slots.filter(x => exigencia(falaVisual(x)).itens.length).length} trechos citam um material, detalhe ou quantidade e cada um ganhou o seu take.`);
+  afterPlan(`Seleção pelas regras sobre ${porClaude ? 'a descrição que o Claude fez de cada take' : 'a análise de cada take no navegador'}: ${resumoItens(porClaude)}`);
 }
 async function planClaude() { // só texto (quando a conta não deixa mandar imagens)
   if (!canPlan()) throw new Error('faltam etapas');
@@ -750,13 +765,14 @@ function cortesDoPlano() {
       if (it.tipo === 'tamanho' && ang === 'close') faltas.push('a fala cita os tamanhos e o take é um close (mostre a peça vestida de corpo inteiro)');
       if (it.tipo === 'cor' && !((sh.cores || []).concat(sh.cor || []).join(' ').includes(it.chave))) faltas.push(`a fala cita ${it.chave} e o take não mostra`);
       if (it.tipo === 'parte' && !(sh.partes || []).includes(it.chave)) faltas.push(`a fala cita ${PARTES[it.chave] || it.chave} e o take não mostra isso em destaque`);
+      if (it.tipo === 'prova' && !(sh.tags || []).includes(it.chave === 'estica' ? 'esticando' : 'amassando')) faltas.push(it.chave === 'estica' ? 'a fala fala de resistência/elasticidade e o take não mostra as mãos puxando o tecido' : 'a fala diz que não amassa e o take não mostra a mão amassando/alisando');
     }
     if (ex.itens.length > 1 && ex.itens.every(i => i.tipo === ex.itens[0].tipo) && ex.itens[0].tipo !== 'qtd') faltas.push(`${ex.itens.length} itens no mesmo bloco de legenda: divida o bloco para cada um ganhar o seu take`);
     const corte = k === 0 ? 'abertura' : p && p.fluxo && p.fluxo.pose >= 0.26 ? 'casado (mesmo ângulo, troca de cor)' : 'seco';
     // o porquê em português claro: o motivo do Claude, ou o que a fala pede e o take entrega
     let porque = (p && p.motivo) || '';
     if (sh && (!porque || /mant[eé]m a escolha|pelas regras/i.test(porque))) {
-      const bate = ex.itens.filter(i => (i.tipo === 'qtd' && sh.qtd === +i.chave.slice(3)) || (i.tipo === 'cor' && (sh.cores || []).concat(sh.cor || []).join(' ').includes(i.chave)) || (i.tipo === 'parte' && (sh.partes || []).includes(i.chave)) || ((i.tipo === 'material' || i.tipo === 'textura') && ang === 'close') || (i.tipo === 'caimento' && ang !== 'close') || (i.tipo === 'tamanho' && ang === 'aberto') || i.tipo === 'look');
+      const bate = ex.itens.filter(i => (i.tipo === 'qtd' && sh.qtd === +i.chave.slice(3)) || (i.tipo === 'cor' && (sh.cores || []).concat(sh.cor || []).join(' ').includes(i.chave)) || (i.tipo === 'parte' && (sh.partes || []).includes(i.chave)) || ((i.tipo === 'material' || i.tipo === 'textura') && ang === 'close') || (i.tipo === 'caimento' && ang !== 'close') || (i.tipo === 'tamanho' && ang === 'aberto') || (i.tipo === 'prova' && (sh.tags || []).includes(i.chave === 'estica' ? 'esticando' : 'amassando')) || i.tipo === 'look');
       const r = [];
       if (bate.length) r.push('mostra o que a fala cita: ' + bate.map(i => i.rotulo).join(', '));
       else if (ex.textura && ang === 'close') r.push('a fala fala do tecido e o take é um close');
