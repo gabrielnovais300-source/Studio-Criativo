@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estúdio de Criativos</title>
-<link rel="stylesheet" href="css/app.css?v=19">
-<link rel="stylesheet" href="css/hud.css?v=19">
+<link rel="stylesheet" href="css/app.css?v=20">
+<link rel="stylesheet" href="css/hud.css?v=20">
 <script>try{const t=localStorage.getItem('estudio-tema');if(t)document.documentElement.dataset.theme=t}catch{}</script>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -233,12 +233,47 @@
       <div class="tc" id="pvTime"><b>0,00</b> / 0,00 s</div>
       <p class="mute xs center mt6"><span class="kbd">Espaço</span> toca · <span class="kbd">←</span> <span class="kbd">→</span> 0,5 s · <span class="kbd">Shift</span> 1 quadro</p>
     </div>
-    <div class="card" id="syncCard">
+    <div class="dircol">
+      <div class="card" id="legCard">
+        <div class="row between"><h3>Legenda</h3><button class="btn sm" id="btnRetrans">Transcrever tudo de novo (Whisper)</button></div>
+        <label id="lblLegS" class="t0 mt6">Modelo da legenda <span class="mute sm">· é o mesmo da gravação final</span></label>
+        <div class="models sm" id="legendaSync" role="group" aria-labelledby="lblLegS">
+        <button class="model" data-v="mov" aria-pressed="true"><span class="demo" style="font-family:Poppins,sans-serif;font-style:italic;font-weight:600;letter-spacing:-.02em">frase curta!</span>Seu criativo (.mov)</button>
+        <button class="model" data-v="italico" aria-pressed="false"><span class="demo" style="font-style:italic;font-weight:700">frase curta</span>C1 · Itálico</button>
+        <button class="model" data-v="caixa_alta" aria-pressed="false"><span class="demo" style="font-weight:900">CAIXA ALTA</span>C2 · Caixa alta</button>
+        <button class="model" data-v="karaoke" aria-pressed="false"><span class="demo" style="font-weight:900">OLHA <span style="color:var(--acc-tx);font-size:19px">ESSE</span></span>C1 · Karaokê</button>
+        <button class="model" data-v="karaoke_cor" aria-pressed="false"><span class="demo" style="font-weight:900">OLHA <span style="color:var(--acc-tx)">ESSE</span></span>C2 · Karaokê</button>
+        <button class="model" data-v="nenhuma" aria-pressed="false"><span class="demo">—</span>Sem legenda</button>
+      </div>
+        <div id="legEd" class="leged">
+          <p class="mute sm" id="legVazio">Clique num bloco da faixa <b>Legenda</b> na linha do tempo (ou toque a prévia e use "Bloco no cursor") para corrigir o texto, o tempo ou transcrever o trecho de novo.</p>
+          <div id="legForm" hidden>
+            <div class="row between"><b id="legTit">Bloco</b><span class="navleg"><span class="mute sm" id="legTempo"></span><button class="btn sm ghost" id="legAnt2" aria-label="Bloco anterior">‹</button><button class="btn sm ghost" id="legProx2" aria-label="Próximo bloco">›</button></span></div>
+            <input type="text" id="legTxt" aria-label="Texto do bloco da legenda" autocomplete="off" spellcheck="true">
+            <div class="row legtempo">
+              <div><span class="lbl-mini">Começa</span><div class="nudge"><button class="btn sm" data-nudge="ini:-1" aria-label="Começar 1 quadro antes">−</button><span id="legIni">0,00</span><button class="btn sm" data-nudge="ini:1" aria-label="Começar 1 quadro depois">+</button></div></div>
+              <div><span class="lbl-mini">Termina</span><div class="nudge"><button class="btn sm" data-nudge="fim:-1" aria-label="Terminar 1 quadro antes">−</button><span id="legFim">0,00</span><button class="btn sm" data-nudge="fim:1" aria-label="Terminar 1 quadro depois">+</button></div></div>
+            </div>
+            <div class="row wrap legacoes">
+              <button class="btn sm" id="legOuvir">Ouvir</button>
+              <button class="btn sm" id="legWhisper">Transcrever este bloco (Whisper)</button>
+              <button class="btn sm" id="legDividir">Dividir no cursor</button>
+              <button class="btn sm" id="legJuntar">Juntar com o próximo</button>
+              <button class="btn sm ghost" id="legAnt" aria-label="Bloco anterior">‹</button><button class="btn sm ghost" id="legProx" aria-label="Próximo bloco">›</button>
+            </div>
+            <p class="mute xs">Arraste as pontas do bloco na linha do tempo para mudar o tempo. Mudar a legenda não mexe nos takes escolhidos.</p>
+          </div>
+          <button class="btn sm mt6" id="legCursor">Bloco no cursor</button>
+        </div>
+        <div class="status" id="stLeg" role="status"></div>
+      </div>
+      <div class="card" id="syncCard">
       <div class="row between"><h3>Cortes × fala</h3><span class="mute sm" id="syncFps"></span></div>
       <div id="syncResumo" class="syncres"><p class="mute">Aparece quando a seleção estiver pronta.</p></div>
       <details class="mt10"><summary>Todos os cortes, um a um</summary><div class="scroll mt10"><table class="stack" id="tblSync"><thead><tr><th>Corte</th><th>No vídeo</th><th>Fala começa</th><th>Desvio</th><th>Situação</th><th>Fala</th></tr></thead><tbody></tbody></table></div></details>
     </div>
-  </div>
+      </div>
+    </div>
   <div class="card tlcard">
     <div class="tlhead"><h3>Linha do tempo</h3><div class="row"><span class="legend"><i class="lg ok"></i>no tempo <i class="lg wa"></i>até 3 quadros <i class="lg ba"></i>fora</span><label class="inl m0">Zoom <input type="range" id="zoom" min="30" max="220" value="80" class="w160" aria-label="Zoom da linha do tempo"></label></div></div>
     <div class="tlwrap" id="tl">
@@ -384,7 +419,7 @@
   </tbody></table></dialog>
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="anuncio" class="sr" aria-live="polite"></div>
-<script src="js/web.js?v=19"></script>
-<script type="module" src="js/main.js?v=19"></script>
+<script src="js/web.js?v=20"></script>
+<script type="module" src="js/main.js?v=20"></script>
 </body>
 </html>

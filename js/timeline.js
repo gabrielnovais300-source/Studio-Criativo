@@ -1,7 +1,7 @@
 // Linha do tempo multi-faixa da etapa Edição: tempo, legenda, takes, selos e voz, com cursor.
-import { peaks } from './audio.js?v=19';
-import { thumbAt } from './video.js?v=19';
-import { valorPorMenos } from './mov.js?v=19';
+import { peaks } from './audio.js?v=20';
+import { thumbAt } from './video.js?v=20';
+import { valorPorMenos } from './mov.js?v=20';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const $ = (id) => document.getElementById(id);
@@ -27,7 +27,8 @@ export function renderTimeline(S, { pps, selected = -1, stickers = null, stl = n
   // palavras como o Whisper encaixou (vermelho = tempo duvidoso)
   const words = S.blocks.flatMap(b => b.words || []).filter(w => w && w.start != null);
   $('trWords').innerHTML = words.map(w => `<div class="wd${w.ok === false ? ' duv' : ''}" style="left:${w.start * pps}px;width:${Math.max(2, ((w.end ?? w.start) - w.start) * pps)}px" title="${esc(w.w)} · ${w.start.toFixed(2).replace('.', ',')} s">${esc(w.w)}</div>`).join('');
-  $('trBlk').innerHTML = S.blocks.map((b, i) => `<div class="blk" data-b="${i}" style="left:${b.start * pps}px;width:${Math.max(2, (b.end - b.start) * pps - 2)}px" title="${esc(b.text)}">${esc(b.text)}</div>`).join('');
+  // legenda editável: clicar seleciona; as pontas (alças) arrastam o começo e o fim do bloco
+  $('trBlk').innerHTML = S.blocks.map((b, i) => `<div class="blk${i === S.selB ? ' sel' : ''}" data-b="${i}" style="left:${b.start * pps}px;width:${Math.max(2, (b.end - b.start) * pps - 2)}px" title="${esc(b.text)} · clique para corrigir">${i === S.selB ? '<i class="alca l" data-alca="ini" aria-hidden="true"></i>' : ''}${esc(b.text)}${i === S.selB ? '<i class="alca r" data-alca="fim" aria-hidden="true"></i>' : ''}</div>`).join('');
   const shot = id => { for (const v of S.videos) for (const s of v.shots) if (s.id === id) return { s, v }; return null; };
   $('trTk').innerHTML = S.slots.map((sl, k) => {
     const p = S.plan[k]; const sv = p && !p.faltou ? shot(p.shotId) : null;

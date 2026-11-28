@@ -1,27 +1,27 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer } from './text.js?v=19';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=19';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=19';
-import { Montagem, ligarFora } from './podcast-ui.js?v=19';
-import * as asr from './asr.js?v=19';
-import * as ui from './ui.js?v=19';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=19';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=19';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=19';
-import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=19';
-import * as el from './eleven.js?v=19';
-import * as gem from './gemini.js?v=19';
-import { renderVideo, stickerTimeline } from './render.js?v=19';
-import { valorPorMenos } from './mov.js?v=19';
-import { Preview } from './preview.js?v=19';
-import { renderTimeline, setPlayhead } from './timeline.js?v=19';
-import { makeZip } from './zip.js?v=19';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer } from './text.js?v=20';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=20';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=20';
+import { Montagem, ligarFora } from './podcast-ui.js?v=20';
+import * as asr from './asr.js?v=20';
+import * as ui from './ui.js?v=20';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=20';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=20';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=20';
+import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=20';
+import * as el from './eleven.js?v=20';
+import * as gem from './gemini.js?v=20';
+import { renderVideo, stickerTimeline } from './render.js?v=20';
+import { valorPorMenos } from './mov.js?v=20';
+import { Preview } from './preview.js?v=20';
+import { renderTimeline, setPlayhead } from './timeline.js?v=20';
+import { makeZip } from './zip.js?v=20';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const num = (t, d = 2) => (Math.round(t * 10 ** d) / 10 ** d).toFixed(d).replace('.', ',');
 const S = { publico: 'M', versao: 'C1', narrFiles: null, narrOrigem: '', narrGerada: false, narration: null, words: null, transcript: '', legSrc: '', blocksManual: false,
-  blocks: [], videos: [], slots: [], plan: [], render: null, offer: null, selK: -1, music: null, lastGen: null };
+  blocks: [], videos: [], slots: [], plan: [], render: null, offer: null, selK: -1, selB: -1, music: null, lastGen: null };
 window.__estudio = S; // ajuda a testar/depurar
 
 // ---------- interface: avisos, progresso, etapas ----------
@@ -35,8 +35,8 @@ function stepState(s, st) { ui.setEstado(s, { k: st || 'todo', badge: '' }); }
 let curStep = 's1';
 // desfazer/refazer da seleção e da sincronia (cópia do plano inteiro antes de cada mudança)
 const hist = ui.criarHistorico({
-  tirar: () => JSON.stringify({ slots: S.slots, plan: S.plan, ritmo: $('ritmo').value, selK: S.selK }),
-  aplicar: (snap) => { const o = JSON.parse(snap); S.slots = o.slots; S.plan = o.plan; $('ritmo').value = o.ritmo; S.selK = o.selK; if (S.slots.length && S.narration) afterPlan('Voltei a seleção.'); else { S.plan = []; renderBoard(); drawTimeline(); refreshButtons(); } },
+  tirar: () => JSON.stringify({ slots: S.slots, plan: S.plan, ritmo: $('ritmo').value, selK: S.selK, blocks: S.blocks }),
+  aplicar: (snap) => { const o = JSON.parse(snap); S.slots = o.slots; S.plan = o.plan; $('ritmo').value = o.ritmo; S.selK = o.selK; if (o.blocks) { S.blocks = o.blocks; legendaMudou(false); } if (S.slots.length && S.narration) afterPlan('Voltei a seleção.'); else { S.plan = []; renderBoard(); drawTimeline(); refreshButtons(); } },
 });
 function go(s, focus = false) {
   curStep = s; ui.mostrar(s, { focar: focus });
@@ -155,7 +155,8 @@ function setVersao(v) {
   updateProj(); schedulePreview();
 }
 segInit('versaoSeg', v => setVersao(v));
-segInit('legenda', () => { manual.add('legenda'); schedulePreview(); save(); });
+segInit('legenda', v => { manual.add('legenda'); segSet('legendaSync', v); schedulePreview(); save(); });
+segInit('legendaSync', v => { manual.add('legenda'); segSet('legenda', v); schedulePreview(); save(); });
 segInit('paleta', () => { manual.add('paleta'); schedulePreview(); save(); });
 segInit('enquadrar', () => { schedulePreview(); save(); });
 
@@ -1192,6 +1193,7 @@ function schedulePreview(now = false) {
 function onPvTime(t) {
   $('pvTime').innerHTML = `<b>${num(t)}</b> / ${num(pv.duration)} s`;
   if (curStep === 's5') setPlayhead(S, t, pps(), pv.playing);
+  if (pararEm != null && t >= pararEm) { pararEm = null; pv.pause(); }
   const k = S.slots.length ? pv.slotAt(t) : -1; $('pvBadge').textContent = k >= 0 ? `Take ${k + 1}` : 'Prévia';
 }
 function onPvState(playing) {
@@ -1203,8 +1205,10 @@ $('pvBack').addEventListener('click', () => pv.seek(pv.t - 0.5)); $('pvFwd').add
 $('zoom').addEventListener('input', drawTimeline);
 $('tlScroll').addEventListener('click', e => {
   if (!pv || !S.narration) return;
+  if (arrastouLeg) { arrastouLeg = false; return; }
   const tk = e.target.closest('.tk'); const r = $('tlInner').getBoundingClientRect();
   if (tk) selectTake(+tk.dataset.k, false);
+  const bk = e.target.closest('.blk'); if (bk) selecionarBloco(+bk.dataset.b, false);
   pv.seek(Math.max(0, Math.min((e.clientX - r.left) / pps(), S.narration.duration)));
 });
 $('tlScroll').addEventListener('keydown', e => {
@@ -1216,6 +1220,143 @@ document.addEventListener('keydown', e => {
   if (curStep !== 's5' || !pv || e.target.closest('input,textarea,select,dialog,[contenteditable]')) return;
   if (e.key === ' ' && !e.target.closest('button')) { e.preventDefault(); if (S.plan.length) pv.toggle(); }
   else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.target.closest('#tlScroll')) { e.preventDefault(); pv.seek(pv.t + (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 1 / 30 : 0.5)); }
+});
+// ---------- legenda na Sincronia: modelo, texto, tempo e Whisper, sem mexer nos takes ----------
+const QD = 1 / 30; // 1 quadro
+let arrastouLeg = false, pararEm = null;
+function legendaMudou(salvar = true) {
+  $('blocos').value = S.blocks.map(b => b.text).join('\n'); if (S.selB >= S.blocks.length) S.selB = S.blocks.length - 1;
+  renderSrtTable(); analyzeSpeech(); schedulePreview(); if (curStep === 's5') drawTimeline(); preencherLeg(); if (salvar) save();
+}
+function preencherLeg() {
+  const i = S.selB, b = S.blocks[i];
+  $('legForm').hidden = !b; $('legVazio').hidden = !!b;
+  if (!b) return;
+  $('legTit').textContent = `Bloco ${i + 1} de ${S.blocks.length}`;
+  if (document.activeElement !== $('legTxt')) $('legTxt').value = b.text;
+  $('legIni').textContent = num(b.start, 2); $('legFim').textContent = num(b.end, 2);
+  $('legTempo').textContent = `${num(b.end - b.start, 2)} s`;
+  $('legAnt2').disabled = i <= 0; $('legProx2').disabled = i >= S.blocks.length - 1; $('legAnt').disabled = i <= 0; $('legProx').disabled = i >= S.blocks.length - 1; $('legJuntar').disabled = i >= S.blocks.length - 1;
+}
+function selecionarBloco(i, irPara = true) {
+  if (!S.blocks.length) return;
+  S.selB = Math.max(0, Math.min(S.blocks.length - 1, i)); preencherLeg(); drawTimeline();
+  if (irPara && pv) pv.seek(S.blocks[S.selB].start + 0.01);
+}
+// as palavras acompanham o bloco: mantém os tempos que cabem, espalha o resto pelo tamanho de cada palavra
+function respalhar(b, palavras) {
+  const ws = palavras.filter(Boolean), tot = ws.reduce((a, w) => a + w.length + 1, 0) || 1; let c = 0;
+  b.words = ws.map(w => { const a = b.start + (b.end - b.start) * c / tot; c += w.length + 1; return { w, start: +a.toFixed(3), end: +(b.start + (b.end - b.start) * c / tot - 0.02).toFixed(3), ok: false }; });
+}
+function encaixarPalavras(b) {
+  const ws = (b.words || []).filter(w => w && w.start != null);
+  const dentro = ws.length && ws.every(w => w.start >= b.start - 0.02 && w.end <= b.end + 0.02);
+  if (dentro && ws.map(w => w.w).join(' ') === b.text) return;
+  respalhar(b, b.text.split(/\s+/));
+}
+async function encaixarNaFala(b) {
+  // o texto corrigido é encaixado na voz do próprio trecho (mesma técnica da etapa Legenda)
+  try {
+    const sr = S.narration.sampleRate, a = Math.max(0, b.start - 0.15), z = Math.min(S.narration.duration, b.end + 0.15);
+    const seg = S.narration.samples.subarray(Math.round(a * sr), Math.round(z * sr));
+    const asrW = (S.words || []).filter(w => w.start >= a && w.end <= z).map(w => ({ ...w, start: w.start - a, end: w.end - a }));
+    const r = await asr.encaixar(seg, sr, [b.text], asrW);
+    const ws = (r.blocks[0] && r.blocks[0].words || []).filter(w => w.start != null);
+    const novas = ws.map(w => ({ ...w, start: +Math.min(b.end, Math.max(b.start, w.start + a)).toFixed(3), end: +Math.min(b.end, Math.max(b.start, (w.end ?? w.start) + a)).toFixed(3) }));
+    // texto que a voz não confirma (palavras espremidas na ponta do bloco): espalha pelo bloco em vez de empilhar
+    if (novas.length && novas.filter(w => w.end - w.start < 0.04).length <= novas.length / 3) b.words = novas;
+    else respalhar(b, b.text.split(/\s+/));
+  } catch { respalhar(b, b.text.split(/\s+/)); }
+}
+$('legTxt').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('legTxt').blur(); } });
+$('legTxt').addEventListener('change', async () => {
+  const b = S.blocks[S.selB]; const t = $('legTxt').value.replace(/\s+/g, ' ').trim(); if (!b || !t || t === b.text) return;
+  hist.marcar(`Legenda: texto do bloco ${S.selB + 1}`);
+  b.text = t; b.cats = categoriasDaFala(t); b.editado = true; respalhar(b, t.split(/\s+/)); legendaMudou();
+  status('stLeg', 'Encaixando o texto novo na voz…'); await encaixarNaFala(b); legendaMudou();
+  status('stLeg', `Bloco ${S.selB + 1} corrigido. Os takes continuam os mesmos.`, 'ok');
+});
+function moverBorda(i, lado, t) {
+  const b = S.blocks[i]; if (!b) return;
+  const ant = S.blocks[i - 1], prx = S.blocks[i + 1];
+  if (lado === 'ini') b.start = +Math.max(ant ? ant.end : 0, Math.min(t, b.end - 0.12)).toFixed(3);
+  else b.end = +Math.min(prx ? prx.start : S.narration.duration, Math.max(t, b.start + 0.12)).toFixed(3);
+  for (const w of b.words || []) { if (w.start < b.start) w.start = b.start; if (w.end > b.end) w.end = b.end; if (w.end < w.start) w.end = w.start; }
+}
+document.querySelectorAll('[data-nudge]').forEach(bt => bt.addEventListener('click', e => {
+  const b = S.blocks[S.selB]; if (!b) return; const [lado, d] = bt.dataset.nudge.split(':');
+  hist.marcar(`Legenda: tempo do bloco ${S.selB + 1}`);
+  moverBorda(S.selB, lado, (lado === 'ini' ? b.start : b.end) + (+d) * (e.shiftKey ? 0.1 : QD)); b.editado = true; legendaMudou();
+}));
+// arrastar as pontas do bloco selecionado na linha do tempo
+$('trBlk').addEventListener('pointerdown', e => {
+  const h = e.target.closest('[data-alca]'); if (!h || !S.narration) return;
+  e.preventDefault(); e.stopPropagation();
+  const i = +h.closest('.blk').dataset.b, lado = h.dataset.alca, r0 = $('tlInner').getBoundingClientRect();
+  hist.marcar(`Legenda: tempo do bloco ${i + 1}`); h.setPointerCapture(e.pointerId);
+  const mv = ev => { moverBorda(i, lado, Math.round(((ev.clientX - r0.left) / pps()) / QD) * QD); arrastouLeg = true; drawTimeline(); preencherLeg(); };
+  const up = () => { h.removeEventListener('pointermove', mv); h.removeEventListener('pointerup', up); S.blocks[i].editado = true; legendaMudou(); setTimeout(() => { arrastouLeg = false; }, 0); };
+  h.addEventListener('pointermove', mv); h.addEventListener('pointerup', up);
+});
+$('legOuvir').addEventListener('click', () => { const b = S.blocks[S.selB]; if (!b || !pv || !S.plan.length) return; pv.seek(b.start); pararEm = b.end; pv.play(); });
+$('legAnt').addEventListener('click', () => selecionarBloco(S.selB - 1));
+$('legAnt2').addEventListener('click', () => selecionarBloco(S.selB - 1)); $('legProx2').addEventListener('click', () => selecionarBloco(S.selB + 1));
+$('legProx').addEventListener('click', () => selecionarBloco(S.selB + 1));
+$('legCursor').addEventListener('click', () => { if (!pv || !S.blocks.length) return; const t = pv.t; let i = S.blocks.findIndex(b => t < b.end); if (i < 0) i = S.blocks.length - 1; selecionarBloco(i, false); });
+$('legJuntar').addEventListener('click', () => {
+  const i = S.selB, a = S.blocks[i], b = S.blocks[i + 1]; if (!a || !b) return;
+  hist.marcar(`Legenda: juntar blocos ${i + 1} e ${i + 2}`);
+  S.blocks.splice(i, 2, { ...a, text: a.text + ' ' + b.text, end: b.end, words: [...(a.words || []), ...(b.words || [])], cats: categoriasDaFala(a.text + ' ' + b.text), editado: true });
+  legendaMudou(); status('stLeg', `Blocos ${i + 1} e ${i + 2} viraram um só.`, 'ok');
+});
+$('legDividir').addEventListener('click', () => {
+  const i = S.selB, b = S.blocks[i]; if (!b || !pv) return;
+  const ws = (b.words || []).filter(w => w && w.start != null); const t = pv.t;
+  let k = ws.findIndex(w => (w.start + (w.end ?? w.start)) / 2 >= t);
+  if (t <= b.start || t >= b.end || k <= 0 || ws.length < 2) { status('stLeg', 'Ponha o cursor da prévia no meio do bloco, entre duas palavras, e divida de novo.', 'err'); return; }
+  hist.marcar(`Legenda: dividir o bloco ${i + 1}`);
+  const corte = +Math.max(ws[k - 1].end ?? ws[k - 1].start, Math.min(ws[k].start, t)).toFixed(3);
+  const A = { ...b, text: ws.slice(0, k).map(w => w.w).join(' '), end: corte, words: ws.slice(0, k), editado: true };
+  const B = { ...b, text: ws.slice(k).map(w => w.w).join(' '), start: corte, words: ws.slice(k), editado: true };
+  A.cats = categoriasDaFala(A.text); B.cats = categoriasDaFala(B.text);
+  S.blocks.splice(i, 1, A, B); legendaMudou(); status('stLeg', `Bloco ${i + 1} dividido em dois.`, 'ok');
+});
+// Whisper só neste trecho: ouve de novo a voz do bloco e troca o texto (e o tempo de cada palavra)
+$('legWhisper').addEventListener('click', async () => {
+  const i = S.selB, b = S.blocks[i]; if (!b || !S.narration) return;
+  const bt = $('legWhisper'); bt.disabled = true; ui.ocupado(bt, true);
+  status('stLeg', `O Whisper (${asr.getModelo() === 'turbo' ? 'large-v3 Turbo' : 'base'}) está ouvindo o bloco ${i + 1}…`);
+  try {
+    const sr = S.narration.sampleRate, ant = S.blocks[i - 1], prx = S.blocks[i + 1];
+    // contexto dos dois lados (o Whisper erra menos ouvindo a frase inteira); depois fico só com as palavras do bloco
+    const a = Math.max(0, b.start - 1.6), z = Math.min(S.narration.duration, b.end + 1.6);
+    const seg = S.narration.samples.slice(Math.round(a * sr), Math.round(z * sr));
+    const r = await asr.transcribe(seg, sr);
+    const ws = (r.words || []).map(w => ({ ...w, start: w.start + a, end: (w.end ?? w.start) + a })).filter(w => { const m = (w.start + w.end) / 2; return m >= b.start - 0.04 && m <= b.end + 0.04; });
+    if (!ws.length) throw new Error('não ouvi nenhuma palavra nesse trecho');
+    const pal = (w) => String(w.word ?? w.w ?? '').trim();
+    const txt = ws.map(pal).filter(Boolean).join(' ').replace(/\s+/g, ' ').trim();
+    if (!txt) throw new Error('não ouvi nenhuma palavra nesse trecho');
+    hist.marcar(`Legenda: Whisper no bloco ${i + 1}`);
+    const antes = b.text;
+    b.text = txt; b.cats = categoriasDaFala(txt); b.editado = true; b.matchedFrac = 1;
+    b.words = ws.filter(w => pal(w)).map(w => ({ w: pal(w), start: +Math.max(b.start, w.start).toFixed(3), end: +Math.max(Math.max(b.start, w.start) + 0.03, Math.min(b.end, w.end)).toFixed(3), ok: true }));
+    legendaMudou();
+    status('stLeg', antes === txt ? `O Whisper ouviu o mesmo texto no bloco ${i + 1}; atualizei o tempo de cada palavra.` : `Bloco ${i + 1}: "${antes}" → "${txt}".`, 'ok');
+  } catch (e) { status('stLeg', 'Não deu para transcrever o bloco: ' + (e.message || e), 'err'); }
+  finally { bt.disabled = false; ui.ocupado(bt, false); }
+});
+// a legenda inteira de novo, sem perder a seleção dos takes
+$('btnRetrans').addEventListener('click', async () => {
+  if (!S.narration) return;
+  if (!(await ui.confirmar({ titulo: 'Transcrever a legenda de novo?', texto: `O Whisper (${asr.getModelo() === 'turbo' ? 'large-v3 Turbo' : 'base'}) ouve a narração inteira de novo e refaz os blocos. As correções feitas à mão na legenda se perdem; os takes escolhidos continuam. Dá para voltar com Desfazer.`, ok: 'Transcrever de novo' }))) return;
+  hist.marcar('Legenda: transcrever de novo');
+  const bt = $('btnRetrans'); bt.disabled = true; ui.ocupado(bt, true); status('stLeg', 'Transcrevendo a narração de novo com o Whisper…');
+  try {
+    S.words = null; fitCache = null; S.blocksManual = false; if (S.legModo === 'colar') { S.legModo = 'transcrever'; segSet('legModo', 'transcrever'); }
+    await alignNow(); S.selB = -1; legendaMudou(); status('stLeg', `Legenda refeita: ${S.blocks.length} blocos. Os takes continuam os mesmos.`, 'ok');
+  } catch (e) { status('stLeg', 'Falha ao transcrever: ' + (e.message || e), 'err'); }
+  finally { bt.disabled = false; ui.ocupado(bt, false); }
 });
 $('cta').addEventListener('change', () => schedulePreview());
 $('moldura').addEventListener('change', () => schedulePreview());
