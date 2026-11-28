@@ -1,6 +1,6 @@
 // Lado da página: conversa com o worker de transcrição.
-import { resample, speechRegions } from './audio.js?v=14';
-import { alignBlocks } from './align.js?v=14';
+import { resample, speechRegions } from './audio.js?v=15';
+import { alignBlocks } from './align.js?v=15';
 
 let worker = null, seq = 0;
 const pending = new Map();
@@ -8,7 +8,7 @@ let progressCb = () => {};
 
 function getWorker() {
   if (worker) return worker;
-  worker = new Worker(new URL('./asr-worker.js?v=14', import.meta.url), { type: 'module' });
+  worker = new Worker(new URL('./asr-worker.js?v=15', import.meta.url), { type: 'module' });
   worker.onmessage = (e) => {
     const m = e.data;
     if (m.type === 'progress') { progressCb(m); return; }
@@ -20,7 +20,13 @@ function getWorker() {
   return worker;
 }
 
+// modelo de transcrição: 'turbo' (Whisper large-v3 Turbo, o mais preciso) ou 'base' (leve)
+let MODELO = 'turbo';
+export function setModelo(m) { MODELO = m === 'base' ? 'base' : 'turbo'; }
+export function getModelo() { return MODELO; }
+const hfHost = () => { try { return localStorage.getItem('estudio-hf-host'); } catch { return null; } };
 function call(msg, transfer) {
+  if (msg.cmd === 'load' || msg.cmd === 'transcribe' || msg.cmd === 'align') msg = { modelo: MODELO, host: hfHost(), ...msg };
   const id = ++seq;
   return new Promise((resolve, reject) => { pending.set(id, { resolve, reject }); getWorker().postMessage({ ...msg, id }, transfer || []); });
 }

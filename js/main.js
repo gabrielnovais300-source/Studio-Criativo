@@ -1,20 +1,21 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer } from './text.js?v=14';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=14';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=14';
-import { Montagem, ligarFora } from './podcast-ui.js?v=14';
-import * as asr from './asr.js?v=14';
-import * as ui from './ui.js?v=14';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=14';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=14';
-import { analisarNoNavegador } from './visao.js?v=14';
-import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=14';
-import * as el from './eleven.js?v=14';
-import { renderVideo, stickerTimeline } from './render.js?v=14';
-import { valorPorMenos } from './mov.js?v=14';
-import { Preview } from './preview.js?v=14';
-import { renderTimeline, setPlayhead } from './timeline.js?v=14';
-import { makeZip } from './zip.js?v=14';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer } from './text.js?v=15';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=15';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=15';
+import { Montagem, ligarFora } from './podcast-ui.js?v=15';
+import * as asr from './asr.js?v=15';
+import * as ui from './ui.js?v=15';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=15';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=15';
+import { analisarNoNavegador } from './visao.js?v=15';
+import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=15';
+import * as el from './eleven.js?v=15';
+import * as gem from './gemini.js?v=15';
+import { renderVideo, stickerTimeline } from './render.js?v=15';
+import { valorPorMenos } from './mov.js?v=15';
+import { Preview } from './preview.js?v=15';
+import { renderTimeline, setPlayhead } from './timeline.js?v=15';
+import { makeZip } from './zip.js?v=15';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -80,7 +81,7 @@ const FIELDS = ['produto', 'roteiro', 'maxChars', 'advMs', 'preMs', 'postMs', 'm
 const manual = new Set(); // ajustes que a pessoa fez à mão (não sobrescrevo)
 function save() {
   try {
-    const o = { migr10: true, legModo: S.legModo, blocosColados: S.legModo === 'colar' ? $('blocos').value : '', publico: S.publico, versao: S.versao, legenda: segVal('legenda'), paleta: segVal('paleta'), enquadrar: segVal('enquadrar'), modoAudio: segVal('modoAudio'), compactar: $('compactar').checked, cta: $('cta').checked, moldura: $('moldura').checked, autoTag: $('autoTag').checked, voz: $('voz').value, tab: narrTab, manual: [...manual], lastGen: S.lastGen };
+    const o = { migr10: true, legModo: S.legModo, blocosColados: S.legModo === 'colar' ? $('blocos').value : '', publico: S.publico, versao: S.versao, legenda: segVal('legenda'), paleta: segVal('paleta'), enquadrar: segVal('enquadrar'), modoAudio: segVal('modoAudio'), modeloAsr: $('modeloAsr').value, motorVoz: S.motorVoz || 'gemini', gVoz: $('gVoz') ? $('gVoz').value : '', gModelo: $('gModelo') ? $('gModelo').value : '', gEstilo: $('gEstilo') ? $('gEstilo').value : '', compactar: $('compactar').checked, cta: $('cta').checked, moldura: $('moldura').checked, autoTag: $('autoTag').checked, voz: $('voz').value, tab: narrTab, manual: [...manual], lastGen: S.lastGen };
     for (const f of FIELDS) o[f] = $(f).value;
     localStorage.setItem('estudio-v3', JSON.stringify(o));
   } catch {}
@@ -130,7 +131,7 @@ function setPublico(v, user) {
   S.publico = v; segSet('publico', v); document.documentElement.classList.toggle('masc', v === 'H');
   marcarPessoaOposta(); if (S.videos.length) renderVideos();
   if (!manual.has('paleta')) segSet('paleta', v === 'H' ? 'verde' : 'rosa');
-  fillVoices(); updateProj();
+  fillVoices(); if (typeof fillGVoz === "function") fillGVoz(); updateProj();
   if (user && S.blocks.length && S.slots.length) toast('Público mudou: faça a seleção de novo para os takes respeitarem o público.', '');
   drawWave(); schedulePreview();
 }
@@ -165,7 +166,7 @@ function fillVoices(keep) {
 }
 function rotStats() {
   const t = $('roteiro').value; const words = (t.match(/\S+/g) || []).length;
-  $('rotStats').innerHTML = words ? `<span><b>${words}</b> palavras</span><span>≈ <b>${num(words / 2.75, 0)} s</b> de fala</span><span>≈ <b>${el.estimateCredits(t)}</b> créditos</span>` : '';
+  $('rotStats').innerHTML = words ? `<span><b>${words}</b> palavras</span><span>≈ <b>${num(words / 2.75, 0)} s</b> de fala</span>${S.motorVoz === 'eleven' ? `<span>≈ <b>${el.estimateCredits(t)}</b> créditos</span>` : ''}` : '';
 }
 $('roteiro').addEventListener('input', rotStats);
 $('btnVozes').addEventListener('click', async () => {
@@ -178,12 +179,49 @@ $('voz').addEventListener('change', save);
 $('velocidade').addEventListener('input', () => $('velVal').textContent = num(+$('velocidade').value) + '×');
 $('musVol').addEventListener('input', () => { $('musVolVal').textContent = $('musVol').value + ' dB'; schedulePreview(); });
 
+// ---------- motor de voz: Gemini TTS (padrão no site) ou ElevenLabs ----------
+let geminiOk = false, elevenOk = false;
+$('gModelo').innerHTML = gem.MODELOS.map(m => `<option value="${m.id}">${esc(m.nome)}</option>`).join('');
+function fillGVoz(keep) {
+  const def = gem.VOZ_PADRAO[S.publico] || 'Fenrir';
+  $('gVoz').innerHTML = gem.VOZES.map(v => `<option value="${v.id}">${v.id} · ${esc(v.desc)}${v.id === def ? ' (padrão)' : ''}</option>`).join('');
+  $('gVoz').value = keep && gem.VOZES.some(v => v.id === keep) ? keep : def;
+}
+fillGVoz();
+$('gEstilo').value = gem.ESTILO_PADRAO;
+$('gEstiloPadrao').addEventListener('click', () => { $('gEstilo').value = gem.ESTILO_PADRAO; save(); });
+['gVoz', 'gModelo', 'gEstilo'].forEach(id => $(id).addEventListener('change', save));
+function genEstado() {
+  const m = S.motorVoz || 'gemini', ok = m === 'gemini' ? geminiOk : elevenOk;
+  $('genGemini').hidden = m !== 'gemini'; $('genEleven').hidden = m !== 'eleven'; $('btnVozes').hidden = m !== 'eleven';
+  if (m !== 'eleven') $('btnGenLast').hidden = true; else $('btnGenLast').hidden = !(S.lastGen && S.lastGen.flow_id);
+  $('btnGen').disabled = !ok || genBusy; $('btnVozes').disabled = !elevenOk;
+  const web = !!window.__estudioWeb;
+  $('genNote').textContent = m === 'gemini'
+    ? (geminiOk ? 'Gemini TTS do Google com a persona "The Game Show Host" (vibrante e teatral), em português do Brasil. Usa a sua chave do Gemini (cobrada pelo Google).'
+      : web ? 'Para gerar a voz com o Gemini, coloque a chave GEMINI_API_KEY nas variáveis do projeto na Vercel e publique de novo.' : 'O Gemini TTS funciona no site (Vercel). Aqui no Claude, use o ElevenLabs ou envie o áudio pronto.')
+    : (elevenOk ? 'Gasta créditos da sua conta ElevenLabs (cerca de 1 por caractere).' + (web ? '' : ' Na primeira vez o Claude pede permissão para usar o conector.')
+      : web ? 'Para gerar a voz com o ElevenLabs neste site, coloque a chave ELEVENLABS_API_KEY nas variáveis do projeto na Vercel.' : 'O ElevenLabs não está conectado na sua conta do Claude.');
+  rotStats();
+}
+function setMotor(v) { S.motorVoz = v === 'eleven' ? 'eleven' : 'gemini'; segSet('motorVoz', S.motorVoz); genEstado(); }
+segInit('motorVoz', v => { setMotor(v); save(); });
+
 let genBusy = false;
 async function generateNarration() {
   const text = $('roteiro').value.trim();
   if (!text) { setTab('gen'); go('s1', true); toast('Escreva o roteiro para gerar a voz.', 'err'); throw new Error('sem roteiro'); }
   if (genBusy) throw new Error('já gerando');
   genBusy = true; $('btnGen').disabled = true; $('btnGenLast').disabled = true; stepState('s1', 'work');
+  if ((S.motorVoz || 'gemini') === 'gemini') {
+    try {
+      const voz = $('gVoz').value;
+      const r = await gem.generate({ texto: text, voz, modelo: $('gModelo').value, estilo: $('gEstilo').value }, (m, f) => { status('stNarr', m); prog('pNarr', f * 0.9); });
+      await useNarrationFiles([new File([r.bytes], `narracao_gemini_${voz}.wav`, { type: r.type })], `Gemini TTS · ${voz}`, true);
+    } catch (e) { stepState('s1', 'err'); status('stNarr', gem.errorText(e), 'err'); prog('pNarr', 0); throw e; }
+    finally { genBusy = false; genEstado(); }
+    return;
+  }
   try {
     const r = await el.generate({ text, voice_id: $('voz').value, model_id: $('modelo').value }, (m, f) => { status('stNarr', m); prog('pNarr', f * 0.9); });
     S.lastGen = { flow_id: r.flow_id, generation_id: r.generation_id, voz: $('voz').selectedOptions[0]?.textContent.replace(' (padrão)', '') || '', quando: Date.now() }; save();
@@ -297,8 +335,10 @@ $('btnSplit').addEventListener('click', () => {
   if (S.words && S.narration) applyAlignment(true).then(() => status('stAlign', 'Blocos divididos de novo e encaixados na fala.', 'ok'));
 });
 asr.onProgress(p => {
-  if (S.asrDono === 'montagem') { if (p.stage === 'modelo') status('mtStatus', p.cached ? 'Modelo de transcrição já estava guardado no navegador.' : `Baixando o modelo de transcrição (só na 1ª vez)… ${Math.round(p.frac * 100)}%`); return; }
-  if (p.stage === 'modelo') { prog('pAlign', p.frac * 0.6); status('stAlign', p.cached ? 'Modelo de transcrição já estava guardado no navegador.' : `Baixando o modelo de transcrição (só na 1ª vez)… ${Math.round(p.frac * 100)}%`); }
+  const baixando = () => p.modelo === 'turbo' ? `Baixando o Whisper large-v3 Turbo (só na 1ª vez${p.mb ? `, ${p.mb} MB` : ''})… ${Math.round(p.frac * 100)}%` : `Baixando o modelo de transcrição (só na 1ª vez)… ${Math.round(p.frac * 100)}%`;
+  if (p.stage === 'aviso') { toast(p.msg, 'err'); status(S.asrDono === 'montagem' ? 'mtStatus' : 'stAlign', p.msg); return; }
+  if (S.asrDono === 'montagem') { if (p.stage === 'modelo') status('mtStatus', p.cached ? 'Modelo de transcrição já estava guardado no navegador.' : baixando()); return; }
+  if (p.stage === 'modelo') { prog('pAlign', p.frac * 0.6); status('stAlign', p.cached ? 'Modelo de transcrição já estava guardado no navegador.' : baixando()); }
   else if (p.stage === 'iniciando') {
     prog('pAlign', 0.62); status('stAlign', 'Iniciando a transcrição…');
     clearTimeout(window.__asrIni); window.__asrIni = setTimeout(() => { if (/^Iniciando a transcrição/.test($('stAlign').textContent)) status('stAlign', 'Iniciando a transcrição… está demorando mais que o normal. Se não andar em 1 minuto, recarregue a página (Ctrl+F5 ou Cmd+Shift+R) e use o Google Chrome.'); }, 60000);
@@ -377,6 +417,7 @@ async function alignNow() {
   })();
   return alignBusy;
 }
+$('modeloAsr').addEventListener('change', () => { asr.setModelo($('modeloAsr').value); if (S.legModo !== 'colar') S.words = null; fitCache = null; save(); toast($('modeloAsr').value === 'turbo' ? 'Transcrição com o Whisper large-v3 Turbo (o mais preciso).' : 'Transcrição com o Whisper base (leve).', 'ok'); });
 $('btnAlign').addEventListener('click', () => { if (S.legModo !== 'colar') S.words = null; fitCache = null; alignNow().catch(() => {}); });
 for (const id of ['advMs', 'preMs', 'postMs', 'minDurMs']) $(id).addEventListener('change', () => { if (S.words && S.narration) applyAlignment(true); });
 $('blocos').addEventListener('change', () => {
@@ -1336,6 +1377,9 @@ function chip(id, txt, on) { $(id).textContent = txt; $(id).className = 'chip ' 
   setPublico(o?.publico || 'M'); setVersao(o?.versao || 'C1'); setLegModo(o?.legModo || 'transcrever');
   if (o?.legenda && manual.has('legenda')) segSet('legenda', o.legenda); if (o?.paleta) segSet('paleta', o.paleta); if (o?.enquadrar) segSet('enquadrar', o.enquadrar);
   setModoAudio(o?.modoAudio || 'takes');
+  // dentro do Claude a página não baixa modelos de fora: o Turbo só roda no site (Vercel)
+  if (!window.__estudioWeb) { const op = $('modeloAsr').querySelector('option[value=turbo]'); op.disabled = true; op.textContent = 'Whisper large-v3 Turbo · só no site (Vercel)'; }
+  $('modeloAsr').value = o?.modeloAsr === 'base' || !window.__estudioWeb ? 'base' : 'turbo'; asr.setModelo($('modeloAsr').value);
   fillVoices(o?.voz); if (o?.modelo) $('modelo').value = o.modelo; rotStats();
   $('velVal').textContent = num(+$('velocidade').value) + '×'; $('musVolVal').textContent = $('musVol').value + ' dB';
   if (S.lastGen && S.lastGen.flow_id) { $('btnGenLast').hidden = false; $('btnGenLast').title = `Última: ${S.lastGen.voz}`; }
@@ -1349,17 +1393,24 @@ function chip(id, txt, on) { $(id).textContent = txt; $(id).className = 'chip ' 
   chip('chipAi', aiOk ? (aiImages ? 'Claude ok' : 'Claude: só texto') : 'Claude: modo regras', aiOk);
   if (!aiImages) { $('autoTagTxt').textContent = 'Analisar os takes no navegador (sem Claude) assim que a análise terminar · baixa um modelo de ~100 MB na 1ª vez'; $('btnTag').textContent = 'Analisar no navegador'; }
   if (!aiOk) { $('revisar').checked = false; $('revisar').disabled = true; }
+  geminiOk = await gem.disponivel(); elevenOk = !!mcp;
+  if (geminiOk) chip('chipEl', 'Gemini TTS ok', true);
+  setMotor(o?.motorVoz || (geminiOk || !mcp ? 'gemini' : 'eleven'));
+  if (o?.gVoz) fillGVoz(o.gVoz); if (o?.gModelo && gem.MODELOS.some(m => m.id === o.gModelo)) $('gModelo').value = o.gModelo; if (o?.gEstilo) $('gEstilo').value = o.gEstilo;
   if (mcp) {
     let st = 'unknown';
     try { const r = await mcp.listTools(el.SERVER); const sv = (r.servers || []).find(x => x.server === el.SERVER); st = sv ? sv.authStatus : 'none'; } catch { st = 'unknown'; }
-    if (st === 'none') chip('chipEl', 'ElevenLabs: não conectado', false);
-    else if (st === 'needs_reauth') chip('chipEl', 'ElevenLabs: reconectar', false);
-    else chip('chipEl', 'ElevenLabs ok', true);
+    if (!geminiOk) {
+      if (st === 'none') chip('chipEl', 'ElevenLabs: não conectado', false);
+      else if (st === 'needs_reauth') chip('chipEl', 'ElevenLabs: reconectar', false);
+      else chip('chipEl', 'ElevenLabs ok', true);
+    }
+    elevenOk = st !== 'none' && st !== 'needs_reauth';
     setTab(o?.tab || 'up');
   } else {
-    chip('chipEl', window.__estudioWeb ? 'ElevenLabs: sem chave' : 'ElevenLabs: só no Claude', false); setTab('up');
-    $('btnGen').disabled = true; $('btnVozes').disabled = true;
-    $('pGen').querySelector('.note').textContent = window.__estudioWeb ? 'Para gerar a voz neste site, coloque a chave do ElevenLabs (ELEVENLABS_API_KEY) nas variáveis do projeto na Vercel. Dá para enviar o áudio pronto.' : 'Gerar a voz aqui só funciona com o app aberto no Claude (conector ElevenLabs). Dá para enviar o áudio pronto.';
+    if (!geminiOk) chip('chipEl', window.__estudioWeb ? 'Voz: sem chave' : 'ElevenLabs: só no Claude', false);
+    setTab(geminiOk ? (o?.tab || 'up') : 'up');
   }
+  genEstado();
   refreshButtons();
 })();

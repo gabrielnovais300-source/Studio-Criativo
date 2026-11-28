@@ -1,6 +1,7 @@
-// Worker de transcrição: Whisper base (timestamps por palavra) rodando no navegador.
-// O modelo vem dos arquivos do próprio app (partes em base64 compactadas) e fica guardado no
-// cache do navegador depois da primeira vez.
+// Worker de transcrição (timestamps por palavra) rodando no navegador. Dois modelos:
+// · "turbo": Whisper large-v3 Turbo (0,8 B) — o mais preciso; vem do Hugging Face na 1ª vez (~560 MB com
+//   placa de vídeo/WebGPU, ~760 MB sem) e fica guardado no cache do navegador.
+// · "base": Whisper base — leve (80 MB), vem dos arquivos do próprio app; reserva quando o Turbo não roda.
 import { pipeline, env } from '../vendor/transformers.min.js';
 
 const BASE = new URL('../', import.meta.url).href;
@@ -58,16 +59,78 @@ async function assemble(path, info, totals) {
   return buf;
 }
 
+// cache: o Whisper base sai das partes do app; os arquivos do Hugging Face (Turbo) ficam guardados no navegador
+const HF_CACHE = 'estudio-hf-v1';
+const ehRemoto = (url) => /huggingface\.co\/|\/_hf\//.test(url);
 env.useCustomCache = true;
 env.customCache = {
   async match(req) {
     const url = typeof req === 'string' ? req : req.url;
     const m = url.match(/whisper-base\/(onnx\/[^?]+\.onnx)$/);
-    if (!m || !ready[m[1]]) return undefined;
-    return new Response(await ready[m[1]], { headers: { 'content-type': 'application/octet-stream' } });
+    if (m && ready[m[1]]) return new Response(await ready[m[1]], { headers: { 'content-type': 'application/octet-stream' } });
+    if (ehRemoto(url)) { try { const c = await caches.open(HF_CACHE); return (await c.match(url)) || undefined; } catch { return undefined; } }
+    return undefined;
   },
-  async put() {},
+  async put(req, resp) {
+    const url = typeof req === 'string' ? req : req.url;
+    if (!ehRemoto(url)) return;
+    try { const c = await caches.open(HF_CACHE); await c.put(url, resp); } catch {}
+  },
 };
+
+const corrigirTempo = (p) => {
+  // CORREÇÃO do tempo das palavras: a biblioteca passa o nº de quadros do espectrograma (100 por segundo),
+  // mas a atenção do codificador tem 50 por segundo. Sem isto o DTW também olha o silêncio de enchimento
+  // depois do fim do áudio e, às vezes, joga TODAS as palavras de um trecho para o fim (2× a duração).
+  const M = p.model;
+  if (M && typeof M._extract_token_timestamps === 'function' && !M.__nfFix) {
+    const orig = M._extract_token_timestamps.bind(M);
+    M._extract_token_timestamps = (go, heads, nf = null, tp = 0.02) => orig(go, heads, nf == null ? null : Math.ceil(nf / 2), tp);
+    M.__nfFix = true;
+  }
+  return p;
+};
+
+// ---------- Whisper large-v3 Turbo ----------
+const TURBO = 'onnx-community/whisper-large-v3-turbo_timestamped';
+let turbo = null, turboInfo = null;
+async function placaDeVideo() {
+  try {
+    if (!self.navigator || !navigator.gpu) return null;
+    const ad = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+    return ad ? { f16: ad.features.has('shader-f16') } : null;
+  } catch { return null; }
+}
+async function loadTurbo(host) {
+  if (turbo) return turbo;
+  if (host) { env.remoteHost = host; env.remotePathTemplate = '{model}/'; }  // espelho do modelo (testes)
+  env.allowRemoteModels = true;
+  // motor ONNX: o mesmo binário do app (montado das partes, ou do cache)
+  if (!env.backends.onnx.wasm.wasmBinary) {
+    manifest = manifest || await (await fetch(MODEL_DIR + 'manifest.json')).json();
+    env.backends.onnx.wasm.wasmBinary = await assemble('ort-wasm.wasm', manifest.wasm, { all: 1, done: 0 });
+  }
+  const gpu = await placaDeVideo();
+  const tentativas = gpu ? [{ device: 'webgpu', dtype: gpu.f16 ? { encoder_model: 'q4f16', decoder_model_merged: 'q4f16' } : { encoder_model: 'q4', decoder_model_merged: 'q4' } }] : [];
+  tentativas.push({ device: 'wasm', dtype: { encoder_model: 'q4', decoder_model_merged: 'q4' } });
+  // progresso somando todos os arquivos que estão descendo
+  const arq = {};
+  const prog = (p) => {
+    if (!p || !p.file) return;
+    if (p.status === 'progress' && p.total) arq[p.file] = [p.loaded, p.total];
+    else if (p.status === 'done' && arq[p.file]) arq[p.file] = [arq[p.file][1], arq[p.file][1]];
+    const v = Object.values(arq); const tot = v.reduce((a, x) => a + x[1], 0), got = v.reduce((a, x) => a + x[0], 0);
+    if (tot > 5e6) post('progress', { stage: 'modelo', frac: got / tot, mb: Math.round(tot / 1e6), modelo: 'turbo' });
+  };
+  let ultimoErro = null;
+  for (const t of tentativas) {
+    try {
+      const p = await pipeline('automatic-speech-recognition', TURBO, { ...t, progress_callback: prog });
+      turbo = corrigirTempo(p); turboInfo = t; return turbo;
+    } catch (e) { ultimoErro = e; }
+  }
+  throw ultimoErro || new Error('não consegui carregar o Whisper Turbo');
+}
 
 let asr = null;
 async function load() {
@@ -89,16 +152,15 @@ async function load() {
     dtype: { encoder_model: 'q8', decoder_model_merged: 'q8' },
     device: 'wasm',
   });
-  // CORREÇÃO do tempo das palavras: a biblioteca passa o nº de quadros do espectrograma (100 por segundo),
-  // mas a atenção do codificador tem 50 por segundo. Sem isto o DTW também olha o silêncio de enchimento
-  // depois do fim do áudio e, às vezes, joga TODAS as palavras de um trecho para o fim (2× a duração).
-  const M = asr.model;
-  if (M && typeof M._extract_token_timestamps === 'function' && !M.__nfFix) {
-    const orig = M._extract_token_timestamps.bind(M);
-    M._extract_token_timestamps = (go, heads, nf = null, tp = 0.02) => orig(go, heads, nf == null ? null : Math.ceil(nf / 2), tp);
-    M.__nfFix = true;
+  return corrigirTempo(asr);
+}
+// modelo pedido pela página; se o Turbo não carregar, cai no base e avisa
+async function modelo(m, host) {
+  if (m === 'turbo') {
+    try { return await loadTurbo(host); }
+    catch (e) { post('progress', { stage: 'aviso', msg: 'O Whisper Turbo não carregou neste navegador (' + String(e && e.message || e).slice(0, 120) + '). Usando o Whisper base.' }); }
   }
-  return asr;
+  return load();
 }
 
 // alinhamento forçado: o texto já é conhecido; o Whisper só diz ONDE cada palavra está
@@ -134,9 +196,9 @@ function tempoRuim(words, dur) {
 self.onmessage = async (e) => {
   const { cmd, id } = e.data;
   try {
-    if (cmd === 'load') { await load(); post('loaded', { id }); return; }
+    if (cmd === 'load') { await modelo(e.data.modelo, e.data.host); post('loaded', { id, device: turbo && e.data.modelo === 'turbo' ? turboInfo.device : 'wasm' }); return; }
     if (cmd === 'transcribe') {
-      const model = await load();
+      const model = await modelo(e.data.modelo, e.data.host);
       post('progress', { stage: 'transcrevendo', frac: 0 });
       const t0 = performance.now();
       // trechos de até ~25 s vêm já cortados no silêncio (asr.js): sem o "chunking" da biblioteca,
@@ -154,7 +216,10 @@ self.onmessage = async (e) => {
       post('result', { id, text: out.text, words, realinhado, secs: (performance.now() - t0) / 1000 });
     }
     if (cmd === 'align') {
-      const p = await load();
+      // o encaixe (texto já conhecido) roda muitas vezes: no Turbo só com placa de vídeo; sem ela, o base faz
+      // o encaixe (rápido e preciso para tempo) e o Turbo fica só com o reconhecimento das palavras
+      const usarTurbo = e.data.modelo === 'turbo' && turbo && turboInfo && turboInfo.device === 'webgpu';
+      const p = usarTurbo ? turbo : await load();
       post('result', { id, words: await alignText(p, e.data.audio, e.data.text) });
     }
   } catch (err) {

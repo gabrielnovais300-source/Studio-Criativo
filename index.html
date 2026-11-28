@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estúdio de Criativos</title>
-<link rel="stylesheet" href="css/app.css?v=14">
+<link rel="stylesheet" href="css/app.css?v=15">
 <script>try{const t=localStorage.getItem('estudio-tema');if(t)document.documentElement.dataset.theme=t}catch{}</script>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -65,14 +65,14 @@
 
 <!-- 1 · Narração -->
 <section id="s1" class="panel" aria-labelledby="h1t">
-  <header class="sh"><div class="sh-l"><div class="pos" data-pos></div><h2 id="h1t" tabindex="-1">Narração</h2><p>Envie o áudio pronto ou gere a voz no ElevenLabs. A legenda e os cortes saem do tempo de cada palavra dela.</p></div>
+  <header class="sh"><div class="sh-l"><div class="pos" data-pos></div><h2 id="h1t" tabindex="-1">Narração</h2><p>Envie o áudio pronto ou gere a voz (Gemini ou ElevenLabs). A legenda e os cortes saem do tempo de cada palavra dela.</p></div>
     <div class="sh-r"><span class="badge-st" data-badge></span></div></header>
   <div class="card">
     <div class="row"><div class="f2"><label for="produto" class="t0">Produto</label><input type="text" id="produto" placeholder="Ex.: Shorts Liana" autocomplete="off"></div>
       <div><label id="lblVer" class="t0">Versão</label><div class="seg" id="versaoSeg" role="group" aria-labelledby="lblVer"><button data-v="C1" aria-pressed="true">C1</button><button data-v="C2" aria-pressed="false">C2</button></div></div></div>
     <div class="tabs" role="tablist" aria-label="Origem da narração">
       <button role="tab" id="tabUp" aria-selected="true" aria-controls="pUp">Enviar áudio</button>
-      <button role="tab" id="tabGen" aria-selected="false" aria-controls="pGen">Gerar com ElevenLabs</button>
+      <button role="tab" id="tabGen" aria-selected="false" aria-controls="pGen">Gerar a voz</button>
     </div>
     <div id="pUp" role="tabpanel" aria-labelledby="tabUp">
       <div class="mt-modo"><span class="lbl-mini" id="lblModoAudio">O que você vai enviar?</span>
@@ -85,12 +85,26 @@
         <b id="narrDropTxt">Solte os takes aqui ou clique para escolher</b><small id="narrDropDica">Um arquivo por frase (ex.: os do ElevenLabs). Eu tiro os silêncios, encaixo um no outro com atropelamento e crossfade, e você ajusta na linha do tempo.</small></label>
     </div>
     <div id="pGen" role="tabpanel" aria-labelledby="tabGen" hidden>
+      <div class="mt-modo"><span class="lbl-mini" id="lblMotor">Motor de voz</span>
+        <div class="seg sm" id="motorVoz" role="group" aria-labelledby="lblMotor">
+          <button data-v="gemini" aria-pressed="true">Gemini · Game Show Host</button>
+          <button data-v="eleven" aria-pressed="false">ElevenLabs</button>
+        </div></div>
       <label for="roteiro" class="t0">Roteiro (o texto exato que a voz vai falar)</label>
       <textarea id="roteiro" aria-describedby="rotStats" placeholder="Mulher! Você vai arrasar com esse kit de compre 3 e leve 6 shorts por apenas noventa e quatro e noventa! … Clique em Saiba Mais e garanta os seus!"></textarea>
       <div class="stats" id="rotStats" aria-live="polite"></div>
-      <div class="row mt4"><div class="f2"><label for="voz">Voz</label><select id="voz"></select></div><div class="f1"><label for="modelo">Modelo</label><select id="modelo"></select></div></div>
-      <div class="row mt12"><button class="btn pri big" id="btnGen">Gerar narração</button><button class="btn" id="btnVozes">Mais vozes em português</button><button class="btn" id="btnGenLast" hidden>Trazer a última gerada</button></div>
-      <p class="note">Gasta créditos da sua conta ElevenLabs (cerca de 1 por caractere). Na primeira vez o Claude pede permissão para usar o conector.</p>
+      <div id="genGemini">
+        <div class="row mt4"><div class="f2"><label for="gVoz">Voz do Gemini</label><select id="gVoz"></select></div><div class="f1"><label for="gModelo">Modelo</label><select id="gModelo"></select></div></div>
+        <details class="mt10"><summary>Persona e direção da voz (The Game Show Host)</summary>
+          <textarea id="gEstilo" class="mt4" rows="9" aria-label="Persona e direção da voz"></textarea>
+          <div class="row mt4"><button class="btn sm" id="gEstiloPadrao" type="button">Voltar ao padrão</button></div>
+        </details>
+      </div>
+      <div id="genEleven" hidden>
+        <div class="row mt4"><div class="f2"><label for="voz">Voz</label><select id="voz"></select></div><div class="f1"><label for="modelo">Modelo</label><select id="modelo"></select></div></div>
+      </div>
+      <div class="row mt12"><button class="btn pri big" id="btnGen">Gerar narração</button><button class="btn" id="btnVozes" hidden>Mais vozes em português</button><button class="btn" id="btnGenLast" hidden>Trazer a última gerada</button></div>
+      <p class="note" id="genNote"></p>
     </div>
     <div class="prog"><i id="pNarr"></i></div><div class="status" id="stNarr" role="status"></div>
   </div>
@@ -153,6 +167,7 @@
     <p class="mute sm mt12" id="legAjuda">Uma linha = um bloco. A ordem das palavras nunca muda.</p>
     <textarea id="blocos" class="tall" aria-label="Blocos da legenda, um por linha"></textarea>
     <div class="row mt10 bottom"><div class="w180 soTranscrever"><label for="maxChars" class="t0">Caracteres por bloco</label><input type="number" id="maxChars" value="14" min="6" max="40"></div><button class="btn soTranscrever" id="btnSplit">Dividir de novo</button></div>
+    <div class="row mt10 soTranscrever"><div class="f2"><label for="modeloAsr" class="t0">Modelo de transcrição</label><select id="modeloAsr"><option value="turbo">Whisper large-v3 Turbo · o mais preciso (baixa ~560–760 MB na 1ª vez)</option><option value="base">Whisper base · leve e rápido (80 MB, menos preciso)</option></select></div></div>
     <label class="inl soTranscrever"><input type="checkbox" id="revisar" checked> Revisar e dividir com o Claude, no estilo dos seus criativos (corrige palavras ouvidas errado)</label>
     <div class="prog"><i id="pAlign"></i></div><div class="status" id="stAlign" role="status"></div>
     <p class="note" id="trocasNote" hidden></p>
@@ -367,7 +382,7 @@
   </tbody></table></dialog>
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="anuncio" class="sr" aria-live="polite"></div>
-<script src="js/web.js?v=14"></script>
-<script type="module" src="js/main.js?v=14"></script>
+<script src="js/web.js?v=15"></script>
+<script type="module" src="js/main.js?v=15"></script>
 </body>
 </html>
