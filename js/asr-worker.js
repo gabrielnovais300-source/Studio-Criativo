@@ -201,25 +201,38 @@ self.onmessage = async (e) => {
       const model = await modelo(e.data.modelo, e.data.host);
       post('progress', { stage: 'transcrevendo', frac: 0 });
       const t0 = performance.now();
+      // Turbo: ele reconhece as PALAVRAS (o mais preciso) e o Whisper base encaixa o TEMPO de cada uma
+      // (alinhamento forçado). Assim não depende da atenção cruzada do Turbo, que a placa de vídeo nem
+      // sempre devolve ("Model outputs must contain cross attentions…").
+      if (model === turbo) {
+        let texto = null;
+        try { const o = await turbo(e.data.audio, { language: 'portuguese', task: 'transcribe', return_timestamps: false }); texto = String(o.text || '').trim(); }
+        catch (err) { post('progress', { stage: 'aviso', msg: 'O Whisper Turbo falhou neste trecho (' + String(err && err.message || err).slice(0, 100) + '). Usei o Whisper base.' }); }
+        if (texto !== null) {
+          const base = await load();
+          const words = texto ? await alignText(base, e.data.audio, texto) : [];
+          post('result', { id, text: texto, words, realinhado: true, secs: (performance.now() - t0) / 1000 });
+          return;
+        }
+      }
+      const baseOuTurbo = model === turbo ? await load() : model;
       // trechos de até ~25 s vêm já cortados no silêncio (asr.js): sem o "chunking" da biblioteca,
       // que em áudios longos perdia trechos inteiros e bagunçava o tempo das palavras
       const opts = { language: 'portuguese', task: 'transcribe', return_timestamps: 'word' };
       if (e.data.chunked !== false) { opts.chunk_length_s = 30; opts.stride_length_s = 5; }
-      const out = await model(e.data.audio, opts);
+      const out = await baseOuTurbo(e.data.audio, opts);
       let words = (out.chunks || []).map(c => ({ word: (c.text || '').trim(), start: c.timestamp[0], end: c.timestamp[1] ?? c.timestamp[0] + 0.2 }))
         .filter(w => w.word && isFinite(w.start));
       const dur = e.data.audio.length / 16000; let realinhado = false;
       if ((tempoRuim(words, dur) || (!words.length && String(out.text || '').trim())) && String(out.text || '').trim()) {
         // o texto reconhecido está certo, só o tempo não: alinha o texto de novo, palavra por palavra
-        words = await alignText(model, e.data.audio, out.text); realinhado = true;
+        words = await alignText(baseOuTurbo, e.data.audio, out.text); realinhado = true;
       }
       post('result', { id, text: out.text, words, realinhado, secs: (performance.now() - t0) / 1000 });
     }
     if (cmd === 'align') {
-      // o encaixe (texto já conhecido) roda muitas vezes: no Turbo só com placa de vídeo; sem ela, o base faz
-      // o encaixe (rápido e preciso para tempo) e o Turbo fica só com o reconhecimento das palavras
-      const usarTurbo = e.data.modelo === 'turbo' && turbo && turboInfo && turboInfo.device === 'webgpu';
-      const p = usarTurbo ? turbo : await load();
+      // o encaixe (texto já conhecido) é sempre no Whisper base: rápido e preciso para o tempo das palavras
+      const p = await load();
       post('result', { id, words: await alignText(p, e.data.audio, e.data.text) });
     }
   } catch (err) {
