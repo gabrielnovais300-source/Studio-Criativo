@@ -3,7 +3,7 @@
 // Regras tiradas dos criativos de referência (ver "Padrão"): take ~1–1,6 s, corte em início de palavra,
 // o take que ilustra uma palavra-chave entra no começo do bloco que a contém (0–0,35 s antes dela),
 // gancho com o plano mais forte, CTA com o produto de frente.
-import { categoriasDaFala } from './text.js?v=18';
+import { categoriasDaFala } from './text.js?v=19';
 
 export const TAGS = {
   corpo_inteiro: 'corpo inteiro', meio_corpo: 'meio corpo', close_tecido: 'close no tecido', mao_no_tecido: 'mão no tecido',
@@ -208,6 +208,8 @@ const sa = t => String(t || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerC
 export const falaVisual = slot => ((slot.herda ? slot.herda + ' ' : '') + (slot.fala || '')).trim(); // o que a imagem precisa mostrar
 const fala0 = falaVisual;
 const NUM = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, doze: 12 };
+// "esse kit", "o combo", "todas as cores" sem número: várias peças juntas na tela
+const KIT_SEM_N = /\b(kits?|combos?|packs?|todas as cores|varias cores|varias pecas)\b/;
 const PECA = '(calcas?|shorts?|bermudas?|pecas?|camisetas?|camisas?|blusas?|regatas?|cuecas?|calcinhas?|meias?|pijamas?|vestidos?|saias?|conjuntos?|cores|modelos?|unidades)';
 export function quantidadeDaFala(fala) {
   const f = sa(fala);
@@ -238,6 +240,7 @@ export function exigencia(fala) {
 function exigencia0(fala) {
   const f = sa(fala), itens = [];
   const q = quantidadeDaFala(f); if (q) itens.push({ tipo: 'qtd', chave: 'qtd' + q, rotulo: `as ${q} peças juntas` });
+  else if (KIT_SEM_N.test(f)) itens.push({ tipo: 'qtd', chave: 'qtdN', rotulo: 'as peças do kit juntas' });
   for (const [k, re] of Object.entries(MATERIAIS)) if (re.test(f)) itens.push({ tipo: 'material', chave: k, rotulo: `close no tecido · ${NOME_MAT[k] || k}` });
   for (const [k, re] of Object.entries(PARTE_RE)) if (k !== 'tecido' && re.test(f)) itens.push({ tipo: 'parte', chave: k, rotulo: `close ${NOME_PARTE[k]}` });
   for (const [c, re] of CORES) if (re.test(f)) itens.push({ tipo: 'cor', chave: c, rotulo: `peça ${c}` });
@@ -286,7 +289,7 @@ const _pedCache = new Map();
 function pedidoDe(texto) {
   let r = _pedCache.get(texto); if (r) return r;
   const f = sa(texto);
-  r = { q: quantidadeDaFala(f), cores: CORES.filter(([, re]) => re.test(f)).map(([c]) => c),
+  r = { q: quantidadeDaFala(f) || (KIT_SEM_N.test(f) ? 2 : null), cores: CORES.filter(([, re]) => re.test(f)).map(([c]) => c),
     partes: Object.entries(PARTE_RE).filter(([p, re]) => p !== 'tecido' && re.test(f)).map(([p]) => p), ex: exigencia(texto) };
   if (_pedCache.size > 4000) _pedCache.clear(); _pedCache.set(texto, r); return r;
 }
@@ -542,7 +545,52 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
   }
   if (F) refinarFluxo(plan, slots, shots, byId, F, { margem, excluir });
   trocarPorConteudo(plan, slots, shots, byId, F, { margem, excluir });
+  ajustarBordas(plan, slots, shots, byId, { margem });
   return plan;
+}
+
+// ENCAIXE FINO: a fala pede um item e o único take que mostra esse item é um pouquinho mais curto que o trecho
+// ("e uma fendinha" tem 0,80 s, o close da fenda tem 0,77 s). Em vez de pôr outra coisa na tela, o corte com o
+// vizinho anda até 0,16 s (a imagem entra/sai uma fração antes ou depois da palavra) e o take certo cabe inteiro.
+const DESLOCA_MAX = 0.16;
+function ajustarBordas(plan, slots, shots, byId, { margem = 0.25 } = {}) {
+  const em = (q) => q && !q.faltou;
+  for (let k = 0; k < slots.length; k++) {
+    const p = plan[k], sl = slots[k];
+    if (!em(p) || p.travado || p.fonte !== 'regras' || !exigencia(falaVisual(sl)).itens.length) continue;
+    const atual = literalScore(byId.get(p.shotId), sl); if (atual >= 3) continue;
+    const used = {}; plan.forEach((q, j) => { if (em(q) && j !== k) (used[q.videoId] = used[q.videoId] || []).push([q.in, q.out]); });
+    const usados = new Set(plan.filter((q, j) => em(q) && j !== k).map(q => q.shotId));
+    let best = null;
+    for (const sh of shots) {
+      if (usados.has(sh.id) || (sh.problemas || []).includes('pessoa_oposta')) continue;
+      const L = literalScore(sh, sl); if (L < Math.max(4, atual + 3)) continue;
+      const d = +(sh.end - sh.start).toFixed(3), falta = +(sl.dur - d + 0.01).toFixed(3);
+      if (falta <= 0 || falta > DESLOCA_MAX || d < 0.3) continue;
+      if (!freeWindows(sh, used, d - 0.01, margem).length) continue;
+      // quem cede o tempo: o take anterior estica o fim, ou o próximo começa antes
+      const pv = plan[k - 1], nx = plan[k + 1], A = em(pv) ? byId.get(pv.shotId) : null, B = em(nx) ? byId.get(nx.shotId) : null;
+      const livre = (vid, a, b, j) => !(used[vid] || []).some(([u0, u1], i) => !(plan[j] && plan[j].videoId === vid && Math.abs(plan[j].in - u0) < 1e-6) && a < u1 + margem && b > u0 - margem);
+      let lado = null;
+      if (A && !pv.travado && pv.out + falta <= A.end + 1e-6 && slots[k - 1] && livre(A.videoId, pv.out, pv.out + falta, k - 1) && !(A.videoId === sh.videoId)) lado = 'antes';
+      else if (B && !nx.travado && nx.in - falta >= B.start - 1e-6 && slots[k + 1] && livre(B.videoId, nx.in - falta, nx.in, k + 1) && !(B.videoId === sh.videoId)) lado = 'depois';
+      if (!lado) continue;
+      if (!best || L > best.L) best = { sh, L, falta, lado };
+    }
+    if (!best) continue;
+    const { sh, falta, lado } = best;
+    if (lado === 'antes') {
+      const a = slots[k - 1]; a.t1 = +(a.t1 + falta).toFixed(3); a.dur = +(a.dur + falta).toFixed(3); plan[k - 1].out = +(plan[k - 1].out + falta).toFixed(3);
+      sl.t0 = +(sl.t0 + falta).toFixed(3);
+    } else {
+      const b = slots[k + 1]; b.t0 = +(b.t0 - falta).toFixed(3); b.dur = +(b.dur + falta).toFixed(3); plan[k + 1].in = +(plan[k + 1].in - falta).toFixed(3);
+      sl.t1 = +(sl.t1 - falta).toFixed(3);
+    }
+    sl.dur = +(sl.t1 - sl.t0).toFixed(3); sl.ajuste = { lado, s: falta };
+    const x = +Math.max(sh.start, Math.min(sh.end - sl.dur, sh.start)).toFixed(3);
+    plan[k] = { ...p, shotId: sh.id, videoId: sh.videoId, videoName: sh.videoName, in: x, out: +(x + sl.dur).toFixed(3),
+      motivo: explain(sh, sl, k, slots.length) + ` · o corte ${lado === 'antes' ? 'de entrada' : 'de saída'} andou ${Math.round(falta * 1000)} ms para caber o take que mostra o que a fala diz` };
+  }
 }
 
 // Passada de SENTIDO: a escolha em ordem de prioridade pode dar um take raro (o único close do tecido, a única

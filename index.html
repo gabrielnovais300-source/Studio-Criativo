@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estúdio de Criativos</title>
-<link rel="stylesheet" href="css/app.css?v=18">
-<link rel="stylesheet" href="css/hud.css?v=18">
+<link rel="stylesheet" href="css/app.css?v=19">
+<link rel="stylesheet" href="css/hud.css?v=19">
 <script>try{const t=localStorage.getItem('estudio-tema');if(t)document.documentElement.dataset.theme=t}catch{}</script>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -182,7 +182,7 @@
 <!-- 3 · Vídeos e takes -->
 <section id="s3" class="panel" hidden aria-labelledby="h3t">
   <header class="sh"><div class="sh-l"><div class="pos" data-pos></div><h2 id="h3t" tabindex="-1">Vídeos e takes</h2><p>Separo cada vídeo cru em takes nos cortes secos (zoom e movimento de câmera não contam como corte) e descarto, com o motivo, o que é transição, borrão, tela preta ou imagem parada. Pode trocar de aba ou minimizar: a separação continua.</p></div>
-    <div class="sh-r"><span class="badge-st" data-badge></span><button class="btn" id="btnTagClaude" hidden disabled>Descrever com o Claude</button><button class="btn pri" id="btnTag" disabled>Analisar os takes</button></div></header>
+    <div class="sh-r"><span class="badge-st" data-badge></span><button class="btn" id="btnTagClaude" hidden disabled>Descrever com o Claude</button><button class="btn pri" id="btnTag" disabled>Descrever os takes</button></div></header>
   <div class="card">
     <label class="drop" id="dropVid"><input type="file" id="vidFiles" accept="video/*,.mp4,.mov,.webm" multiple>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="#i-film"/></svg>
@@ -384,7 +384,7 @@
   </tbody></table></dialog>
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="anuncio" class="sr" aria-live="polite"></div>
-<script src="js/web.js?v=18"></script>
-<script type="module" src="js/main.js?v=18"></script>
+<script src="js/web.js?v=19"></script>
+<script type="module" src="js/main.js?v=19"></script>
 </body>
 </html>

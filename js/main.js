@@ -1,21 +1,21 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer } from './text.js?v=18';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=18';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=18';
-import { Montagem, ligarFora } from './podcast-ui.js?v=18';
-import * as asr from './asr.js?v=18';
-import * as ui from './ui.js?v=18';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=18';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=18';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=18';
-import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=18';
-import * as el from './eleven.js?v=18';
-import * as gem from './gemini.js?v=18';
-import { renderVideo, stickerTimeline } from './render.js?v=18';
-import { valorPorMenos } from './mov.js?v=18';
-import { Preview } from './preview.js?v=18';
-import { renderTimeline, setPlayhead } from './timeline.js?v=18';
-import { makeZip } from './zip.js?v=18';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer } from './text.js?v=19';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=19';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=19';
+import { Montagem, ligarFora } from './podcast-ui.js?v=19';
+import * as asr from './asr.js?v=19';
+import * as ui from './ui.js?v=19';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=19';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=19';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=19';
+import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=19';
+import * as el from './eleven.js?v=19';
+import * as gem from './gemini.js?v=19';
+import { renderVideo, stickerTimeline } from './render.js?v=19';
+import { valorPorMenos } from './mov.js?v=19';
+import { Preview } from './preview.js?v=19';
+import { renderTimeline, setPlayhead } from './timeline.js?v=19';
+import { makeZip } from './zip.js?v=19';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -510,7 +510,7 @@ let vidFilesSel = [];
 dropZone('dropVid', $('vidFiles'), files => {
   vidFilesSel = files.filter(f => /^video\//.test(f.type) || /\.(mp4|mov|webm|m4v)$/i.test(f.name));
   $('vidDropTxt').textContent = `${vidFilesSel.length} vídeos · trocar`; $('dropVid').classList.add('has');
-  analyzeNow().then(() => { if (!$('autoTag').checked || pipeRunning) return; visaoNow().catch(() => {}); }).catch(() => {});
+  analyzeNow().then(() => { if (!$('autoTag').checked || pipeRunning) return; descrever().catch(() => {}); }).catch(() => {});
 });
 $('btnAnalyze').addEventListener('click', () => analyzeNow().catch(() => {}));
 let anaBusy = null;
@@ -586,14 +586,23 @@ async function tagNow() {
     }
     // o que ficou sem descrição (mesmo depois de pedir de novo) só entra se não houver outra opção
     if (n) for (const v of S.videos) for (const s of v.shots) if (!res[s.id]) s.semDesc = true;
-    marcarPessoaOposta();
+    aplicarPublicoAuto(); marcarPessoaOposta();
     renderVideos(); prog('pVid', 1); stepState('s3', 'done');
     const tot = S.videos.reduce((k, v) => k + v.shots.length, 0), sem = n ? tot - n : 0;
     status('stVid', `O Claude descreveu ${n} takes (peças, cores, partes e ação).${sem ? ` ${sem} ${sem === 1 ? 'ficou' : 'ficaram'} sem descrição e só ${sem === 1 ? 'entra' : 'entram'} se faltar opção.` : ''}`, 'ok'); toast(`O Claude descreveu ${n} takes.`, 'ok');
   } catch (e) { stepState('s3', 'done'); status('stVid', errorText(e), 'err'); prog('pVid', 0); throw e; }
-  finally { $('btnTag').disabled = !(aiImages && S.videos.length); }
+  finally { $('btnTag').disabled = !S.videos.length; }
 }
-$('btnTag').addEventListener('click', () => visaoNow().catch(() => {}));
+// o que cada take mostra: o Claude descreve (acerta bem mais o tecido, o bolso, a fenda, o kit); sem a chave
+// ou se ele falhar, a análise no navegador entra no lugar
+async function descrever() {
+  if (aiImages) {
+    try { await tagNow(); if (S.videos.some(v => v.shots.some(s => s.claude))) return; }
+    catch (e) { if (e && e.code === 'cancelled') throw e; toast('O Claude não respondeu agora; analisando os takes no navegador.', ''); }
+  }
+  await visaoNow();
+}
+$('btnTag').addEventListener('click', () => descrever().catch(() => {}));
 $('btnTagClaude').addEventListener('click', () => tagNow().catch(() => {}));
 // Sem o Claude (site sem chave): os takes são analisados no próprio navegador, para a seleção saber o que
 // cada um mostra (várias peças, de costas, close, cós/cordão, bolso, fenda, homem/mulher…)
@@ -654,7 +663,8 @@ function planRules(marcar = true) {
   if (marcar) hist.marcar('Seleção pelas regras');
   const antes = S.slots, plano = S.plan; ensureSlots();
   S.plan = planDeterministic(S.slots, S.videos, { locked: travadosPara(S.slots, antes, plano) });
-  afterPlan(`Seleção pelas regras e pela análise de cada take (sem o Claude): ${S.slots.filter(x => exigencia(falaVisual(x)).itens.length).length} trechos citam um material, detalhe ou quantidade e cada um ganhou o seu take.`);
+  const porClaude = S.videos.some(v => v.shots.some(x => x.claude));
+  afterPlan(`Seleção pelas regras sobre ${porClaude ? 'a descrição que o Claude fez de cada take' : 'a análise de cada take no navegador'}: ${S.slots.filter(x => exigencia(falaVisual(x)).itens.length).length} trechos citam um material, detalhe ou quantidade e cada um ganhou o seu take.`);
 }
 async function planClaude() { // só texto (quando a conta não deixa mandar imagens)
   if (!canPlan()) throw new Error('faltam etapas');
@@ -1324,7 +1334,7 @@ $('btnAll').addEventListener('click', async () => {
     voz: async () => { if (S.narration) return 'skip'; if (S.narrFiles) await useNarrationFiles(S.narrFiles, S.narrOrigem, S.narrGerada); else { pipeSet('voz', 'work', `Narração no ElevenLabs (≈ ${el.estimateCredits($('roteiro').value)} créditos)`); await generateNarration(); } },
     srt: async () => { if (S.blocks.length && S.words) return 'skip'; await alignNow(); },
     vid: async () => { if (S.videos.length && !vidFilesSel.some(f => !S.videos.some(v => v.file === f))) return 'skip'; await analyzeNow(); },
-    desc: async () => { if (S.videos.every(v => v.shots.every(s => s.vis || s.claude))) return 'skip'; await visaoNow().catch(() => {}); },
+    desc: async () => { if (S.videos.every(v => v.shots.every(s => aiImages ? s.claude : (s.vis || s.claude)))) return 'skip'; await descrever().catch(() => {}); },
     plano: async () => { await planBest(); },
     grav: async () => { if (!encOk) throw new Error('este navegador não grava vídeo'); await renderNow(); },
   };
@@ -1366,7 +1376,7 @@ function refreshButtons() {
   $('btnCopySrt').disabled = !hasSrt; $('btnZipSrt').disabled = !hasSrt;
   $('btnRender').disabled = !S.plan.length || !encOk || !!S.qaBloqueia;
   const podeSel = !!S.narration && hasSrt && S.videos.length > 0;
-  if (!$('btnPlan').hasAttribute('aria-busy')) $('btnPlan').disabled = !podeSel; $('btnPlanRules').disabled = !podeSel; $('btnPlanClaude').disabled = !podeSel || !aiOk; $('btnPlanClaude').hidden = !aiOk; $('btnTagClaude').hidden = !aiImages; $('btnTagClaude').disabled = !S.videos.length;
+  if (!$('btnPlan').hasAttribute('aria-busy')) $('btnPlan').disabled = !podeSel; $('btnPlanRules').disabled = !podeSel; $('btnPlanClaude').disabled = !podeSel || !aiOk; $('btnPlanClaude').hidden = !aiOk; $('btnTagClaude').hidden = true; $('btnTagClaude').disabled = !S.videos.length;
   if (!alignBusy) $('btnAlign').disabled = !S.narration;
   refreshUI();
   $('btnDlMp4').disabled = !S.render; $('btnDlPack').disabled = !hasSrt;
@@ -1409,7 +1419,8 @@ function chip(id, txt, on) { $(id).textContent = txt; $(id).className = 'chip ' 
   refreshButtons();
   const [s, mcp] = await Promise.all([getSample(), el.getMcp()]);
   aiOk = !!s; aiImages = !!(await imageLimits());
-  chip('chipAi', aiOk ? 'Claude: opcional' : 'Seleção local', true);
+  chip('chipAi', aiImages ? 'Claude ok' : aiOk ? 'Claude: só texto' : 'Seleção local', true);
+  if (aiImages) { $('autoTagTxt').textContent = 'Descrever o que cada take mostra assim que a separação terminar (com o Claude; sem ele, no navegador)'; }
   if (!aiOk) { $('revisar').checked = false; $('revisar').disabled = true; }
   geminiOk = await gem.disponivel(); elevenOk = !!mcp;
   $('chipEl').hidden = true; // a voz agora só é enviada (sem gerar aqui)
