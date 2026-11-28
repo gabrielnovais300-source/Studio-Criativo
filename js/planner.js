@@ -3,7 +3,7 @@
 // Regras tiradas dos criativos de referência (ver "Padrão"): take ~1–1,6 s, corte em início de palavra,
 // o take que ilustra uma palavra-chave entra no começo do bloco que a contém (0–0,35 s antes dela),
 // gancho com o plano mais forte, CTA com o produto de frente.
-import { categoriasDaFala } from './text.js?v=17';
+import { categoriasDaFala } from './text.js?v=18';
 
 export const TAGS = {
   corpo_inteiro: 'corpo inteiro', meio_corpo: 'meio corpo', close_tecido: 'close no tecido', mao_no_tecido: 'mão no tecido',
@@ -90,13 +90,21 @@ export function dividirPorItens(blocks) {
       if (atual && j > 0 && its.some(x => !atual.has(x))) { let c = j; const lim = cortes.length ? cortes[cortes.length - 1] : 0; while (c - 1 > lim && j - c < 2 && CONECTOR.has(sa(ws[c - 1].w).replace(/[^a-z]/g, ''))) c--; cortes.push(c); atual = new Set(its); }
       else atual = new Set([...(atual || []), ...its]);
     });
-    const ini = [0, ...cortes.filter((c, k, a) => c > 0 && (k === 0 || c > a[k - 1]))];
+    let ini = [0, ...cortes.filter((c, k, a) => c > 0 && (k === 0 || c > a[k - 1]))];
+    // cada item falado é um take, mesmo rápido ("poliéster | lyocell | e viscose"): a imagem pode entrar uma
+    // fração antes da palavra (até 0,16 s) para o pedaço caber; só junta com o vizinho o que não cabe nem assim
+    const MIN = 0.2;
+    const tIni = (k, pre) => k === 0 ? b.start : +Math.max(ws[ini[k]].start - pre, (ws[ini[k] - 1].end ?? ws[ini[k]].start - pre) - (pre > 0.09 ? 0.06 : 0)).toFixed(3);
+    const durs = (pre) => ini.map((c, k) => (k + 1 < ini.length ? tIni(k + 1, pre) : b.end) - tIni(k, pre));
+    let pre = 0.09;
+    if (durs(pre).some(d => d < MIN)) pre = 0.16;
+    for (let guard = 0; guard < 8 && ini.length > 1; guard++) {
+      const d = durs(pre); const k = d.findIndex(x => x < MIN); if (k < 0) break;
+      ini.splice(k + 1 < ini.length ? k + 1 : k, 1); // junta o pedaço curto com o seguinte (ou o último com o anterior)
+    }
+    if (ini.length < 2) { out.push(base); return; }
     const partes = ini.map((c, k) => { const fim = k + 1 < ini.length ? ini[k + 1] : ws.length; return ws.slice(c, fim); });
-    const tIni = (k) => k === 0 ? b.start : +Math.max(ws[ini[k]].start - 0.09, ws[ini[k] - 1].end ?? ws[ini[k]].start - 0.09).toFixed(3);
-    // cada pedaço precisa de tempo para virar take (≥ 0,3 s); se não der, o bloco fica inteiro
-    const ok = partes.every((ps, k) => (k + 1 < partes.length ? tIni(k + 1) : b.end) - tIni(k) >= 0.3);
-    if (!ok || partes.length < 2) { out.push(base); return; }
-    partes.forEach((ps, k) => out.push({ ...base, text: ps.map(w => w.w).join(' '), words: ps, start: tIni(k), end: k + 1 < partes.length ? tIni(k + 1) : b.end, pedaco: k + 1 }));
+    partes.forEach((ps, k) => out.push({ ...base, text: ps.map(w => w.w).join(' '), words: ps, start: tIni(k, pre), end: k + 1 < partes.length ? tIni(k + 1, pre) : b.end, pedaco: k + 1 }));
   });
   return out;
 }
@@ -144,7 +152,7 @@ export function segmentSlots(blocks, audioDur, ritmoKey = 'mov', videos = null) 
       const mx = first ? Math.max(R.max, 2.6) : (last || isCta ? Math.max(R.max, 3.2) : R.max);
       let c = ((D - T) / T) ** 2 * 4;
       // bloco que cita um item (material, cor, parte, peça do look) pode ser curto: o take rápido também mostra
-      const minimo = itens.slice(i, j + 1).some(x => x.length) ? Math.min(R.min, 0.4) : R.min;
+      const minimo = itens.slice(i, j + 1).some(x => x.length) ? (blocks.slice(i, j + 1).every(b => b.pedaco) ? 0.2 : Math.min(R.min, 0.4)) : R.min;
       if (D < minimo) c += 20 + (minimo - D) * 40;
       if (D > mx) c += 20 + (D - mx) * 12;
       const dItem = durMaxItem(i, j);
@@ -213,8 +221,8 @@ const PARTE_RE = { microfuros: /\b(microfuros?|furinhos?|furos)\b/, cos: /\b(cos
 // ---------- o que a fala manda mostrar ----------
 // Padrão dos criativos de referência: cada item citado ganha o SEU take (3 calças → as 3; "nylon, algodão e lycra"
 // → um take para cada material, sempre num ângulo mais fechado); ritmo igual para qualquer público.
-const MATERIAIS = { nylon: /\bn(y|a|ai|ai)lon\b/, algodao: /\balgodao\b/, lycra: /\b(lycra|laicra|elastano|spandex)\b/, poliester: /\bpoliester\b/, poliamida: /\bpoliamida\b/,
-  viscose: /\bviscose\b/, linho: /\blinho\b/, seda: /\bseda\b/, malha: /\bmalha\b/, jeans: /\b(jeans|denim)\b/, couro: /\bcouro\b/, tactel: /\btactel\b/, dryfit: /\bdry ?fit\b/, microfibra: /\bmicrofibra\b/, suplex: /\bsuplex\b/, moletom: /\bmolet(om|on)\b/, tricot: /\btric(o|ot)\b/ };
+const MATERIAIS = { nylon: /\bn(y|a|ai|ei)lon\b/, algodao: /\balgod(ao|oes)\b/, lycra: /\b(l[iy]?[ck]ra|laicra|laikra|laycra|likra|lycras|elastano|spandex)\b/, poliester: /\b(poli[eé]ster|polyester|poliest)\b/, poliamida: /\bpoliamida\b/,
+  viscose: /\b(viscose|biscose|viscolycra|viscolaycra)\b/, lyocell: /\b(lyocell|liocel+|lyocel|lioce|tencel)\b/, modal: /\bmodal\b/, linho: /\blinho\b/, crepe: /\bcrepe\b/, cetim: /\bcetim\b/, veludo: /\bveludo\b/, sarja: /\bsarja\b/, moletinho: /\bmoletinho\b/, canelado: /\bcanelad[oa]\b/, seda: /\bseda\b/, malha: /\bmalha\b/, jeans: /\b(jeans|denim)\b/, couro: /\bcouro\b/, tactel: /\btactel\b/, dryfit: /\bdry ?fit\b/, microfibra: /\bmicrofibra\b/, suplex: /\bsuplex\b/, moletom: /\bmolet(om|on)\b/, tricot: /\btric(o|ot)\b/ };
 const TEXTURA = /\b(tecido|textura|toque|macio|maciez|levinho|levissim|geladinh|fresquinh|respiravel|material|composicao)\b/;
 const LOOK = { regata: /\bregatas?\b/, cropped: /\bcroppeds?\b/, camiseta: /\bcamisetas?\b/, blusa: /\bblusas?\b/, camisa: /\bcamisas?\b/, jaqueta: /\bjaquetas?\b/,
   tenis: /\btenis\b/, rasteirinha: /\brasteirinhas?\b/, sandalia: /\bsandalias?\b/, salto: /\bsaltos?\b/, bota: /\bbotas?\b/, chinelo: /\bchinelos?\b/, sapato: /\bsapat(o|enis)s?\b/ };
@@ -288,12 +296,18 @@ function pedidoDe(texto) {
 const zc = (v, lo = -1.5, hi = 2.5) => Math.max(lo, Math.min(hi, v || 0));
 function literalLocal(shot, P) {
   const z = shot.vis || {}; let s = 0;
-  if (P.q) s += 2.2 * zc(z.kit_varias) + 0.8 * zc(z.segurando_peca) - (zc(z.kit_varias) < 0 ? 1 : 0);
-  for (const p of P.partes) s += 2.2 * zc(z[p]);
+  // quantidade: o que separa "várias peças" de "uma peça na mão" é o kit (pilha, leque de cores); segurar só ajuda
+  if (P.q) s += 2.4 * zc(z.kit_varias, -1.5, 4) + 0.5 * Math.min(zc(z.segurando_peca), zc(z.kit_varias, -1.5, 4)) - (zc(z.kit_varias) < 0.5 ? 1.5 : 0);
+  // parte citada: a parte E a mão/close nela (bolso com a mão dentro, cordão sendo amarrado)
+  for (const p of P.partes) s += 2.2 * zc(z[p]) + 0.4 * Math.max(0, Math.min(zc(z[p]), Math.max(zc(z.mao_no_tecido), zc(z.close_tecido))));
   const ex = P.ex;
-  if (ex.itens.some(i => i.tipo === 'material') || ex.textura) s += 1.6 * Math.max(zc(z.close_tecido), zc(z.tecido), zc(z.esticando), 0.7 * zc(z.mao_no_tecido)) - 0.8 * Math.max(0, zc(z.corpo_inteiro));
+  if (ex.itens.some(i => i.tipo === 'material') || ex.textura) {
+    // material/toque = o TECIDO na tela; mão no bolso, cordão e corpo inteiro mostram outra coisa
+    s += 1.6 * Math.max(zc(z.close_tecido), 0.85 * zc(z.tecido), 0.85 * zc(z.esticando), 0.6 * zc(z.mao_no_tecido))
+      - 0.8 * Math.max(0, zc(z.corpo_inteiro)) - 0.9 * Math.max(0, zc(z.bolso) - 0.5) - 0.5 * Math.max(0, zc(z.cordao) - 0.5);
+  }
   if (ex.itens.some(i => i.chave === 'lycra')) s += 0.8 * zc(z.esticando);
-  if (ex.itens.some(i => i.tipo === 'caimento')) s += 1.4 * Math.max(zc(z.costas), zc(z.lateral)) - 0.6 * Math.max(0, zc(z.close_tecido));
+  if (ex.itens.some(i => i.tipo === 'caimento')) s += 1.4 * Math.max(zc(z.costas), zc(z.lateral)) - 0.6 * Math.max(0, zc(z.close_tecido)) - 0.4 * Math.max(0, zc(z.segurando_peca));
   if (ex.itens.some(i => i.tipo === 'tamanho')) s += 1.4 * zc(z.corpo_inteiro) - 0.6 * Math.max(0, zc(z.close_tecido));
   for (const it of ex.itens) if (it.tipo === 'look') s += CALCADOS.has(it.chave) ? 1.4 * Math.max(zc(z.calcado), 0.8 * zc(z.corpo_inteiro)) : 1.0 * Math.max(zc(z.corpo_inteiro), 0.6 * zc(z.meio_corpo));
   return s;
@@ -500,10 +514,14 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
     let best = null;
     // 1ª tentativa: só takes que ainda não entraram no vídeo (nenhum take se repete);
     // 2ª, só se não sobrar nenhum: aceita outro trecho de um take já usado, marcado como repetido
+    // item citado (as 6 peças, o tecido, o bolso…) e só um take mostra isso de verdade: pode usar OUTRO trecho
+    // desse mesmo take (sem repetir imagem), em vez de pôr na tela algo que não é o que a fala diz
+    const itemK = exigencia(falaVisual(slot)).itens.length > 0;
     for (const reuso of [false, true]) {
       for (const shot of shots) {
         if (excluir[k] && excluir[k].includes(shot.id)) continue;
-        if (!reuso && usedShots.has(shot.id)) continue;
+        const outroTrecho = !reuso && usedShots.has(shot.id);
+        if (outroTrecho && !(itemK && literalScore(shot, slot) >= 4)) continue;
         const wins = freeWindows(shot, used, slot.dur, margem);
         if (!wins.length) continue;
         const near = [plan[k - 2], plan[k + 2]].filter(p => p && !p.faltou).map(p => p.videoId);
@@ -511,14 +529,15 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
         const pv = plan[k - 1] && !plan[k - 1].faltou ? { shot: byId.get(plan[k - 1].shotId), out: plan[k - 1].out } : null;
         const nv = plan[k + 1] && !plan[k + 1].faltou ? { shot: byId.get(plan[k + 1].shotId), in: plan[k + 1].in } : null;
         const x = escolherEntradaFluxo(shot, wins, slot, F, pv && pv.shot ? pv : null, nv && nv.shot ? nv : null);
-        const sc = scoreShot(shot, slot, ctx) + (F ? fluxoTotal(F, plan, k, shot, x, slot.dur, byId) : 0);
-        if (!best || sc > best.sc) best = { shot, x, sc, reuso };
+        const sc = scoreShot(shot, slot, ctx) + (F ? fluxoTotal(F, plan, k, shot, x, slot.dur, byId) : 0) - (outroTrecho ? 2.5 : 0);
+        if (!best || sc > best.sc) best = { shot, x, sc, reuso, outroTrecho };
       }
       if (best) break;
     }
     if (!best) { plan[k] = { slot: k, faltou: true, motivo: 'Não sobrou trecho limpo longo o bastante — adicione mais vídeos ou escolha à mão.' }; continue; }
     const extra = excluir[k] ? { rejeitados: excluir[k].slice() } : {};
     if (best.reuso) extra.repetido = true;
+    if (best.outroTrecho) extra.outroTrecho = true;
     take(k, best.shot, best.x, 'regras', explain(best.shot, slot, k, slots.length) + (best.reuso ? ' · faltaram takes novos: reusa outro trecho deste take' : ''), extra);
   }
   if (F) refinarFluxo(plan, slots, shots, byId, F, { margem, excluir });
@@ -676,7 +695,7 @@ export function validatePlan(plan, slots, videos, audioDur) {
     list.sort((a, b) => a[0] - b[0]);
     for (let i = 1; i < list.length; i++) if (list[i][0] < list[i - 1][1] - 1e-3) issues.push({ k: list[i][2], tipo: 'erro', msg: `Takes ${list[i - 1][2] + 1} e ${list[i][2] + 1} repetem o mesmo trecho.` });
   }
-  const vistos = new Map(); plan.forEach((p, k) => { if (!p || p.faltou) return; if (vistos.has(p.shotId)) issues.push({ k, tipo: 'aviso', repetido: true, msg: `Takes ${vistos.get(p.shotId) + 1} e ${k + 1} usam o mesmo take (${p.shotId}): faltaram takes novos.` }); else vistos.set(p.shotId, k); });
+  const vistos = new Map(); plan.forEach((p, k) => { if (!p || p.faltou) return; if (vistos.has(p.shotId) && !p.outroTrecho) issues.push({ k, tipo: 'aviso', repetido: true, msg: `Takes ${vistos.get(p.shotId) + 1} e ${k + 1} usam o mesmo take (${p.shotId}): faltaram takes novos.` }); else vistos.set(p.shotId, k); });
   const cov = slots.length ? slots[slots.length - 1].t1 : 0;
   if (Math.abs(cov - audioDur) > 0.02) issues.push({ k: -1, tipo: 'erro', msg: 'Os takes não cobrem a narração inteira.' });
   for (let k = 1; k < slots.length; k++) if (Math.abs(slots[k].t0 - slots[k - 1].t1) > 1e-3) issues.push({ k, tipo: 'erro', msg: `Buraco entre os takes ${k} e ${k + 1}.` });

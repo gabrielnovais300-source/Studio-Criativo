@@ -4,7 +4,7 @@
 // que junta a comparação com frases-modelo (zero-shot) e uma sonda linear calibrada em criativos de moda.
 // A nota é relativa ao projeto (z): "este take mostra o bolso mais que os outros". O planner usa essa nota
 // contínua para dar a cada fala o take que mais mostra o que ela cita.
-import { thumbAt } from './video.js?v=17';
+import { thumbAt } from './video.js?v=18';
 
 const PARTES = new Set(['bolso', 'cordao', 'cos', 'fenda', 'tecido']);
 const NOME = { close_tecido: 'close no tecido', corpo_inteiro: 'corpo inteiro', meio_corpo: 'meio corpo', costas: 'de costas', lateral: 'de lado',
@@ -17,7 +17,7 @@ const config = () => cfgP || (cfgP = fetch(new URL('../data/visao.json', import.
 let W = null, seq = 0; const pend = new Map(); let onProg = () => {};
 function worker() {
   if (W) return W;
-  W = new Worker(new URL('./visao-worker.js?v=17', import.meta.url), { type: 'module' });
+  W = new Worker(new URL('./visao-worker.js?v=18', import.meta.url), { type: 'module' });
   W.onmessage = (e) => {
     const m = e.data;
     if (m.type === 'progress') { onProg(m); return; }
@@ -29,12 +29,45 @@ function worker() {
 }
 const call = (msg) => new Promise((res, rej) => { const id = ++seq; pend.set(id, { res, rej }); worker().postMessage({ ...msg, id }); });
 
+// A peça do anúncio muda as frases-modelo: "segurando várias calças", "close no bolso da saia"… (o padrão é shorts)
+const sa = t => String(t || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const PECAS = { shorts: /\b(shorts?|bermudas?|shortinhos?)\b/g, calca: /\b(calcas?|calcinha jeans|pantalonas?|jogger|wide leg|sarouel)\b/g, saia: /\bsaias?\b/g, vestido: /\bvestidos?\b/g,
+  blusa: /\b(blusas?|blusinhas?|croppeds?|regatas?|tops?|body)\b/g, camiseta: /\b(camisetas?|camisas?|polos?|t-?shirts?)\b/g, conjunto: /\b(conjuntos?|conjuntinhos?)\b/g,
+  legging: /\b(leggings?|legues?)\b/g, intima: /\b(cuecas?|calcinhas?|sutias?|lingeries?|boxers?)\b/g };
+export function pecaDaFala(texto) {
+  // a peça anunciada: a citada primeiro, no "kit de N …" ou depois de "esse/essa"; peças do look ("combina com
+  // regata, cropped") valem pouco
+  const f = sa(texto); const pts = {}; let primeiro = null, pi = Infinity;
+  for (const [k, re] of Object.entries(PECAS)) for (const m of f.matchAll(re)) {
+    const antes = f.slice(Math.max(0, m.index - 40), m.index);
+    let w = 1;
+    if (/\b(kit|combo|pack) (de|com) \d+ ?$|\b(\d+|dois|duas|tres|quatro|cinco|seis) (lindos?|lindas?)? ?$|\b(ess[ea]s?|est[ea]s?|noss[ao]s?|nov[ao]s?|o|a|os|as) $/.test(antes)) w += 2;
+    if (/\bcombina\w* com\b|\b(com|e|ou) $/.test(antes) && !/\bkit\b/.test(antes)) w -= 0.6;
+    pts[k] = (pts[k] || 0) + w;
+    if (m.index < pi) { pi = m.index; primeiro = k; }
+  }
+  if (primeiro) pts[primeiro] += 1.5;
+  let best = 'shorts', bv = 0; for (const [k, v] of Object.entries(pts)) if (v > bv) { bv = v; best = k; }
+  return best;
+}
+let pecasP = null;
+const pecasCfg = () => pecasP || (pecasP = fetch(new URL('../data/visao-pecas.json', import.meta.url)).then(r => r.ok ? r.json() : null).catch(() => null));
+async function promptsDaPeca(C, peca) {
+  const P = C.prompts.map(v => Float32Array.from(v));
+  if (!peca || peca === 'shorts') return P;
+  const V = await pecasCfg(); const d = V && V.pecas[peca]; if (!d) return P;
+  const bin = atob(d.q), q = new Int8Array(bin.length); for (let i = 0; i < bin.length; i++) q[i] = (bin.charCodeAt(i) << 24) >> 24;
+  const D = P[0].length;
+  V.idx.forEach((pi, j) => { const v = new Float32Array(D); let n = 0; for (let k = 0; k < D; k++) { v[k] = q[j * D + k] * d.esc[j]; n += v[k] * v[k]; } n = Math.sqrt(n) || 1; for (let k = 0; k < D; k++) v[k] /= n; P[pi] = v; });
+  return P;
+}
+
 const dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
 const zs = (xs) => { const n = xs.length || 1; const m = xs.reduce((a, b) => a + b, 0) / n; const sd = Math.sqrt(xs.reduce((a, b) => a + (b - m) * (b - m), 0) / n) || 1; return xs.map(x => (x - m) / sd); };
 
-export async function analisarNoNavegador(videos, { publico = 'M', onStep = () => {}, onProgress = () => {}, signal } = {}) {
+export async function analisarNoNavegador(videos, { publico = 'M', peca = 'shorts', onStep = () => {}, onProgress = () => {}, signal } = {}) {
   const C = await config();
-  const P = C.prompts.map(v => Float32Array.from(v));
+  const P = await promptsDaPeca(C, peca);
   const nomesCrop = C.entrada; const crops = nomesCrop.map(k => C.crops[k]);
   onProg = (m) => { if (m.stage === 'modelo') { onStep(`Baixando o modelo de visão (só na 1ª vez)… ${Math.round(100 * (m.frac || 0))}%`); onProgress(0.25 * (m.frac || 0)); } };
   onStep('Preparando a análise visual no navegador…');
@@ -51,7 +84,7 @@ export async function analisarNoNavegador(videos, { publico = 'M', onStep = () =
     const e = Object.fromEntries(nomesCrop.map((k, j) => [k, r.vecs[j]]));
     // 1º quadro (início do take): é onde o kit/pilha de peças costuma aparecer
     const urlA = C.quadroA && thumbAt(v, s.start + 0.15);
-    if (urlA && urlA !== url) { const ra = await call({ cmd: 'embed', modelo: C.modelo, host, url: urlA, crops: [C.crops.full] }); e.A = ra.vecs[0]; }
+    if (urlA && urlA !== url) { const ra = await call({ cmd: 'embed', modelo: C.modelo, host, url: urlA, crops: [C.crops.full, C.crops.mid] }); e.A = ra.vecs[0]; e.Amid = ra.vecs[1]; }
     emb.push(e);
     onStep(`Olhando os takes no navegador: ${i + 1} de ${lista.length}…`); onProgress(0.25 + 0.75 * (i + 1) / lista.length);
   }
@@ -61,7 +94,8 @@ export async function analisarNoNavegador(videos, { publico = 'M', onStep = () =
   for (const [a, cfg] of Object.entries(C.atributos)) {
     const comA = (C.quadroA || []).includes(a);
     const marg = (vs) => { let p = -9, n = -9; for (const v of vs) { for (const k of cfg.pos) p = Math.max(p, dot(v, P[k])); for (const k of cfg.neg) n = Math.max(n, dot(v, P[k])); } return p - n; };
-    const zero = ok.map(i => { const e = emb[i]; const m = marg(cfg.crops.map(c => e[c])); return comA && e.A ? Math.max(m, marg([e.A])) : m; });
+    // 1º quadro do take: o inteiro e, se o atributo olha o miolo, o miolo também (a pilha de peças costuma estar ali)
+    const zero = ok.map(i => { const e = emb[i]; const m = marg(cfg.crops.map(c => e[c])); if (!(comA && e.A)) return m; const vA = [e.A]; if (e.Amid && cfg.crops.includes('mid')) vA.push(e.Amid); return Math.max(m, marg(vA)); });
     const son = cfg.sonda ? ok.map(i => { const e = emb[i]; let s = cfg.sonda.b, o = 0; for (const c of nomesCrop) { const v = e[c]; for (let j = 0; j < v.length; j++) s += cfg.sonda.w[o + j] * v[j]; o += v.length; } return s; }) : null;
     if (a === 'homem') { ok.forEach((i, j) => { homem[i] = { sonda: son ? son[j] : 0, zero: zero[j] }; }); continue; }
     const [wz, wp] = cfg.peso || [1, 0];

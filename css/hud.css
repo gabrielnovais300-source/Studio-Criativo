@@ -229,3 +229,10 @@ dialog::backdrop{background:rgba(20,23,17,.28);-webkit-backdrop-filter:blur(4px)
  .btn.pri.big,.sh-r .btn.pri{width:100%;justify-content:space-between}
 }
 @media(prefers-reduced-motion:reduce){.panel{animation:none}.step,.btn{transition:none}}
+
+/* narração: opção de recortar os silêncios */
+.opt-sil{display:flex;gap:12px;align-items:flex-start;margin:14px 0 4px;padding:14px 16px;border-radius:18px;background:var(--white);border:1px solid var(--hair);cursor:pointer}
+.opt-sil:hover{background:var(--p2)}
+.opt-sil input{margin-top:3px;width:18px;height:18px;flex:none}
+.opt-sil b{font-weight:700}.opt-sil small{display:block;color:var(--mute);font-size:13px;margin-top:3px;line-height:1.45}
+.opt-sil:has(input:checked){border-color:var(--ink0);box-shadow:0 0 0 3px var(--acc-soft)}
