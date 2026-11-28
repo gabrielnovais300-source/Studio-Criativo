@@ -3,7 +3,7 @@
 // Regras tiradas dos criativos de referência (ver "Padrão"): take ~1–1,6 s, corte em início de palavra,
 // o take que ilustra uma palavra-chave entra no começo do bloco que a contém (0–0,35 s antes dela),
 // gancho com o plano mais forte, CTA com o produto de frente.
-import { categoriasDaFala } from './text.js?v=21';
+import { categoriasDaFala } from './text.js?v=22';
 
 export const TAGS = {
   corpo_inteiro: 'corpo inteiro', meio_corpo: 'meio corpo', close_tecido: 'close no tecido', mao_no_tecido: 'mão no tecido',
@@ -236,6 +236,8 @@ const PARTE_RE = { microfuros: /\b(microfuros?|furinhos?|furos)\b/, cos: /\b(cos
 const MATERIAIS = { nylon: /\bn(y|a|ai|ei)lon\b/, algodao: /\balgod(ao|oes)\b/, lycra: /\b(l[iy]?[ck]ra|laicra|laikra|laycra|likra|lycras|elastano|spandex)\b/, poliester: /\b(poli[eé]ster|polyester|poliest)\b/, poliamida: /\bpoliamida\b/,
   viscose: /\b(viscose|biscose|viscolycra|viscolaycra)\b/, lyocell: /\b(lyocell|liocel+|lyocel|lioce|tencel)\b/, modal: /\bmodal\b/, linho: /\blinho\b/, crepe: /\bcrepe\b/, cetim: /\bcetim\b/, veludo: /\bveludo\b/, sarja: /\bsarja\b/, moletinho: /\bmoletinho\b/, canelado: /\bcanelad[oa]\b/, seda: /\bseda\b/, malha: /\bmalha\b/, jeans: /\b(jeans|denim)\b/, couro: /\bcouro\b/, tactel: /\btactel\b/, dryfit: /\bdry ?fit\b/, microfibra: /\bmicrofibra\b/, suplex: /\bsuplex\b/, moletom: /\bmolet(om|on)\b/, tricot: /\btric(o|ot)\b/ };
 const TEXTURA = /\b(tecido|textura|toque|macio|maciez|levinho|levissim|geladinh|fresquinh|respiravel|material|composicao)\b/;
+const SINTETICOS = new Set(['nylon', 'poliester', 'poliamida', 'tactel', 'dryfit', 'microfibra', 'suplex']);
+const NATURAIS = new Set(['algodao', 'linho', 'viscose', 'lyocell', 'modal', 'seda', 'malha', 'canelado', 'tricot', 'moletinho', 'moletom', 'sarja', 'jeans', 'crepe', 'cetim', 'veludo']);
 const LOOK = { regata: /\bregatas?\b/, cropped: /\bcroppeds?\b/, camiseta: /\bcamisetas?\b/, blusa: /\bblusas?\b/, camisa: /\bcamisas?\b/, jaqueta: /\bjaquetas?\b/,
   tenis: /\btenis\b/, rasteirinha: /\brast[ei]{1,2}rinhas?\b/, sandalia: /\bsandalias?\b/, salto: /\bsaltos?\b/, bota: /\bbotas?\b/, chinelo: /\bchinelos?\b/, sapato: /\bsapat(o|enis)s?\b/ };
 const CALCADOS = new Set(['tenis', 'rasteirinha', 'sandalia', 'salto', 'bota', 'chinelo', 'sapato']);
@@ -348,6 +350,8 @@ export function literalScore(shot, slot) {
     const n = shot.qtd || (t.includes('kit_varias') || t.includes('dobrado_pilha') ? 2 : 1);
     s += n === q ? 8 : n > q ? 5 : n >= 2 ? 3 + Math.min(2, n / q * 2) : -4;
     if (t.includes('dobrado_pilha') && q >= 4) s += 1.5;
+    // 1º a pessoa SEGURANDO as peças na mão (todas juntas), depois a pilha/peças sobre a mesa
+    if (n >= 2 && t.includes('segurando_peca')) s += 1.5;
   }
   if (P.cores.length) {
     const cores = (shot.cores && shot.cores.length ? shot.cores : [shot.cor]).map(sa).join(' ');
@@ -364,8 +368,11 @@ export function literalScore(shot, slot) {
   const ex = P.ex;
   const nMat = ex.itens.filter(i => i.tipo === 'material').length;
   if (nMat || ex.textura) s += 1.4 * mostraTecido(shot);
-  // lycra/elastano = elasticidade: mãos esticando o tecido mostram o material melhor que qualquer close
-  if (ex.itens.some(i => i.chave === 'lycra')) s += t.includes('esticando') ? 3.5 : 0;
+  // lycra/elastano = elasticidade: mãos esticando o tecido (ou puxando o cós) mostram o material melhor que qualquer close
+  if (ex.itens.some(i => i.chave === 'lycra')) s += t.includes('esticando') ? 3.5 + (pt.includes('cos') || t.includes('cintura_cos') ? 0.5 : 0) : 0;
+  // sintético (nylon, poliéster…): mãos esticando o tecido; natural (algodão, linho, viscose…): a textura de perto
+  if (ex.itens.some(i => i.tipo === 'material' && SINTETICOS.has(i.chave))) s += t.includes('esticando') ? 1.5 : 0;
+  if (ex.itens.some(i => i.tipo === 'material' && NATURAIS.has(i.chave))) s += t.includes('close_tecido') && !t.includes('meio_corpo') && !t.includes('corpo_inteiro') ? 1.2 : 0;
   if (ex.itens.some(i => i.tipo === 'caimento')) s += 1.2 * mostraCaimento(shot);
   if (ex.itens.some(i => i.chave === 'aperta')) s += (t.includes('cintura_cos') || pt.includes('cos') || /quadril|cintura/.test(sa(shot.desc))) && !t.includes('close_tecido') && !t.includes('detalhe') ? 2.5 : 0;
   if (ex.itens.some(i => i.tipo === 'tamanho')) s += t.includes('corpo_inteiro') ? 2.5 : t.includes('meio_corpo') ? 0.5 : ehClose(shot) ? -2 : 0;
@@ -430,7 +437,10 @@ export function descreverFluxo(f) {
 export function scoreParts(shot, slot, ctx) {
   const w = needWeights(slot, ctx.isFirst, ctx.isLast); const tags = shot.tags || [];
   // fala que cita item (material, parte, cor, quantidade…): mostrar o item pesa mais que corte casado e variedade
-  let fala = literalScore(shot, slot) * (exigencia(falaVisual(slot)).itens.length ? 1.3 : 1);
+  const temItem = exigencia(falaVisual(slot)).itens.length > 0, lit = literalScore(shot, slot);
+  let fala = lit * (temItem ? 1.3 : 1);
+  // o take que MOSTRA o item citado sempre passa na frente de um escolhido por variedade ou corte bonito
+  if (temItem) fala += lit >= 3 ? 2.5 : lit <= 0 ? -1 : 0;
   for (const t of tags) fala += w[t] || 0;
   const nota = shot.nota ?? (shot.sharp > 14 ? 3.5 : 3);
   let visual = 0.7 * (nota - 3);
@@ -639,12 +649,84 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
   if (F) refinarFluxo(plan, slots, shots, byId, F, { margem, excluir });
   trocarPorConteudo(plan, slots, shots, byId, F, { margem, excluir });
   ajustarBordas(plan, slots, shots, byId, { margem });
+  rajadaDeVariantes(plan, slots, shots, byId, { margem, excluir });
   return plan;
 }
 
 // ENCAIXE FINO: a fala pede um item e o único take que mostra esse item é um pouquinho mais curto que o trecho
 // ("e uma fendinha" tem 0,80 s, o close da fenda tem 0,77 s). Em vez de pôr outra coisa na tela, o corte com o
 // vizinho anda até 0,16 s (a imagem entra/sai uma fração antes ou depois da palavra) e o take certo cabe inteiro.
+// KIT DE X PEÇAS: 1º a pessoa segurando todas as peças, 2º a pilha/peças juntas; se nenhum take LIVRE mostra as
+// peças juntas, a fala ganha uma SEQUÊNCIA RÁPIDA de peças/cores diferentes (uma peça na mão de cada cor, ou a
+// peça vestida em cores diferentes), com cortes dentro do mesmo bloco da legenda — a legenda não muda.
+const RAJADA_MIN = 0.34;
+export function multiPecas(sh) {
+  if (!sh) return false;
+  if (sh.vis && !sh.claude) return (sh.vis.kit_varias || 0) >= 2.0;   // análise local: só quando o kit é bem claro
+  const t = sh.tags || [];
+  return (sh.qtd || 1) >= 2 || t.includes('kit_varias') || t.includes('dobrado_pilha');
+}
+// cor da peça: a da descrição; na análise local, uma faixa de cor do miolo do quadro (onde a peça costuma estar)
+function corLocal(sh) {
+  const a = (sh.corAm || []).filter(Boolean); if (!a.length) return 'v:' + sh.videoId;
+  const med = [0, 1, 2].map(c => { const xs = a.map(x => x[c]).sort((p, q) => p - q); return xs[xs.length >> 1] / 255; });
+  const [r, g, b] = med, mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+  const sat = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  if (l < 0.2) return 'escuro'; if (sat < 0.15) return l > 0.75 ? 'claro' : 'cinza';
+  let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h = (h * 60 + 360) % 360;
+  return h < 15 || h >= 330 ? 'vermelho' : h < 45 ? (l < 0.45 ? 'marrom' : 'caramelo') : h < 70 ? 'mostarda' : h < 170 ? 'verde' : h < 260 ? 'azul' : 'roxo';
+}
+const corDe = (sh) => sa((sh.cores && sh.cores[0]) || sh.cor || '') || corLocal(sh);
+function variante(sh) {
+  // uma peça por vez: segurando a peça na mão > peça vestida de frente/inteira > close
+  if (sh.vis && !sh.claude) { const z = sh.vis; return 1 + Math.max(0, z.segurando_peca || 0) + 0.5 * Math.max(0, z.corpo_inteiro || 0, z.meio_corpo || 0) - Math.max(0, z.close_tecido || 0) - (sh.problemas || []).length; }
+  const t = sh.tags || [];
+  let v = 0;
+  if (t.includes('segurando_peca')) v += 3;
+  if (t.includes('corpo_inteiro') || t.includes('meio_corpo')) v += 1.5;
+  if (t.includes('close_tecido') || t.includes('detalhe')) v -= 1;
+  if (t.includes('costas')) v -= 0.5;
+  return v + 0.3 * ((sh.nota ?? 3) - 3) - 2 * (sh.problemas || []).length;
+}
+function rajadaDeVariantes(plan, slots, shots, byId, { margem = 0.25, excluir = {} } = {}) {
+  let mudou = false;
+  for (let k = slots.length - 1; k >= 0; k--) {           // de trás para a frente: os índices anteriores não mudam
+    const sl = slots[k], p = plan[k];
+    if (!p || p.faltou || p.travado || p.fonte !== 'regras' || sl.rajada) continue;
+    const q = pedidoDe(falaVisual(sl)).q; if (!q || q < 2) continue;
+    const sh0 = byId.get(p.shotId); if (!sh0 || multiPecas(sh0)) continue;
+    const m = Math.min(q, 4, Math.floor(sl.dur / RAJADA_MIN)); if (m < 2) continue;
+    const d = sl.dur / m;
+    const usedShots = new Set(plan.filter((x, j) => x && !x.faltou && j !== k).map(x => x.shotId));
+    const used = {}; plan.forEach((x, j) => { if (x && !x.faltou && j !== k) (used[x.videoId] = used[x.videoId] || []).push([x.in, x.out]); });
+    const esc = [sh0], cores = new Set([corDe(sh0)]), vids = new Set([sh0.videoId]);
+    const cand = shots.filter(sh => sh.id !== sh0.id && !usedShots.has(sh.id) && !(sh.problemas || []).includes('pessoa_oposta') && !sh.semDesc
+      && sh.end - sh.start >= d - 0.01 && !(excluir[k] || []).includes(sh.id)).map(sh => ({ sh, v: variante(sh) })).filter(x => x.v > 0).sort((a, b) => b.v - a.v);
+    for (const { sh } of cand) {
+      if (esc.length >= m) break;
+      const c = corDe(sh); if (cores.has(c) || vids.has(sh.videoId)) continue;
+      if (!freeWindows(sh, used, d - 0.01, margem).length) continue;
+      esc.push(sh); cores.add(c); vids.add(sh.videoId);
+    }
+    if (esc.length < 2) continue;
+    const n = esc.length, dd = sl.dur / n, novosS = [], novosP = [];
+    for (let i = 0; i < n; i++) {
+      const t0 = +(sl.t0 + dd * i).toFixed(3), t1 = i === n - 1 ? sl.t1 : +(sl.t0 + dd * (i + 1)).toFixed(3);
+      const s2 = { ...sl, t0, t1, dur: +(t1 - t0).toFixed(3), rajada: { i, n, q } };
+      if (i > 0) { delete s2.tFala; delete s2.ajuste; s2.interno = true; }
+      novosS.push(s2);
+      const sh = esc[i];
+      let x = p.in;
+      if (i > 0) { const w = freeWindows(sh, used, s2.dur - 0.01, margem); x = w.length ? w[0] : sh.start; }
+      (used[sh.videoId] = used[sh.videoId] || []).push([x, x + s2.dur]);
+      novosP.push({ ...(i === 0 ? p : {}), shotId: sh.id, videoId: sh.videoId, videoName: sh.videoName, in: +x.toFixed(3), out: +(x + s2.dur).toFixed(3), fonte: 'regras',
+        motivo: `Kit de ${q}: nenhum take livre mostra as ${q} peças juntas, então entra uma sequência rápida de variantes (${i + 1}/${n})${sh.desc ? ': ' + sh.desc : ''}` });
+    }
+    slots.splice(k, 1, ...novosS); plan.splice(k, 1, ...novosP); mudou = true;
+  }
+  if (mudou) slots.forEach((s2, i) => { s2.k = i; });
+}
+
 const DESLOCA_MAX = 0.16;
 // o corte que anda continua dentro da regra da Sincronia: a imagem entra até ~0,1 s antes da 1ª palavra do
 // trecho e nunca depois dela

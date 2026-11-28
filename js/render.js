@@ -2,9 +2,9 @@
 // Cada take toca o trecho escolhido do vídeo cru, recortado pra 9:16; por cima, legenda e selos
 // opcionais no estilo dos criativos; por baixo, narração (+ música opcional, mais baixa).
 import { Muxer, ArrayBufferTarget } from '../vendor/mp4-muxer.mjs';
-import { openVideo, seek } from './video.js?v=21';
-import { matchTokens } from './text.js?v=21';
-import { drawCaptionMov, stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov, MOV_POS } from './mov.js?v=21';
+import { openVideo, seek } from './video.js?v=22';
+import { matchTokens } from './text.js?v=22';
+import { drawCaptionMov, stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov, MOV_POS } from './mov.js?v=22';
 
 export const W = 1080, H = 1920;
 export const PALETAS = {
@@ -161,14 +161,14 @@ export function stickerDrawers(g, cfg) {
 
 // ---------- quando e onde cada selo aparece ----------
 // Posições medidas nos modelos: CTA 44%, preço 47% (a legenda some enquanto o preço aparece),
-// faixa de baixo (desconto/oferta) 67,5%, legenda 57,3% (karaokê 72%).
-export const POS = { cta: 0.4415, ctaKaraoke: 0.485, preco: 0.455, precoKaraoke: 0.49, desconto: 0.667, descontoVerde: 0.742, oferta: 0.725, faixaKaraoke: 0.865, legenda: 0.573, karaoke: 0.72 };
+// faixa de baixo (desconto/oferta) 67,5%, legenda 57,3%. O karaokê fica na MESMA altura das outras legendas
+// (antes ia a 72%), então os selos usam as mesmas posições em todos os modelos.
+export const POS = { cta: 0.4415, preco: 0.455, desconto: 0.667, descontoVerde: 0.742, oferta: 0.725, legenda: 0.573, karaoke: 0.573 };
 export function stickerTimeline(blocks, cfg, audioDur, legenda) {
   if (legenda === 'mov' || cfg.variante === 'mov') return stickerTimelineMov(blocks, cfg, audioDur);
   const tl = [];
   const txt = b => matchTokens(b.text).join(' ');
   const has = (b, re) => re.test(txt(b));
-  const kar = /^karaoke/.test(legenda || '');
   const iCta = blocks.findIndex(b => has(b, /\b(clique|clica|clicar|saiba)\b/));
   // sem CTA na fala: o selo entra nos últimos 2,6 s mesmo assim (se estiver ligado)
   const tCta = iCta >= 0 ? blocks[iCta].start : (cfg.cta !== false && audioDur > 4 ? audioDur - 2.6 : audioDur + 1);
@@ -182,13 +182,20 @@ export function stickerTimeline(blocks, cfg, audioDur, legenda) {
       tPreco = blocks[i].start; let j = i;
       while (j + 1 < blocks.length && !/[.!?]$/.test(blocks[j].text.trim()) && blocks[j + 1].start - tPreco < 1.8) j++;
       tPrecoFim = Math.min(Math.max(blocks[j].end + 0.15, tPreco + 1.3), tPreco + 2.0, tCta);
-      tl.push({ k: 'preco', a: tPreco, b: tPrecoFim, y: kar ? POS.precoKaraoke : POS.preco });
+      tl.push({ k: 'preco', a: tPreco, b: tPrecoFim, y: POS.preco });
     }
   }
   // faixa de baixo: desconto fica o vídeo todo; a oferta entra no gancho e quando a fala cita a oferta
-  const yOf = kar ? POS.faixaKaraoke : POS.oferta, yD = kar ? POS.faixaKaraoke : cfg.paleta === 'verde' ? POS.descontoVerde : POS.desconto;
-  const hasOf = cfg.oferta && (cfg.oferta.top || cfg.oferta.big), hasD = !!cfg.desconto;
+  // karaokê quebra em 2 linhas: a faixa de baixo desce um pouco para não encostar na legenda
+  const kar = /^karaoke/.test(legenda || '');
+  const yOf = kar ? 0.75 : POS.oferta, yD = kar ? Math.max(0.695, cfg.paleta === 'verde' ? POS.descontoVerde : 0) : cfg.paleta === 'verde' ? POS.descontoVerde : POS.desconto;
+  const hasOf = cfg.oferta && (cfg.oferta.top || cfg.oferta.big);
+  // selo de desconto opcional: 'todo' (o vídeo todo, como nos modelos C1/C2), 'fala' (quando a narração cita o
+  // desconto) ou 'inicio' (primeiros segundos)
+  const quando = cfg.descQuando && cfg.descQuando !== 'auto' ? cfg.descQuando : 'todo';
+  const hasD = !!cfg.desconto && quando === 'todo';
   let segs = [];
+  const janD = cfg.desconto && quando !== 'todo' ? janelaDesconto(blocks, cfg, quando, tPreco, tPrecoFim, tCta) : null;
   if (hasOf && !hasD) segs.push({ k: 'oferta', a: 0, b: audioDur + 1 });
   else if (hasD && !hasOf) segs.push({ k: 'desconto', a: 0, b: audioDur + 1 });
   else if (hasD && hasOf) {
@@ -203,9 +210,29 @@ export function stickerTimeline(blocks, cfg, audioDur, legenda) {
     const cut = []; for (const s of segs) { if (s.b <= tPreco || s.a >= tPrecoFim) cut.push(s); else { if (tPreco - s.a > 0.3) cut.push({ ...s, b: tPreco }); if (s.b - tPrecoFim > 0.3) cut.push({ ...s, a: tPrecoFim, re: true }); } }
     segs = cut;
   }
+  if (janD) { // o desconto ocupa a faixa de baixo só nessa janela; a oferta sai nesse intervalo
+    const cut = []; for (const s of segs) { if (s.b <= janD[0] || s.a >= janD[1]) cut.push(s); else { if (janD[0] - s.a > 0.3) cut.push({ ...s, b: janD[0] }); if (s.b - janD[1] > 0.3) cut.push({ ...s, a: janD[1], re: true }); } }
+    segs = cut; segs.push({ k: 'desconto', a: janD[0], b: janD[1] });
+  }
   for (const s of segs) tl.push({ ...s, y: s.k === 'oferta' ? yOf : yD });
-  if (cfg.cta !== false && tCta < audioDur) tl.push({ k: 'cta', a: tCta, b: audioDur + 1, y: kar ? POS.ctaKaraoke : POS.cta });
+  if (cfg.cta !== false && tCta < audioDur) tl.push({ k: 'cta', a: tCta, b: audioDur + 1, y: POS.cta });
   return { tl, tPreco, tPrecoFim, tCta };
+}
+// janela do selo de desconto quando ele NÃO fica o vídeo todo: na fala que cita o desconto (o número ou
+// "desconto/off") por ~2,6 s; sem essa fala, ou com 'inicio', nos primeiros segundos — sempre fora do preço
+export function janelaDesconto(blocks, cfg, quando, tPreco, tPrecoFim, tCta) {
+  const txt = b => matchTokens(b.text).join(' ');
+  const n = String(cfg.desconto).replace(/\D/g, ''), alvo = n ? (matchTokens(n)[0] || n) : '';
+  let a = null;
+  if (quando === 'fala') {
+    let i = alvo ? blocks.findIndex(b => new RegExp('\\b' + alvo + '\\b').test(txt(b)) && /\b(desconto|off|porcento|por cento)\b/.test(txt(b) + ' ' + txt(blocks[blocks.indexOf(b) + 1] || { text: '' }))) : -1;
+    if (i < 0) i = blocks.findIndex(b => /\b(desconto|off)\b/.test(txt(b)));
+    if (i >= 0) a = Math.max(0, blocks[i].start - 0.05);
+  }
+  if (a === null) a = 0.2;
+  let b = Math.min(a + 2.6, tCta);
+  if (tPreco !== null && a < tPrecoFim && b > tPreco) { a = tPrecoFim + 0.05; b = Math.min(a + 2.4, tCta); }
+  return b - a > 0.6 ? [a, b] : null;
 }
 
 // ---------- legenda ----------
@@ -325,7 +352,7 @@ export function makeOverlay(g, { blocks, stickers, legenda, dur }) {
     for (const s of st.tl) {
       if (t < s.a || t >= s.b || !draws[s.k]) continue;
       let sc = s.re ? 1 : pop(t - s.a); if (s.b - t < 0.12 && s.b < dur) sc *= Math.max(0.05, (s.b - t) / 0.12);
-      draws[s.k](W / 2, H * s.y, sc);
+      draws[s.k](W / 2, H * s.y, sc * (s.esc || 1));
     }
   };
   fn.timeline = st;
@@ -348,7 +375,7 @@ function makeOverlayMov(g, { blocks, stickers, legenda, dur }) {
       const pin = entradaMov(t - s.a), pout = s.b < dur ? saidaMov(s.b - t) : 1;
       const sc = pin * pout; if (sc < 0.02) continue;
       const rot = -8 * (1 - pin) - 28 * (1 - pout);
-      draws[s.k](W / 2, H * s.y, sc, rot);
+      draws[s.k](W / 2, H * s.y, sc * (s.esc || 1), rot);
     }
   };
   fn.timeline = st;

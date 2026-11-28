@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estúdio de Criativos</title>
-<link rel="stylesheet" href="css/app.css?v=21">
-<link rel="stylesheet" href="css/hud.css?v=21">
+<link rel="stylesheet" href="css/app.css?v=22">
+<link rel="stylesheet" href="css/hud.css?v=22">
 <script>try{const t=localStorage.getItem('estudio-tema');if(t)document.documentElement.dataset.theme=t}catch{}</script>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -187,6 +187,8 @@
     <label class="drop" id="dropVid"><input type="file" id="vidFiles" accept="video/*,.mp4,.mov,.webm" multiple>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="#i-film"/></svg>
       <b id="vidDropTxt">Solte os vídeos crus aqui ou clique para escolher</b><small>MP4, MOV ou WebM. A análise começa sozinha.</small></label>
+    <div class="row mt12 bottom"><div><label id="lblQuem">Quem analisa o que cada take mostra</label><div class="seg" id="quemAnalisa" role="group" aria-labelledby="lblQuem"><button data-v="local" aria-pressed="true">No navegador (sem Claude)</button><button data-v="claude" aria-pressed="false" id="quemClaude">Com o Claude (opcional)</button></div></div>
+      <p class="note m0" id="quemNota">A seleção e a sincronia são sempre feitas pelas regras do estúdio. O Claude só descreve os takes, se você ligar.</p></div>
     <div class="row mt12 between"><label class="inl m0"><input type="checkbox" id="autoTag" checked> <span id="autoTagTxt">Analisar o que cada take mostra assim que a separação terminar (no navegador, sem Claude · ~100 MB na 1ª vez)</span></label><button class="btn sm" id="btnAnalyze" disabled>Analisar de novo</button></div>
     <div class="prog"><i id="pVid"></i></div><div class="status" id="stVid" role="status"></div>
   </div>
@@ -319,6 +321,8 @@
       <div class="row"><div class="f1"><label for="ofTop">Oferta: linha de cima</label><input type="text" id="ofTop" placeholder="COMPRE 3"></div><div class="f1"><label for="ofBig">Oferta: linha grande</label><input type="text" id="ofBig" placeholder="LEVE 6"></div></div>
       <p class="note" id="autoNote">Preencho sozinho com o que a narração fala.</p>
       <label class="inl"><input type="checkbox" id="cta" checked> Selo "CLIQUE EM / SAIBA MAIS"</label>
+      <div class="row bottom"><label class="inl mb12"><input type="checkbox" id="descOn"> Selo de desconto: <b id="descTxt">50% OFF</b></label>
+        <div class="f1"><label for="descQuando">Quando o selo de desconto aparece</label><select id="descQuando"><option value="auto">Como no modelo escolhido</option><option value="fala">Quando a narração falar do desconto</option><option value="todo">O vídeo todo</option><option value="inicio">Só nos primeiros segundos</option></select></div></div>
       <div class="row bottom">
         <div class="f2"><label for="musica">Música (opcional)</label><label class="drop slim" id="dropMus"><input type="file" id="musica" accept="audio/*"><b id="musName">Escolher música</b></label></div>
         <div class="f1"><label for="musVol">Volume: <b id="musVolVal">-20 dB</b></label><input type="range" id="musVol" min="-36" max="-8" value="-20"></div>
@@ -419,7 +423,7 @@
   </tbody></table></dialog>
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="anuncio" class="sr" aria-live="polite"></div>
-<script src="js/web.js?v=21"></script>
-<script type="module" src="js/main.js?v=21"></script>
+<script src="js/web.js?v=22"></script>
+<script type="module" src="js/main.js?v=22"></script>
 </body>
 </html>

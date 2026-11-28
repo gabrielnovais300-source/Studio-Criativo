@@ -1,21 +1,21 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer } from './text.js?v=21';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=21';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=21';
-import { Montagem, ligarFora } from './podcast-ui.js?v=21';
-import * as asr from './asr.js?v=21';
-import * as ui from './ui.js?v=21';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=21';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=21';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=21';
-import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=21';
-import * as el from './eleven.js?v=21';
-import * as gem from './gemini.js?v=21';
-import { renderVideo, stickerTimeline } from './render.js?v=21';
-import { valorPorMenos } from './mov.js?v=21';
-import { Preview } from './preview.js?v=21';
-import { renderTimeline, setPlayhead } from './timeline.js?v=21';
-import { makeZip } from './zip.js?v=21';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer } from './text.js?v=22';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=22';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=22';
+import { Montagem, ligarFora } from './podcast-ui.js?v=22';
+import * as asr from './asr.js?v=22';
+import * as ui from './ui.js?v=22';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=22';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=22';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=22';
+import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=22';
+import * as el from './eleven.js?v=22';
+import * as gem from './gemini.js?v=22';
+import { renderVideo, stickerTimeline } from './render.js?v=22';
+import { valorPorMenos } from './mov.js?v=22';
+import { Preview } from './preview.js?v=22';
+import { renderTimeline, setPlayhead } from './timeline.js?v=22';
+import { makeZip } from './zip.js?v=22';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -81,11 +81,11 @@ $('btnTema').addEventListener('click', () => {
 });
 
 // ---------- persistência leve (texto e ajustes; arquivos não ficam salvos) ----------
-const FIELDS = ['produto', 'roteiro', 'maxChars', 'advMs', 'preMs', 'postMs', 'minDurMs', 'pausaMin', 'respiro', 'velocidade', 'preco', 'desconto', 'porMenos', 'ofTop', 'ofBig', 'ritmo', 'musVol', 'modelo', 'fps'];
+const FIELDS = ['produto', 'roteiro', 'maxChars', 'advMs', 'preMs', 'postMs', 'minDurMs', 'pausaMin', 'respiro', 'velocidade', 'preco', 'desconto', 'porMenos', 'ofTop', 'ofBig', 'ritmo', 'musVol', 'modelo', 'fps', 'descQuando'];
 const manual = new Set(); // ajustes que a pessoa fez à mão (não sobrescrevo)
 function save() {
   try {
-    const o = { migr10: true, legModo: S.legModo, blocosColados: S.legModo === 'colar' ? $('blocos').value : '', publico: S.publico, versao: S.versao, legenda: segVal('legenda'), paleta: segVal('paleta'), enquadrar: segVal('enquadrar'), cortarSil: $('cortarSil').checked, modeloAsr: $('modeloAsr').value, motorVoz: S.motorVoz || 'gemini', gVoz: $('gVoz') ? $('gVoz').value : '', gModelo: $('gModelo') ? $('gModelo').value : '', gEstilo: $('gEstilo') ? $('gEstilo').value : '', compactar: $('compactar').checked, cta: $('cta').checked, moldura: $('moldura').checked, autoTag: $('autoTag').checked, voz: $('voz').value, tab: narrTab, manual: [...manual], lastGen: S.lastGen };
+    const o = { migr10: true, legModo: S.legModo, blocosColados: S.legModo === 'colar' ? $('blocos').value : '', publico: S.publico, versao: S.versao, legenda: segVal('legenda'), paleta: segVal('paleta'), quemAnalisa: segVal('quemAnalisa'), enquadrar: segVal('enquadrar'), cortarSil: $('cortarSil').checked, modeloAsr: $('modeloAsr').value, motorVoz: S.motorVoz || 'gemini', gVoz: $('gVoz') ? $('gVoz').value : '', gModelo: $('gModelo') ? $('gModelo').value : '', gEstilo: $('gEstilo') ? $('gEstilo').value : '', compactar: $('compactar').checked, cta: $('cta').checked, descOn: $('descOn').checked, moldura: $('moldura').checked, autoTag: $('autoTag').checked, voz: $('voz').value, tab: narrTab, manual: [...manual], lastGen: S.lastGen };
     for (const f of FIELDS) o[f] = $(f).value;
     localStorage.setItem('estudio-v3', JSON.stringify(o));
   } catch {}
@@ -95,7 +95,7 @@ function load() {
   if (!o) return null;
   for (const f of FIELDS) if (o[f] !== undefined && $(f)) $(f).value = o[f];
   if (!o.migr10) $('ritmo').value = 'mov'; // versão 10: o ritmo padrão passa a ser o do .mov do usuário
-  $('compactar').checked = !!o.compactar; $('cta').checked = o.cta !== false; $('moldura').checked = !!o.moldura; $('autoTag').checked = o.autoTag !== false;
+  $('compactar').checked = !!o.compactar; $('cta').checked = o.cta !== false; if (o.descOn !== undefined) $('descOn').checked = !!o.descOn; descTxt(); $('moldura').checked = !!o.moldura; $('autoTag').checked = o.autoTag !== false;
   (o.manual || []).forEach(m => manual.add(m));
   S.lastGen = o.lastGen || null;
   if (o.legModo === 'colar') { $('blocos').value = o.blocosColados || ''; }
@@ -498,12 +498,19 @@ function applyOffer(force = false) {
   const o = S.offer; if (!o) return;
   const set = (id, v) => { if (force || !manual.has(id)) $(id).value = v || ''; };
   set('preco', o.preco); set('desconto', o.desconto); set('porMenos', o.menosDe); set('ofTop', o.oferta?.top); set('ofBig', o.oferta?.big);
+  // selo de desconto: liga sozinho quando a narração cita um desconto; você pode ligar/desligar quando quiser
+  if (force || !manual.has('descOn')) $('descOn').checked = !!o.desconto;
+  descTxt();
   const bits = [o.preco && `preço R$ ${o.preco}`, o.desconto && `${o.desconto}% OFF`, o.menosDe && `por menos de R$ ${o.menosDe}`, o.oferta && `${o.oferta.top} / ${o.oferta.big}`].filter(Boolean);
   $('autoNote').textContent = bits.length ? `Preenchido com o que a narração fala: ${bits.join(' · ')}.` : 'A narração não cita preço nem oferta: esses selos ficam de fora (ou preencha à mão).';
-  if (['preco', 'desconto', 'porMenos', 'ofTop', 'ofBig'].some(x => manual.has(x))) { $('autoNote').append(' Você mudou à mão: '); const b = document.createElement('button'); b.className = 'btn sm'; b.textContent = 'voltar para o que a narração fala'; b.onclick = () => { ['preco', 'desconto', 'porMenos', 'ofTop', 'ofBig'].forEach(x => manual.delete(x)); applyOffer(true); save(); schedulePreview(); }; $('autoNote').appendChild(b); }
+  if (['preco', 'desconto', 'porMenos', 'ofTop', 'ofBig', 'descOn'].some(x => manual.has(x))) { $('autoNote').append(' Você mudou à mão: '); const b = document.createElement('button'); b.className = 'btn sm'; b.textContent = 'voltar para o que a narração fala'; b.onclick = () => { ['preco', 'desconto', 'porMenos', 'ofTop', 'ofBig', 'descOn'].forEach(x => manual.delete(x)); applyOffer(true); save(); schedulePreview(); }; $('autoNote').appendChild(b); }
   schedulePreview();
 }
 for (const id of ['preco', 'desconto', 'porMenos', 'ofTop', 'ofBig']) $(id).addEventListener('input', () => { manual.add(id); schedulePreview(); });
+function descTxt() { $('descTxt').textContent = `${$('desconto').value.trim().replace(/\D/g, '') || '50'}% OFF`; }
+$('desconto').addEventListener('input', () => { descTxt(); if ($('desconto').value.trim() && !$('descOn').checked) { $('descOn').checked = true; manual.add('descOn'); } });
+$('descOn').addEventListener('change', () => { manual.add('descOn'); descTxt(); schedulePreview(); });
+$('descQuando').addEventListener('change', () => schedulePreview());
 
 // ---------- 3) vídeos e takes ----------
 const CROPS = [['C', 'Centro'], ['L', 'Cortar esquerda (texto)'], ['R', 'Cortar direita (texto)'], ['Z', 'Zoom no centro']];
@@ -569,7 +576,7 @@ function renderVideos() {
   const mot = {}; for (const v of S.videos) for (const r of v.rejeitados || []) for (const m of r.motivos) mot[m] = (mot[m] || 0) + 1;
   const desc = S.videos.reduce((n, v) => n + v.shots.filter(s => s.desc).length, 0);
   const mx = Math.max(1, ...Object.values(mot));
-  $('takesResumo').innerHTML = S.videos.length ? `<div class="kpis"><div class="kpi"><b>${nS}</b><span>takes usáveis</span></div><div class="kpi"><b>${num(seg, 0)} s</b><span>de imagem limpa</span></div><div class="kpi"><b>${desc}</b><span>${aiImages ? 'descritos pelo Claude' : 'analisados no navegador'}</span></div></div>
+  $('takesResumo').innerHTML = S.videos.length ? `<div class="kpis"><div class="kpi"><b>${nS}</b><span>takes usáveis</span></div><div class="kpi"><b>${num(seg, 0)} s</b><span>de imagem limpa</span></div><div class="kpi"><b>${desc}</b><span>${S.videos.some(v => v.shots.some(x => x.claude)) ? 'descritos pelo Claude' : 'analisados no navegador'}</span></div></div>
     <b class="sm">Descartados por motivo</b><div class="hbars">${Object.entries(mot).sort((a, b) => b[1] - a[1]).map(([m, n]) => `<div class="hbar"><span class="lab"><span>${esc(MOTIVOS[m] || m)}</span></span><span class="v">${n}</span><span class="tr"><i class="bad" style="width:${100 * n / mx}%"></i></span></div>`).join('') || '<p class="mute sm">Nenhum trecho descartado.</p>'}</div>` : '<p class="mute">Envie os vídeos para ver quantos takes servem.</p>';
   $('vidLegenda').textContent = S.videos.length ? `${nS} usáveis · ${Object.values(mot).reduce((a, b) => a + b, 0)} descartados` : '';
 }
@@ -596,8 +603,24 @@ async function tagNow() {
 }
 // o que cada take mostra: o Claude descreve (acerta bem mais o tecido, o bolso, a fenda, o kit); sem a chave
 // ou se ele falhar, a análise no navegador entra no lugar
+// quem analisa os takes: no navegador (padrão, sem Claude) ou, se você ligar, o Claude
+const comClaude = () => aiImages && segVal('quemAnalisa') === 'claude';
+function quemAnalisaTxt() {
+  const c = comClaude();
+  $('autoTagTxt').textContent = c ? 'Descrever o que cada take mostra assim que a separação terminar (com o Claude; se ele falhar, no navegador)' : 'Analisar o que cada take mostra assim que a separação terminar (no navegador, sem Claude · ~100 MB na 1ª vez)';
+  $('quemClaude').disabled = !aiImages;
+  $('quemNota').textContent = !aiImages ? 'O Claude não está disponível aqui: a análise é feita no navegador. A seleção e a sincronia são sempre feitas pelas regras do estúdio.'
+    : c ? 'O Claude descreve cada take (mais preciso em detalhes como bolso, cós, tecido de perto e quantas peças aparecem). A escolha e a sincronia continuam pelas regras do estúdio.'
+    : 'Tudo no navegador, sem Claude. A seleção e a sincronia são sempre feitas pelas regras do estúdio; ligue o Claude se quiser descrições mais exatas dos takes.';
+}
+segInit('quemAnalisa', () => {
+  quemAnalisaTxt(); save();
+  const feitoPor = S.videos.some(v => v.shots.some(x => x.claude)) ? 'claude' : S.videos.some(v => v.shots.some(x => x.vis)) ? 'local' : null;
+  const quer = comClaude() ? 'claude' : 'local';
+  if (feitoPor && feitoPor !== quer) toast(quer === 'claude' ? 'Para o Claude descrever os takes, clique em "Descrever os takes" (ou "Analisar de novo").' : 'Para analisar no navegador, clique em "Descrever os takes".', '');
+});
 async function descrever() {
-  if (aiImages) {
+  if (comClaude()) {
     try { await tagNow(); if (S.videos.some(v => v.shots.some(s => s.claude))) return; }
     catch (e) { if (e && e.code === 'cancelled') throw e; toast('O Claude não respondeu agora; analisando os takes no navegador.', ''); }
   }
@@ -661,13 +684,15 @@ function lockedFromPlan(except = new Set()) {
 // Quantos trechos que citam um item ficaram com um take que mostra exatamente isso — e, dos que não, se é porque
 // nenhum vídeo tem essa imagem (regata, tênis… que não foram gravados) ou porque o take certo já foi usado.
 function resumoItens(porClaude) {
-  const ks = S.slots.map((x, k) => [x, k]).filter(([x]) => exigencia(falaVisual(x)).itens.length);
-  if (!porClaude) return `${ks.length} trechos citam um item (material, detalhe, quantidade, prova) e cada um ganhou o seu take. A análise no navegador é uma estimativa: com o Claude descrevendo os takes, o encaixe fica bem mais preciso.`;
+  const ks = S.slots.map((x, k) => [x, k]).filter(([x]) => exigencia(falaVisual(x)).itens.length && !(x.rajada && x.rajada.i > 0));
+  const nRaj = S.slots.filter(x => x.rajada && x.rajada.i === 0).length;
+  const raj = nRaj ? ` ${nRaj === 1 ? 'Uma fala de kit virou' : nRaj + ' falas de kit viraram'} sequência rápida de variantes (nenhum take livre mostra as peças juntas).` : '';
+  if (!porClaude) return `${ks.length} trechos citam um item (material, detalhe, quantidade, prova) e cada um ganhou o seu take.${raj} A análise no navegador é uma estimativa: com "Com o Claude" ligado em Vídeos e takes, a descrição de cada take fica mais exata.`;
   const todos = S.videos.flatMap(v => v.shots.map(s => ({ ...s, videoId: v.id }))).filter(sh => !(sh.problemas || []).includes('pessoa_oposta'));
-  const ruins = ks.filter(([x, k]) => { const p = S.plan[k], sv = p && !p.faltou ? shotById(p.shotId) : null; return !sv || literalScore(sv.s, x) < 3; });
+  const ruins = ks.filter(([x, k]) => { if (x.rajada) return false; const p = S.plan[k], sv = p && !p.faltou ? shotById(p.shotId) : null; return !sv || literalScore(sv.s, x) < 3; });
   const semImagem = ruins.filter(([x]) => !todos.some(sh => literalScore(sh, x) >= 3));
   const nome = ([x]) => '“' + String(x.fala || '').replace(/[.,!?;:…]+$/, '').trim() + '”';
-  let t = `${ks.length} trechos citam um item (material, detalhe, quantidade, prova); ${ks.length - ruins.length} mostram exatamente o que a fala diz.`;
+  let t = `${ks.length} trechos citam um item (material, detalhe, quantidade, prova); ${ks.length - ruins.length} mostram exatamente o que a fala diz.${raj}`;
   if (semImagem.length) t += ` ${semImagem.length} sem nenhuma imagem disso nos vídeos (${semImagem.slice(0, 4).map(nome).join(', ')}${semImagem.length > 4 ? '…' : ''}): entrou o take mais próximo.`;
   const resto = ruins.length - semImagem.length;
   if (resto) t += ` ${resto} com o take certo já usado num trecho mais importante (${ruins.filter(r => !semImagem.includes(r)).slice(0, 3).map(nome).join(', ')}).`;
@@ -949,7 +974,7 @@ function renderBoard() {
     const alts = sv ? (p.alts || []).map((a, i) => { const x = shotById(a.shotId); return x ? `<button class="alt" data-alt="${k}:${i}" aria-label="Usar a alternativa ${esc(a.shotId)} no take ${k + 1}, nota ${a.nota}"><img src="${thumbAt(x.v, a.in + sl.dur / 2) || ''}" alt=""><span>${a.nota}</span></button>` : ''; }).join('') : '';
     out.push(`<div class="slot ${cls}" role="listitem" tabindex="0" data-k="${k}" aria-selected="${k === S.selK}" aria-label="${esc(`Take ${k + 1}: ${sl.fala}. ${sv ? `Nota ${p.nota}, confiança ${NIVEL_TXT[nivel].toLowerCase()} (${p.conf}%), escolha: ${fl}` : 'sem vídeo'}`)}">
       <div><span class="k">T${k + 1}</span><span class="t">${num(sl.t0)}–${num(sl.t1)} s</span><span class="t">${num(sl.dur)} s</span></div>
-      <div><div class="fala">${marcarPistas(sl.fala)}</div><span class="why">${esc(sv ? (p.motivo || '') : (p && p.motivo) || 'Sem take limpo que caiba aqui.')}</span></div>
+      <div><div class="fala">${marcarPistas(sl.fala)}${sl.rajada ? ` <span class="mute">· variante ${sl.rajada.i + 1} de ${sl.rajada.n}</span>` : ''}</div><span class="why">${esc(sv ? (p.motivo || '') : (p && p.motivo) || 'Sem take limpo que caiba aqui.')}</span></div>
       <div class="pk">${sv ? `<img src="${thumbAt(sv.v, p.in + sl.dur / 2) || ''}" alt=""><div class="vid"><b>${esc(p.shotId)}</b>${esc(sv.v.name.replace(/\.[a-z0-9]+$/i, '').slice(0, 22))} · ${num(p.in, 1)} s<br><span class="src ${fk}">${esc(fl)}</span>${p.travado ? ' <span class="src"><svg aria-hidden="true"><use href="#i-pin"/></svg>travado</span>' : ''}</div>` : '<b>faltou</b>'}</div>
       <div class="ringc">${sv ? `<div class="ring ${p.nota >= 75 ? '' : p.nota >= 50 ? 'mid' : 'low'}" style="--v:${p.nota}" title="Nota ${p.nota} de 100"><b>${p.nota}</b></div><span class="conf ${nivel}"><svg aria-hidden="true"><use href="#${NIVEL_ICO[nivel]}"/></svg>${p.conf}%</span>` : ''}</div>
       <div class="alts">${alts}</div></div>`);
@@ -989,9 +1014,39 @@ function selecionarSlot(k, { rolar = false } = {}) {
 }
 function usarAlternativa(k, i) {
   const p = S.plan[k]; const a = p && p.alts && p.alts[i]; if (!a) return;
-  hist.marcar(`Usar alternativa no take ${k + 1}`);
-  const L = lockedFromPlan(new Set([k])); L[k] = { shotId: a.shotId, in: a.in, fonte: 'manual', motivo: `Trocado à mão pela alternativa (nota ${a.nota})`, motivoRegras: p.motivoRegras || p.motivo };
-  S.plan = planDeterministic(S.slots, S.videos, { locked: L }); S.selK = k; afterPlan(`Take ${k + 1} trocado por ${a.shotId}.`); ui.anunciar(`Take ${k + 1} agora usa ${a.shotId}.`);
+  trocarTake(k, a.shotId, a.in, `Trocado à mão pela alternativa (nota ${a.nota})`);
+}
+// TROCA DE TAKE. O take escolhido vai para o trecho k. Se ele já estava em outro trecho j, SAI de lá (nunca fica
+// repetido) e o trecho j recebe o take que mais faz sentido ali: o que mostra o que a fala de j diz, com o ângulo
+// certo e sem repetir os vizinhos. Os demais takes não mudam; os tempos e a legenda continuam iguais.
+function janelasLivres(shotId, k, fora) {
+  const x = shotById(shotId); if (!x) return [];
+  const used = {}; S.plan.forEach((q, i) => { if (q && !q.faltou && i !== k && !fora.has(i)) (used[q.videoId] = used[q.videoId] || []).push([q.in, q.out]); });
+  return freeWindows({ ...x.s, videoId: x.v.id }, used, S.slots[k].dur);
+}
+function trocarTake(k, shotId, inHint, motivo = 'Escolhido à mão') {
+  const sl = S.slots[k]; if (!sl || !shotById(shotId)) return;
+  const j = S.plan.findIndex((q, i) => i !== k && q && !q.faltou && q.shotId === shotId);
+  const fora = new Set(j >= 0 ? [j] : []);
+  const wins = janelasLivres(shotId, k, fora);
+  if (!wins.length) { toast(`${shotId} não cabe no take ${k + 1} (${num(sl.dur)} s): o trecho dele é curto ou já está em uso.`, 'warn'); return; }
+  const x = Number.isFinite(inHint) && wins.some(w => Math.abs(w - inHint) < 0.051) ? inHint : wins[0];
+  const tj = j >= 0 ? S.slots[j].t0 : null, saiu = S.plan[k] && !S.plan[k].faltou ? S.plan[k].shotId : null;
+  hist.marcar(j >= 0 ? `Mover ${shotId} do take ${j + 1} para o take ${k + 1}` : `Trocar o take ${k + 1}`);
+  const L = lockedFromPlan(new Set([k, ...fora]));
+  L[k] = { shotId, in: +(+x).toFixed(3), fonte: 'manual', motivo: j >= 0 ? `${motivo} (veio do take ${j + 1})` : motivo, motivoRegras: S.plan[k] && (S.plan[k].motivoRegras || S.plan[k].motivo) };
+  S.plan = planDeterministic(S.slots, S.videos, { locked: L });
+  const kNovo = S.plan.findIndex(q => q && q.fonte === 'manual' && q.shotId === shotId);
+  S.selK = kNovo >= 0 ? kNovo : k;
+  let msg = `Take ${S.selK + 1}: entrou ${shotId}.`;
+  if (j >= 0) {
+    const jNovo = S.slots.findIndex(s2 => Math.abs(s2.t0 - tj) < 1e-3), q = S.plan[jNovo];
+    if (q && !q.faltou) {
+      q.motivo = `Reencaixado depois da troca (${shotId} foi para o take ${S.selK + 1}) · ${q.motivo || ''}`;
+      msg = `${shotId} saiu do take ${jNovo + 1} e foi para o take ${S.selK + 1}. No take ${jNovo + 1} entrou ${q.shotId}${q.shotId === saiu ? ' (o que estava no take ' + (S.selK + 1) + ')' : ''}, o que mais combina com "${String(S.slots[jNovo].fala).slice(0, 40)}".`;
+    } else msg = `${shotId} foi para o take ${S.selK + 1}; o take ${jNovo + 1} ficou sem um take limpo que caiba.`;
+  }
+  afterPlan(msg); ui.anunciar(msg); toast(msg, 'ok');
 }
 function travar(k) {
   const p = S.plan[k]; if (!p || p.faltou) return; hist.marcar(p.travado ? `Destravar o take ${k + 1}` : `Travar o take ${k + 1}`);
@@ -1027,12 +1082,14 @@ function computeSync() {
     const b = S.blocks[sl.b0]; const w0 = b && (b.words || []).find(w => w && w.start != null);
     const fala = sl.tFala != null ? sl.tFala : w0 ? w0.start : (b ? b.start : sl.t0);
     const corte = Math.round(sl.t0 * fps) / fps, d = corte - fala;
+    // corte DENTRO do bloco (sequência de variantes do kit): não cai em palavra de propósito
+    if (sl.interno) return { k, corte, fala: corte, d: 0, st: 'ok', interno: true };
     let st = 'ok';
     if (k > 0 && (d > fr + 0.002 || d < -0.12)) st = d > 3 * fr + 0.002 || d < -0.2 ? 'ba' : 'wa';
     return { k, corte, fala, d, st, semPalavra: !w0 };
   });
 }
-function syncResumo() { const r = { ok: 0, wa: 0, ba: 0, n: 0, max: 0 }; for (const x of S.sync || []) { if (x.k === 0) continue; r[x.st]++; r.n++; r.max = Math.max(r.max, Math.abs(x.d)); } return r; }
+function syncResumo() { const r = { ok: 0, wa: 0, ba: 0, n: 0, max: 0 }; for (const x of S.sync || []) { if (x.k === 0 || x.interno) continue; r[x.st]++; r.n++; r.max = Math.max(r.max, Math.abs(x.d)); } return r; }
 function renderSync() {
   const box = $('syncResumo'); if (!box) return;
   const fps = +$('fps').value || 60; $('syncFps').textContent = `${fps} fps · 1 quadro = ${num(1000 / fps, 1)} ms`;
@@ -1093,6 +1150,7 @@ function qaItens() {
   const o = S.offer || {};
   if (o.preco && !$('preco').value.trim()) add('warn', 'A narração fala o preço', 'O campo de preço está vazio: o selo não vai aparecer.');
   if (o.cta && !$('cta').checked) add('warn', 'A narração fala "Clique em Saiba Mais"', 'O selo está desligado.');
+  if (o.desconto && !$('descOn').checked) add('warn', `A narração fala de ${o.desconto}% de desconto`, 'O selo de desconto está desligado.');
   if (!encOk) add('bad', 'Gravação neste navegador', 'Use o Chrome ou o Edge no computador para gravar o MP4.');
   return it;
 }
@@ -1139,27 +1197,24 @@ let pickK = -1;
 function openPicker(k) {
   pickK = k; const sl = S.slots[k];
   $('pickTitle').textContent = `Trocar o take ${k + 1}`;
-  $('pickSub').textContent = `"${sl.fala}" · ${num(sl.dur)} s. Em ordem de encaixe com a fala; os apagados já foram usados ou são curtos demais.`;
+  $('pickSub').textContent = `"${sl.fala}" · ${num(sl.dur)} s. Em ordem de encaixe com a fala. Se escolher um take que já está em outro trecho, ele vem para cá e aquele trecho ganha o take que mais combina com a fala dele. Os apagados são curtos demais.`;
   const used = {}; S.plan.forEach((p, j) => { if (p && !p.faltou && j !== k) (used[p.videoId] = used[p.videoId] || []).push([p.in, p.out]); });
   const prev = S.plan[k - 1] && shotById(S.plan[k - 1].shotId), next = S.plan[k + 1] && shotById(S.plan[k + 1].shotId);
   const cand = [];
   for (const v of S.videos) for (const s of v.shots) {
-    const shot = { ...s, videoId: v.id }; const jaUsado = S.plan.some((q, j) => j !== k && q && q.shotId === s.id); const wins = jaUsado ? [] : freeWindows(shot, used, sl.dur);
+    const shot = { ...s, videoId: v.id }; const jUso = S.plan.findIndex((q, j) => j !== k && q && !q.faltou && q.shotId === s.id); const jaUsado = jUso >= 0;
+    const wins = jaUsado ? janelasLivres(s.id, k, new Set([jUso])) : freeWindows(shot, used, sl.dur);
     const sc = scoreShot(shot, sl, { isFirst: k === 0, isLast: k === S.slots.length - 1, prev: prev && { ...prev.s, videoId: prev.v.id }, next: next && { ...next.s, videoId: next.v.id }, usedShots: new Set() });
-    cand.push({ v, s, wins, sc });
+    cand.push({ v, s, wins, sc, jUso });
   }
   cand.sort((a, b) => (b.wins.length > 0) - (a.wins.length > 0) || b.sc - a.sc);
-  $('pickGrid').innerHTML = cand.map(c => `<button class="pick" data-shot="${esc(c.s.id)}" data-in="${c.wins[0] ?? ''}" ${c.wins.length ? '' : 'disabled'}><img src="${thumbAt(c.v, (c.s.start + c.s.end) / 2) || ''}" alt=""><b>${esc(c.s.id)}</b> ${num(c.s.end - c.s.start, 1)} s<br>${esc(c.s.desc || (c.s.tags || []).map(t => TAGS[t] || t).join(', ') || c.v.name)}</button>`).join('');
+  $('pickGrid').innerHTML = cand.map(c => `<button class="pick" data-shot="${esc(c.s.id)}" data-in="${c.wins[0] ?? ''}" ${c.wins.length ? '' : 'disabled'}><img src="${thumbAt(c.v, (c.s.start + c.s.end) / 2) || ''}" alt=""><b>${esc(c.s.id)}</b> ${num(c.s.end - c.s.start, 1)} s${c.jUso >= 0 ? ` <span class="usado">no take ${c.jUso + 1} · troca</span>` : ''}<br>${esc(c.s.desc || (c.s.tags || []).map(t => TAGS[t] || t).join(', ') || c.v.name)}</button>`).join('');
   $('dlgPick').showModal();
 }
 $('pickClose').addEventListener('click', () => $('dlgPick').close());
 $('pickGrid').addEventListener('click', e => {
   const b = e.target.closest('[data-shot]'); if (!b || b.disabled) return;
-  hist.marcar(`Trocar o take ${pickK + 1}`);
-  const L = lockedFromPlan(new Set([pickK]));
-  L[pickK] = { shotId: b.dataset.shot, in: +b.dataset.in, fonte: 'manual', motivo: 'Escolhido à mão' };
-  S.plan = planDeterministic(S.slots, S.videos, { locked: L });
-  $('dlgPick').close(); S.selK = pickK; afterPlan(`Take ${pickK + 1} trocado.`);
+  $('dlgPick').close(); trocarTake(pickK, b.dataset.shot, +b.dataset.in, 'Escolhido à mão');
 });
 
 // reaproveitar o corpo de outra versão (C1 → C2)
@@ -1189,7 +1244,7 @@ const pps = () => +$('zoom').value;
 let pv = null;
 function stickerCfg() {
   const mov = segVal('legenda') === 'mov';
-  return { paleta: segVal('paleta'), preco: $('preco').value.trim(), desconto: $('desconto').value.trim().replace('%', ''), porMenos: $('porMenos').value.trim().replace(/\D/g, ''), oferta: mov ? { top: '', big: '' } : { top: $('ofTop').value.trim(), big: $('ofBig').value.trim() }, cta: $('cta').checked, ctaTop: S.offer?.ctaTop || 'CLIQUE EM', moldura: $('moldura').checked, enquadrar: segVal('enquadrar') || 'produto', variante: mov ? 'mov' : undefined };
+  return { paleta: segVal('paleta'), preco: $('preco').value.trim(), desconto: $('descOn').checked ? ($('desconto').value.trim().replace(/\D/g, '') || '50') : '', descQuando: $('descQuando').value, porMenos: $('porMenos').value.trim().replace(/\D/g, ''), oferta: mov ? { top: '', big: '' } : { top: $('ofTop').value.trim(), big: $('ofBig').value.trim() }, cta: $('cta').checked, ctaTop: S.offer?.ctaTop || 'CLIQUE EM', moldura: $('moldura').checked, enquadrar: segVal('enquadrar') || 'produto', variante: mov ? 'mov' : undefined };
 }
 function drawTimeline() {
   if (!S.narration || !S.slots.length) return;
@@ -1491,7 +1546,7 @@ $('btnAll').addEventListener('click', async () => {
     voz: async () => { if (S.narration) return 'skip'; if (S.narrFiles) await useNarrationFiles(S.narrFiles, S.narrOrigem, S.narrGerada); else { pipeSet('voz', 'work', `Narração no ElevenLabs (≈ ${el.estimateCredits($('roteiro').value)} créditos)`); await generateNarration(); } },
     srt: async () => { if (S.blocks.length && S.words) return 'skip'; await alignNow(); },
     vid: async () => { if (S.videos.length && !vidFilesSel.some(f => !S.videos.some(v => v.file === f))) return 'skip'; await analyzeNow(); },
-    desc: async () => { if (S.videos.every(v => v.shots.every(s => aiImages ? s.claude : (s.vis || s.claude)))) return 'skip'; await descrever().catch(() => {}); },
+    desc: async () => { if (S.videos.every(v => v.shots.every(s => comClaude() ? s.claude : (s.vis || s.claude)))) return 'skip'; await descrever().catch(() => {}); },
     plano: async () => { await planBest(); },
     grav: async () => { if (!encOk) throw new Error('este navegador não grava vídeo'); await renderNow(); },
   };
@@ -1561,7 +1616,7 @@ function chip(id, txt, on) { $(id).textContent = txt; $(id).className = 'chip ' 
   const o = load();
   pv = new Preview($('pv'), { onTime: onPvTime, onState: onPvState }); pv.drawBlank('A prévia aparece quando a seleção estiver pronta');
   setPublico('M'); setVersao('C1'); setLegModo(o?.legModo || 'transcrever');
-  if (o?.legenda && manual.has('legenda')) segSet('legenda', o.legenda); if (o?.paleta) segSet('paleta', o.paleta); if (o?.enquadrar) segSet('enquadrar', o.enquadrar);
+  if (o?.legenda && manual.has('legenda')) segSet('legenda', o.legenda); if (o?.paleta) segSet('paleta', o.paleta); if (o?.quemAnalisa) segSet('quemAnalisa', o.quemAnalisa); if (o?.enquadrar) segSet('enquadrar', o.enquadrar);
   setModoAudio(o?.cortarSil ? 'takes' : 'pronto');
   // dentro do Claude a página não baixa modelos de fora: o Turbo só roda no site (Vercel)
   if (!window.__estudioWeb) { const op = $('modeloAsr').querySelector('option[value=turbo]'); op.disabled = true; op.textContent = 'Whisper large-v3 Turbo · só no site (Vercel)'; }
@@ -1577,7 +1632,7 @@ function chip(id, txt, on) { $(id).textContent = txt; $(id).className = 'chip ' 
   const [s, mcp] = await Promise.all([getSample(), el.getMcp()]);
   aiOk = !!s; aiImages = !!(await imageLimits());
   chip('chipAi', aiImages ? 'Claude ok' : aiOk ? 'Claude: só texto' : 'Seleção local', true);
-  if (aiImages) { $('autoTagTxt').textContent = 'Descrever o que cada take mostra assim que a separação terminar (com o Claude; sem ele, no navegador)'; }
+  quemAnalisaTxt();
   if (!aiOk) { $('revisar').checked = false; $('revisar').disabled = true; }
   geminiOk = await gem.disponivel(); elevenOk = !!mcp;
   $('chipEl').hidden = true; // a voz agora só é enviada (sem gerar aqui)

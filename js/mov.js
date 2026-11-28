@@ -6,7 +6,7 @@
 //   "POR MENOS DE R$100": fixo embaixo (1263–1515) do fim do desconto até "acaba neste domingo"
 //   "CLIQUE EM / SAIBA MAIS" com cursor: em cima (650–955) da fala do CTA até o fim
 // A legenda some enquanto o preço, o desconto e a frase do CTA estão na tela (o selo diz a mesma coisa).
-import { matchTokens } from './text.js?v=21';
+import { matchTokens } from './text.js?v=22';
 
 const W = 1080, H = 1920;
 export const MOV_PAL = {
@@ -220,10 +220,16 @@ export function stickerTimelineMov(blocks, cfg, audioDur) {
       ocultar.push([blocks[a].start - 0.01, blocks[j].end]);
     }
   }
+  const quandoD = cfg.descQuando && cfg.descQuando !== 'auto' ? cfg.descQuando : 'fala';
   if (cfg.desconto) {
     const n = String(cfg.desconto).replace(/\D/g, '');
-    let i = blocks.findIndex(b => (n && new RegExp('\\b' + (matchTokens(n)[0] || n) + '\\b').test(txt(b))) && b.start >= (tPrecoFim ?? 0) - 0.05);
-    if (i < 0) i = blocks.findIndex(b => has(b, /\b(desconto|off)\b/));
+    let i = quandoD === 'inicio' ? -1 : blocks.findIndex(b => (n && new RegExp('\\b' + (matchTokens(n)[0] || n) + '\\b').test(txt(b))) && b.start >= (tPrecoFim ?? 0) - 0.05);
+    if (i < 0 && quandoD !== 'inicio') i = blocks.findIndex(b => has(b, /\b(desconto|off)\b/));
+    if (i < 0) { // a narração não cita o desconto (ou pediu no começo): o selo entra nos primeiros segundos, fora do preço
+      let a = 0.3, b = Math.min(2.6, tCta);
+      if (tPreco !== null && a < tPrecoFim && b > tPreco) { a = tPrecoFim + 0.05; b = Math.min(a + 2.3, tCta); }
+      if (b - a > 0.6) { tDescFim = b; tl.push({ k: 'desconto', a, b, y: MOV_POS.desconto }); ocultar.push([a, b]); }
+    }
     if (i >= 0) {
       let j = i; while (j + 1 < blocks.length && !/[.!?]$/.test(blocks[j].text.trim()) && has(blocks[j + 1], /\b(desconto|off|de)\b/) && blocks[j + 1].start - blocks[i].start < 1.6) j++;
       const a = Math.max(blocks[i].start - 0.02, (tPrecoFim ?? 0) + 0.05);
@@ -247,6 +253,12 @@ export function stickerTimelineMov(blocks, cfg, audioDur) {
       for (const [h0, h1] of buracos) { if (h0 - a > 1.2) tl.push({ k: 'pormenos', a, b: h0, y: MOV_POS.pormenos }); a = Math.max(a, h1); }
       if (fim - a > 1.2) tl.push({ k: 'pormenos', a, b: fim, y: MOV_POS.pormenos });
     }
+  }
+  if (cfg.desconto && quandoD === 'todo') {
+    const ocup = tl.filter(x => x.k === 'pormenos' || x.k === 'desconto' || x.k === 'preco').map(x => [x.a - 0.1, x.b + 0.1]).sort((x, y) => x[0] - y[0]);
+    let a = 0;
+    for (const [h0, h1] of ocup) { if (h0 - a > 1) tl.push({ k: 'desconto', a, b: h0, y: MOV_POS.pormenos, esc: 0.62, re: true }); a = Math.max(a, h1); }
+    if (tCta - 0.1 - a > 1) tl.push({ k: 'desconto', a, b: tCta - 0.1, y: MOV_POS.pormenos, esc: 0.62, re: true });
   }
   if (cfg.cta !== false && tCta < audioDur) {
     tl.push({ k: 'cta', a: tCta, b: audioDur + 1, y: MOV_POS.cta });
