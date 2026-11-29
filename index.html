@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estúdio de Criativos</title>
-<link rel="stylesheet" href="css/app.css?v=23">
-<link rel="stylesheet" href="css/hud.css?v=23">
+<link rel="stylesheet" href="css/app.css?v=24">
+<link rel="stylesheet" href="css/hud.css?v=24">
 <script>try{const t=localStorage.getItem('estudio-tema');if(t)document.documentElement.dataset.theme=t}catch{}</script>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -21,6 +21,7 @@
   <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></symbol>
   <symbol id="i-ok" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
   <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><path d="M12 11v6M12 7.5v.5"/></symbol>
   <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
   <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></symbol>
   <symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/></symbol>
@@ -293,6 +294,7 @@
         </div>
       </div>
     </div>
+    <div class="troca" id="tkTroca" aria-live="polite"><p class="mute sm m0">Clique num take da linha do tempo: as opções para trocar aparecem aqui, e o vídeo de cada uma toca quando você passa o mouse.</p></div>
   </div>
   <footer class="sf"><button class="btn ghost" data-go="s4">← Seleção</button><button class="btn" data-go="s6" data-next>Próxima: Exportar</button></footer>
 </section>
@@ -424,7 +426,7 @@
   </tbody></table></dialog>
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="anuncio" class="sr" aria-live="polite"></div>
-<script src="js/web.js?v=23"></script>
-<script type="module" src="js/main.js?v=23"></script>
+<script src="js/web.js?v=24"></script>
+<script type="module" src="js/main.js?v=24"></script>
 </body>
 </html>

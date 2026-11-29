@@ -1,9 +1,9 @@
 // Claude dentro do app (capacidade "sample"): olha as miniaturas dos planos e descreve cada um;
 // depois monta o plano de takes (grupos de 5 blocos, vídeo + segundos exatos), com justificativa por take.
 // Tudo que vem do Claude é validado no código (sem repetição, dentro do trecho limpo, duração certa).
-import { TAGS, PROBLEMAS, PARTES, freeWindows, literalScore, exigencia, anguloDoTake, falaVisual } from './planner.js?v=23';
-import { contactSheet, thumbAt } from './video.js?v=23';
-import { CATEGORIAS } from './text.js?v=23';
+import { TAGS, PROBLEMAS, PARTES, freeWindows, literalScore, exigencia, anguloDoTake, falaVisual } from './planner.js?v=24';
+import { contactSheet, thumbAt } from './video.js?v=24';
+import { CATEGORIAS } from './text.js?v=24';
 
 let _sample;
 export async function getSample() {
@@ -69,6 +69,7 @@ Responda APENAS um array JSON, um objeto por ID, neste formato:
 [{"id":"V1-S3","desc":"até 14 palavras, em português, dizendo exatamente o que se vê","tags":["..."],"qtd":1,"cores":["preto","bege"],"partes":["bolso"],"objetos":[],"cor":"cor principal da peça","genero":"mulher|homem|nenhum","problemas":["..."],"nota":1-5,"caixa":[0.18,0.22,0.84,0.71],"quadro":0}]
 
 qtd = quantas peças do produto aparecem juntas (ex.: 3 calças lado a lado = 3; uma pessoa vestindo uma calça = 1). Se o trecho mostra só um brinde/acessório e NÃO a peça anunciada, qtd = 0.
+Se o trecho mostra uma DEMONSTRAÇÃO, diga na desc: vapor/fumaça saindo do tecido, água ou gotas no tecido, escova/lixa passando no tecido, peças penduradas lado a lado (e conte em qtd: 6 bermudas penduradas = 6).
 objetos = brindes e acessórios que aparecem em destaque além da peça anunciada, em português e curtos (ex.: ["relógio tático"], ["óculos de sol"], ["boné"], ["carteira"], ["garrafa"]); [] se não houver.
 partes possíveis (só as que estão em destaque, em close ou sendo mostradas pela mão): ${Object.keys(PARTES).join(', ')}.
 

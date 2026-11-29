@@ -2,9 +2,9 @@
 // Cada take toca o trecho escolhido do vídeo cru, recortado pra 9:16; por cima, legenda e selos
 // opcionais no estilo dos criativos; por baixo, narração (+ música opcional, mais baixa).
 import { Muxer, ArrayBufferTarget } from '../vendor/mp4-muxer.mjs';
-import { openVideo, seek } from './video.js?v=23';
-import { matchTokens } from './text.js?v=23';
-import { drawCaptionMov, stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov, MOV_POS } from './mov.js?v=23';
+import { openVideo, seek } from './video.js?v=24';
+import { matchTokens } from './text.js?v=24';
+import { drawCaptionMov, stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov, MOV_POS } from './mov.js?v=24';
 
 export const W = 1080, H = 1920;
 export const PALETAS = {
@@ -422,14 +422,18 @@ export async function renderVideo(o) {
     if (fi % 10 === 0) onProgress(fi / nFrames * 0.92, `Montando quadro ${fi} de ${nFrames}`);
   };
 
+  let ultimoOk = null; const falhas = [];
   try {
     for (let k = 0; k < slots.length; k++) {
       if (signal && signal.aborted) throw new Error('Cancelado.');
       const p = plan[k], s = slots[k];
       const fEnd = k === slots.length - 1 ? nFrames : Math.round(s.t1 * fps);
       const need = fEnd - fi; if (need <= 0) continue;
-      const vid = p && !p.faltou ? videos.find(v => v.id === p.videoId) : null;
-      if (!vid) { for (let i = 0; i < need; i++) await emit(null); continue; }
+      const vid = p && !p.faltou ? videos.find(v => v.id === p.videoId && v.file) : null;
+      // take sem vídeo: segura o último quadro bom (nunca para a gravação)
+      if (!vid) { while (fi < fEnd) await emit(ultimoOk ? ultimoOk.v : null, ultimoOk && ultimoOk.crop); continue; }
+      const fi0 = fi;
+      try {
       const v = await getEl(vid); const crop = framingFor(vid, (vid.shots || []).find(x => x.id === p.shotId), o.stickers, p);
       await seek(v, p.in);
       if ('requestVideoFrameCallback' in v) {
@@ -479,6 +483,13 @@ export async function renderVideo(o) {
       } else {
         for (let i = 0; i < need; i++) { await seek(v, p.in + i / fps); await emit(v, crop); }
       }
+      ultimoOk = { v, crop };
+      } catch (e) {
+        if ((signal && signal.aborted) || e === encErr) throw e;
+        // o vídeo deste take não abriu/travou: completa o tempo dele com o último quadro bom e segue gravando
+        falhas.push(k + 1);
+        while (fi < Math.max(fEnd, fi0)) await emit(ultimoOk ? ultimoOk.v : null, ultimoOk && ultimoOk.crop);
+      }
     }
     while (fi < nFrames) await emit(null);
     await venc.flush();
@@ -499,7 +510,7 @@ export async function renderVideo(o) {
     await aenc.flush(); if (aerr) throw aerr;
     muxer.finalize();
     onProgress(1, 'Pronto');
-    return { blob: new Blob([target.buffer], { type: 'video/mp4' }), audioCodec: acodec.mux, videoCodec: vcodec, frames: fi };
+    return { blob: new Blob([target.buffer], { type: 'video/mp4' }), audioCodec: acodec.mux, videoCodec: vcodec, frames: fi, falhas };
   } finally {
     for (const v of els.values()) { v.pause(); URL.revokeObjectURL(v.src); v.remove(); }
     try { venc.state !== 'closed' && venc.close(); } catch {}

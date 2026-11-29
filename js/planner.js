@@ -3,7 +3,7 @@
 // Regras tiradas dos criativos de referência (ver "Padrão"): take ~1–1,6 s, corte em início de palavra,
 // o take que ilustra uma palavra-chave entra no começo do bloco que a contém (0–0,35 s antes dela),
 // gancho com o plano mais forte, CTA com o produto de frente.
-import { categoriasDaFala } from './text.js?v=23';
+import { categoriasDaFala } from './text.js?v=24';
 
 export const TAGS = {
   corpo_inteiro: 'corpo inteiro', meio_corpo: 'meio corpo', close_tecido: 'close no tecido', mao_no_tecido: 'mão no tecido',
@@ -98,7 +98,7 @@ export function dividirPorItens(blocks) {
     const base = { ...b, orig: b.orig ?? i };
     const ctx = ctxBrindeDe(blocks, i) ? ' brinde' : '';
     if (ws.length < 2 || ws.length !== (b.words || []).length || exigencia(b.text + ctx).itens.length < 2) { out.push(base); return; }
-    const itensDe = (w) => exigencia(w + ctx).itens.filter(it => ['material', 'parte', 'cor', 'look', 'textura', 'caimento', 'prova', 'brinde'].includes(it.tipo)).map(it => it.tipo + ':' + it.chave);
+    const itensDe = (w) => exigencia(w + ctx).itens.filter(it => ['material', 'parte', 'cor', 'look', 'textura', 'caimento', 'prova', 'brinde', 'termico', 'agua'].includes(it.tipo)).map(it => it.tipo + ':' + it.chave);
     const cortes = []; let atual = null;
     ws.forEach((w, j) => {
       const its = itensDe(w.w); if (!its.length) return;
@@ -277,6 +277,8 @@ function exigencia0(fala) {
   // ou o cós; não amassa = mão amassando e alisando. Cada prova é um item com o seu take.
   if (PROVA_ESTICA.test(f)) itens.push({ tipo: 'prova', chave: 'estica', rotulo: 'mãos puxando/esticando o tecido' });
   if (PROVA_AMASSA.test(f)) itens.push({ tipo: 'prova', chave: 'amassa', rotulo: 'mão amassando/alisando o tecido' });
+  if (TERMICO.test(f)) itens.push({ tipo: 'termico', chave: 'termico', rotulo: 'regulação térmica: a demonstração (vapor saindo do tecido) ou a peça vestida em movimento' });
+  if (AGUA.test(f)) itens.push({ tipo: 'agua', chave: 'agua', rotulo: 'água/gotas no tecido' });
   const ctxB = CTX_BRINDE.test(f);
   for (const [k, B] of Object.entries(BRINDES)) if (B.re.test(f) && (!B.ctx || ctxB)) itens.push({ tipo: 'brinde', chave: k, rotulo: `o brinde na tela: ${B.nome}` });
   const close = itens.some(i => i.tipo === 'material' || i.tipo === 'parte' || i.tipo === 'brinde') || textura;
@@ -339,6 +341,18 @@ const CAIMENTO = /\b(caimento|soltinh[oa]s?|solt[oa]s?|nao marca|valoriza\w*|mod
 const APERTA = /\b(nao|sem) apert\w*/;
 const PROVA_ESTICA = /\b(estica\w*|estic[ao]|elasticidade|(nao|sem) (rasga\w*|lace\w*|deforma\w*|cede)|rasga\w*|lacei\w*|resistentes?|resistencia|aguenta\w*)\b/;
 const PROVA_AMASSA = /\b(amass\w*|amarrot\w*|enrug\w*)\b/;
+// REGULAÇÃO TÉRMICA / frescor: nos seus criativos = a demonstração (fumaça/vapor saindo do tecido) quando existe;
+// senão, a peça vestida em movimento — e nunca o mesmo take/movimento já usado nos materiais
+const TERMICO = /\b(termic[oa]s?|temperatura|respira\w*|ventila\w*|nao esquenta|estufa|calor|quentes?|fresc[oa]s?|fresquinh[oa]s?)\b/;
+// IMPERMEÁVEL: gotas/água no tecido
+const AGUA = /\b(impermeave\w*|repele\w* (a )?agua|nao molha|a prova d ?agua|seca rapid\w*|secagem)\b/;
+// demonstrações na tela: o take mostra isso? (descrição do Claude ou detector do navegador)
+const DEMO_RE = { vapor: /\b(fumaca|vapor|fumacinha|ventilador|vento|ar quente)\b/, agua: /\b(agua|gotas?|molhad\w*|borrif\w*)\b/, escova: /\b(escova\w*|lixa\w*|raspa\w*)\b/ };
+export function mostraDemo(shot, chave) {
+  if (!shot) return false;
+  if (shot.claude || !shot.vis) return DEMO_RE[chave].test(sa(shot.desc || '') + ' ' + (shot.objetos || []).map(sa).join(' '));
+  return !!(shot.demo && shot.demo[chave] && shot.demo[chave].ok);
+}
 const TAMANHO = /\b(pp|p ao|ao g\d?|g[1-4]|gg|xg|xgg|tamanhos?|numeracao|plus size|do 3[4-8] ao)\b/;
 const ehClose = sh => { const t = sh.tags || []; return t.includes('close_tecido') || t.includes('mao_no_tecido') || t.includes('detalhe') || (sh.partes || []).includes('tecido'); };
 const ehAberto = sh => { const t = sh.tags || []; return t.includes('corpo_inteiro') || t.includes('andando'); };
@@ -397,6 +411,9 @@ function literalLocal(shot, P) {
   if (ex.itens.some(i => i.tipo === 'caimento')) s += 1.4 * Math.max(zc(z.costas), zc(z.lateral)) - 0.6 * Math.max(0, zc(z.close_tecido)) - 0.4 * Math.max(0, zc(z.segurando_peca));
   if (ex.itens.some(i => i.chave === 'aperta')) s += 0.6 * Math.max(0, zc(z.cos));
   if (ex.itens.some(i => i.tipo === 'tamanho')) s += 1.4 * zc(z.corpo_inteiro) - 0.6 * Math.max(0, zc(z.close_tecido));
+  for (const it of ex.itens) if (it.tipo === 'termico') s += mostraDemo(shot, 'vapor') ? 6 : 0.8 * Math.max(zc(z.andando), zc(z.movimento), 0) + 0.4 * Math.max(zc(z.corpo_inteiro), zc(z.lateral), 0);
+  for (const it of ex.itens) if (it.tipo === 'agua') s += mostraDemo(shot, 'agua') ? 6 : 0.6 * Math.max(0, zc(z.close_tecido));
+  if (ex.itens.some(i => i.tipo === 'prova' && i.chave === 'estica') && mostraDemo(shot, 'escova')) s += 5;
   // brinde: acima do limiar = mostra; perto do limiar (quase) ainda vale se nenhum outro take mostrar
   for (const it of ex.itens) if (it.tipo === 'brinde') s += mostraBrinde(shot, it.chave) ? 6 + Math.min(2, Math.max(0, zc(z['b_' + it.chave]))) : shot.brinde && shot.brinde[it.chave] ? 1.5 : -2;
   for (const it of ex.itens) if (it.tipo === 'prova') s += it.chave === 'estica' ? 1.8 * zc(z.esticando) + 0.4 * zc(z.mao_no_tecido) - 0.6 * Math.max(0, zc(z.corpo_inteiro))
@@ -444,6 +461,10 @@ export function literalScore(shot, slot) {
   if (ex.itens.some(i => i.chave === 'aperta')) s += (t.includes('cintura_cos') || pt.includes('cos') || /quadril|cintura/.test(sa(shot.desc))) && !t.includes('close_tecido') && !t.includes('detalhe') ? 2.5 : 0;
   if (ex.itens.some(i => i.tipo === 'tamanho')) s += t.includes('corpo_inteiro') ? 2.5 : t.includes('meio_corpo') ? 0.5 : ehClose(shot) ? -2 : 0;
   for (const it of ex.itens) if (it.tipo === 'brinde') s += mostraBrinde(shot, it.chave) ? 8 + (ehClose(shot) || t.includes('segurando_peca') ? 0.5 : 0) : -3;
+  for (const it of ex.itens) if (it.tipo === 'termico') s += mostraDemo(shot, 'vapor') ? 8 : (t.includes('andando') || t.includes('movimento')) && (t.includes('corpo_inteiro') || t.includes('meio_corpo') || t.includes('lateral')) ? 3 : t.includes('close_tecido') ? 1.5 : 0.5;
+  for (const it of ex.itens) if (it.tipo === 'agua') s += mostraDemo(shot, 'agua') ? 8 : t.includes('close_tecido') ? 1.5 : -0.5;
+  // resistência com a escova/lixa passando no tecido (teste de resistência dos seus criativos)
+  if (ex.itens.some(i => i.tipo === 'prova' && i.chave === 'estica') && mostraDemo(shot, 'escova')) s += 6;
   for (const it of ex.itens) if (it.tipo === 'prova') {
     if (it.chave === 'estica') s += t.includes('esticando') ? 6 + (pt.includes('cos') || t.includes('cintura_cos') ? 0.5 : 0) : t.includes('mao_no_tecido') ? 1.5 : ehAberto(shot) ? -1.5 : -0.5;
     else s += t.includes('amassando') ? 6 : Math.max(-1.5, 0.6 * mostraTecido(shot)); // sem take amassando: o tecido de perto, com a mão
@@ -517,7 +538,11 @@ export function scoreParts(shot, slot, ctx) {
   for (const p of shot.problemas || []) visual -= p === 'pessoa_oposta' ? 12 : p === 'borrado' ? 3 : p === 'transicao' ? 4 : 2;
   if (shot.exposicao && shot.exposicao !== 'ok') visual -= 1.5;                    // escuro ou estourado
   if (shot.semDesc) visual -= 4; // o Claude não descreveu: pode ser pessoa do outro público ou ter letreiro
-  if (ctx.isFirst) { visual += (nota - 3) * 1.2; if ((shot.problemas || []).length) visual -= 3; }
+  if (ctx.isFirst) {
+    visual += (nota - 3) * 1.2; if ((shot.problemas || []).length) visual -= 3;
+    // isca: um detalhe de perto MUITO bonito também prende (como nos seus criativos), desde que seja do produto
+    if (nota >= 4.5 && (tags.includes('close_tecido') || tags.includes('detalhe')) && !soBrinde(shot)) visual += 1.5;
+  }
   const mv = Math.min(1, (shot.motion || 0) / 0.1);
   let vida = (ctx.isFirst ? 0.8 : 0.25) * mv;
   if (!tags.length) vida += 0.3 * (shot.motion > 0.08 ? 1 : 0);                   // sem IA: viés por planos com vida
@@ -531,7 +556,13 @@ export function scoreParts(shot, slot, ctx) {
   if (ctx.next && ctx.next.videoId === shot.videoId) variedade -= 2.5;
   if ((ctx.prev && (shot.parecidos || []).includes(ctx.prev.id)) || (ctx.next && (shot.parecidos || []).includes(ctx.next.id))) variedade -= 2.5; // quase igual ao vizinho
   if (ctx.near && ctx.near.includes(shot.videoId)) variedade -= 1.2;               // mesmo vídeo 2 takes antes/depois
-  if (ctx.usedShots && (shot.parecidos || []).some(id => ctx.usedShots.has(id))) variedade -= 3; // a mesma cena já apareceu
+  if (ctx.usedShots && (shot.parecidos || []).some(id => ctx.usedShots.has(id))) variedade -= 6; // a mesma cena já apareceu
+  // o MESMO MOVIMENTO: outro pedaço da MESMA tomada contínua (sem corte de câmera no meio) que já entrou em outra
+  // parte do roteiro — ex.: o mesmo gesto mostrando a bermuda nos materiais e de novo na regulação térmica
+  if (ctx.usadosVideo && ctx.cortes) {
+    const cs = ctx.cortes[shot.videoId] || [];
+    if ((ctx.usadosVideo[shot.videoId] || []).some(([a, b]) => { const lo = Math.min(shot.start, a), hi = Math.max(shot.end, b); return hi - lo < 8 && !cs.some(c => c > lo + 0.05 && c < hi - 0.05); })) variedade -= 4;
+  }
   const QUADRO = ['close_tecido', 'meio_corpo', 'corpo_inteiro', 'costas', 'lateral'];
   if (ctx.prev && QUADRO.some(q => (shot.tags || []).includes(q) && (ctx.prev.tags || []).includes(q))) variedade -= 0.6; // mesmo enquadramento seguido
   if (ctx.usedShots && ctx.usedShots.has(shot.id)) variedade -= 1.2;
@@ -675,6 +706,7 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
   const shots = videos.flatMap(v => v.shots.map(s => ({ ...s, videoId: v.id, videoName: v.name })));
   const byId = new Map(shots.map(s => [s.id, s])); const F = prepararFluxo(shots);
   if (!Object.keys(locked).length) partirBrindes(slots, shots);
+  const cortes = Object.fromEntries(videos.map(v => [v.id, (v.cuts || []).map(c => typeof c === 'number' ? c : c && (c.t ?? c.time ?? c.at)).filter(Number.isFinite)]));
   const used = {}; const usedShots = new Set(); const plan = new Array(slots.length).fill(null); const videoUse = {};
   const usoK = new Map(); // take → trechos onde já entrou (outro trecho do mesmo take só longe e no máximo 2 vezes)
   const reserva = reservarItens(slots, shots, locked);
@@ -714,15 +746,14 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
     for (const reuso of [false, true]) {
       for (const shot of shots) {
         if (excluir[k] && excluir[k].includes(shot.id)) continue;
-        const outroTrecho = !reuso && usedShots.has(shot.id);
-        if (outroTrecho) {
-          const ks = usoK.get(shot.id) || [];
-          if (!(itemK && !temLivre && literalScore(shot, slot) >= 4 && ks.length < 2 && ks.every(j => Math.abs(j - k) > 8))) continue;
-        }
+        // cada parte do roteiro com um take DIFERENTE: um take já usado (mesmo que outro pedaço dele) só volta na
+        // 2ª passada, quando nenhum take novo cabe nesta fala
+        const outroTrecho = false;
+        if (!reuso && usedShots.has(shot.id)) continue;
         const wins = freeWindows(shot, used, slot.dur, margem);
         if (!wins.length) continue;
         const near = [plan[k - 2], plan[k + 2]].filter(p => p && !p.faltou).map(p => p.videoId);
-        const ctx = { isFirst: k === 0, isLast: k === slots.length - 1, prev: plan[k - 1] && shots.find(s => s.id === plan[k - 1].shotId), prev2: plan[k - 2] && !plan[k - 2].faltou && byId.get(plan[k - 2].shotId), next: plan[k + 1] && shots.find(s => s.id === plan[k + 1].shotId), usedShots, near, videoUse };
+        const ctx = { usadosVideo: used, cortes, isFirst: k === 0, isLast: k === slots.length - 1, prev: plan[k - 1] && shots.find(s => s.id === plan[k - 1].shotId), prev2: plan[k - 2] && !plan[k - 2].faltou && byId.get(plan[k - 2].shotId), next: plan[k + 1] && shots.find(s => s.id === plan[k + 1].shotId), usedShots, near, videoUse };
         const pv = plan[k - 1] && !plan[k - 1].faltou ? { shot: byId.get(plan[k - 1].shotId), out: plan[k - 1].out } : null;
         const nv = plan[k + 1] && !plan[k + 1].faltou ? { shot: byId.get(plan[k + 1].shotId), in: plan[k + 1].in } : null;
         const x = escolherEntradaFluxo(shot, wins, slot, F, pv && pv.shot ? pv : null, nv && nv.shot ? nv : null);
@@ -760,6 +791,13 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
 // peças juntas, a fala ganha uma SEQUÊNCIA RÁPIDA de peças/cores diferentes (uma peça na mão de cada cor, ou a
 // peça vestida em cores diferentes), com cortes dentro do mesmo bloco da legenda — a legenda não muda.
 const RAJADA_MIN = 0.34;
+// quantas peças do produto o take mostra
+export function nPecas(sh) {
+  if (!sh) return 0;
+  if (sh.vis && !sh.claude) return (sh.vis.kit_varias || 0) >= 2.0 ? 2 : 1;
+  const t = sh.tags || [];
+  return Math.max(sh.qtd || 1, t.includes('kit_varias') || t.includes('dobrado_pilha') ? 2 : 1);
+}
 export function multiPecas(sh) {
   if (!sh) return false;
   if (sh.vis && !sh.claude) return (sh.vis.kit_varias || 0) >= 2.0;   // análise local: só quando o kit é bem claro
@@ -794,19 +832,22 @@ function rajadaDeVariantes(plan, slots, shots, byId, { margem = 0.25, excluir = 
     const sl = slots[k], p = plan[k];
     if (!p || p.faltou || p.travado || p.fonte !== 'regras' || sl.rajada) continue;
     const q = pedidoDe(falaVisual(sl)).q; if (!q || q < 2) continue;
-    const sh0 = byId.get(p.shotId); if (!sh0 || multiPecas(sh0)) continue;
+    // "seis bermudas" = SEIS na tela: se o take escolhido mostra menos peças do que a fala diz, completa com outros
+    // takes de peças juntas (cores diferentes) e, se ainda faltar, com variantes de uma peça
+    const sh0 = byId.get(p.shotId); if (!sh0 || nPecas(sh0) >= q) continue;
     const m = Math.min(q, 4, Math.floor(sl.dur / RAJADA_MIN)); if (m < 2) continue;
     const d = sl.dur / m;
     const usedShots = new Set(plan.filter((x, j) => x && !x.faltou && j !== k).map(x => x.shotId));
     const used = {}; plan.forEach((x, j) => { if (x && !x.faltou && j !== k) (used[x.videoId] = used[x.videoId] || []).push([x.in, x.out]); });
     const esc = [sh0], cores = new Set([corDe(sh0)]), vids = new Set([sh0.videoId]);
     const cand = shots.filter(sh => sh.id !== sh0.id && !usedShots.has(sh.id) && !(sh.problemas || []).includes('pessoa_oposta') && !sh.semDesc && !soBrinde(sh)
-      && sh.end - sh.start >= d - 0.01 && !(excluir[k] || []).includes(sh.id)).map(sh => ({ sh, v: variante(sh) })).filter(x => x.v > 0).sort((a, b) => b.v - a.v);
+      && sh.end - sh.start >= d - 0.01 && !(excluir[k] || []).includes(sh.id)).map(sh => ({ sh, v: variante(sh) + 4 * Math.min(nPecas(sh) - 1, q - 1) })).filter(x => x.v > 0).sort((a, b) => b.v - a.v);
+    let soma = nPecas(sh0);
     for (const { sh } of cand) {
-      if (esc.length >= m) break;
+      if (esc.length >= m || (soma >= q && esc.length >= 2)) break;
       const c = corDe(sh); if (cores.has(c) || vids.has(sh.videoId)) continue;
       if (!freeWindows(sh, used, d - 0.01, margem).length) continue;
-      esc.push(sh); cores.add(c); vids.add(sh.videoId);
+      esc.push(sh); cores.add(c); vids.add(sh.videoId); soma += nPecas(sh);
     }
     if (esc.length < 2) continue;
     const n = esc.length, dd = sl.dur / n, novosS = [], novosP = [];
@@ -820,7 +861,7 @@ function rajadaDeVariantes(plan, slots, shots, byId, { margem = 0.25, excluir = 
       if (i > 0) { const w = freeWindows(sh, used, s2.dur - 0.01, margem); x = w.length ? w[0] : sh.start; }
       (used[sh.videoId] = used[sh.videoId] || []).push([x, x + s2.dur]);
       novosP.push({ ...(i === 0 ? p : {}), shotId: sh.id, videoId: sh.videoId, videoName: sh.videoName, in: +x.toFixed(3), out: +(x + s2.dur).toFixed(3), fonte: 'regras',
-        motivo: `Kit de ${q}: nenhum take livre mostra as ${q} peças juntas, então entra uma sequência rápida de variantes (${i + 1}/${n})${sh.desc ? ': ' + sh.desc : ''}` });
+        motivo: `Fala de ${q} peças: nenhum take livre mostra as ${q} juntas, então a fala é completada com ${n} takes de peças/cores diferentes (${i + 1}/${n}, ${nPecas(sh)} peça${nPecas(sh) > 1 ? 's' : ''} neste)${sh.desc ? ': ' + sh.desc : ''}` });
     }
     slots.splice(k, 1, ...novosS); plan.splice(k, 1, ...novosP); mudou = true;
   }

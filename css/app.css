@@ -286,7 +286,7 @@ tr.cur td{background:var(--acc-soft)}
 .qa li:last-child{border-bottom:0}
 .qa .ic{width:22px;height:22px;border-radius:50%;display:grid;place-items:center}
 .qa .ic svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round}
-.qa .ok .ic{background:var(--ok-soft);color:var(--ok)}.qa .warn .ic{background:var(--warn-soft);color:var(--warn)}.qa .bad .ic{background:var(--bad-soft);color:var(--bad)}
+.qa .ok .ic{background:var(--ok-soft);color:var(--ok)}.qa .warn .ic{background:var(--warn-soft);color:var(--warn)}.qa .bad .ic{background:var(--bad-soft);color:var(--bad)}.qa .info .ic{background:var(--line);color:var(--mute)}
 .qa small{display:block;color:var(--mute)}
 .report{display:grid;gap:12px;margin:4px 0 12px}
 .report .kpis{margin:0}
@@ -463,3 +463,15 @@ dialog::backdrop{background:rgba(0,0,0,.55)}
 .vg-vazio h3{margin-bottom:6px}
 @media (max-width:640px){.vg-corte{grid-template-columns:44px 64px 1fr}.vg-img img,.vg-img i{width:64px;height:114px}}
 .pick .usado{display:inline-block;margin-left:4px;padding:0 6px;border-radius:999px;background:var(--p3);color:var(--ink);font-size:11px;font-weight:600}
+/* troca de take colada na linha do tempo, com prévia em vídeo */
+.troca{margin-top:12px;border-top:1px solid var(--line,#e5e5e5);padding-top:10px}
+.troca .row{gap:10px;flex-wrap:wrap;margin-bottom:8px}
+.tcands{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 8px;scroll-snap-type:x proximity}
+.tcand{flex:0 0 112px;display:flex;flex-direction:column;gap:4px;padding:5px;border:1px solid var(--line,#ddd);border-radius:12px;background:var(--card,#fff);text-align:left;cursor:pointer;scroll-snap-align:start;font:inherit;color:inherit}
+.tcand:hover,.tcand:focus-visible{border-color:var(--acc,#6b7d1f);box-shadow:0 0 0 2px color-mix(in srgb,var(--acc,#6b7d1f) 35%,transparent)}
+.tcand.cur{border-color:var(--acc,#6b7d1f);background:color-mix(in srgb,var(--acc,#6b7d1f) 10%,var(--card,#fff));cursor:default}
+.tc-img{position:relative;display:block;aspect-ratio:9/16;border-radius:8px;overflow:hidden;background:#111}
+.tc-img img,.tc-img .vprev{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.tc-l{font-size:12px;line-height:1.25}.tc-d{font-size:11px;line-height:1.25;color:var(--mute,#777);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pick .tc-img{width:100%;margin-bottom:4px}
+@media (prefers-reduced-motion:reduce){.tcand{scroll-snap-type:none}}

@@ -4,7 +4,7 @@
 // que junta a comparação com frases-modelo (zero-shot) e uma sonda linear calibrada em criativos de moda.
 // A nota é relativa ao projeto (z): "este take mostra o bolso mais que os outros". O planner usa essa nota
 // contínua para dar a cada fala o take que mais mostra o que ela cita.
-import { thumbAt } from './video.js?v=23';
+import { thumbAt } from './video.js?v=24';
 
 const PARTES = new Set(['bolso', 'cordao', 'cos', 'fenda', 'tecido']);
 const NOME = { close_tecido: 'close no tecido', corpo_inteiro: 'corpo inteiro', meio_corpo: 'meio corpo', costas: 'de costas', lateral: 'de lado',
@@ -17,7 +17,7 @@ const config = () => cfgP || (cfgP = fetch(new URL('../data/visao.json', import.
 let W = null, seq = 0; const pend = new Map(); let onProg = () => {};
 function worker() {
   if (W) return W;
-  W = new Worker(new URL('./visao-worker.js?v=23', import.meta.url), { type: 'module' });
+  W = new Worker(new URL('./visao-worker.js?v=24', import.meta.url), { type: 'module' });
   W.onmessage = (e) => {
     const m = e.data;
     if (m.type === 'progress') { onProg(m); return; }
@@ -130,6 +130,23 @@ export async function analisarNoNavegador(videos, { publico = 'M', peca = 'short
       BRI[i] = b;
     });
   }
+  // demonstrações (vapor saindo do tecido, gotas de água, escova no tecido): mesma conta, sem virar "só brinde"
+  const DEM = {};
+  if (BR && BR.demos) {
+    const Dm = BR.demos, T = vetores(Dm), NEG = Dm.neg.map(j => T[j]), chaves = Object.keys(Dm.itens);
+    const POS = Object.fromEntries(chaves.map(ch => [ch, Dm.itens[ch].idx.map(j => T[j])]));
+    ok.forEach((i) => {
+      const e = emb[i], vs = [e.full, e.mid, e.top, e.A, e.Amid].filter(Boolean), d = {};
+      const melhor = vs.map(v => Object.fromEntries(chaves.map(ch => [ch, Math.max(...POS[ch].map(t => dot(v, t)))])));
+      const negv = vs.map(v => Math.max(...NEG.map(t => dot(v, t))));
+      for (const ch of chaves) {
+        let m = -9;
+        vs.forEach((v, c) => { let o = negv[c]; for (const k of chaves) if (k !== ch && melhor[c][k] > o) o = melhor[c][k]; m = Math.max(m, melhor[c][ch] - o); });
+        if (m >= Dm.itens[ch].lim) d[ch] = { m: +m.toFixed(4), ok: true };
+      }
+      DEM[i] = d;
+    });
+  }
   let n = 0;
   ok.forEach(i => {
     const { s } = lista[i]; const z = Z[i];
@@ -152,6 +169,8 @@ export async function analisarNoNavegador(videos, { publico = 'M', peca = 'short
     if (bOk.length && semPeca) { tags.length = 0; partes.length = 0; }
     Object.assign(s, { vis: z, tags, partes, qtd: bOk.length && semPeca ? 0 : tags.includes('kit_varias') ? 2 : 1, genero, problemas: oposto ? ['pessoa_oposta'] : [], desc: `${desc} (análise no navegador)`, quadro: 0, local: true });
     if (Object.keys(b).length) s.brinde = b; else delete s.brinde;
+    const dm = DEM[i] || {}; if (Object.keys(dm).length) s.demo = dm; else delete s.demo;
+    if (Object.keys(dm).length) s.desc = s.desc.replace(' (análise no navegador)', `, ${Object.keys(dm).map(k => ({ vapor: 'vapor/fumaça no tecido', agua: 'água no tecido', escova: 'escova no tecido' })[k]).join(', ')} (análise no navegador)`);
     if (bOk.length && semPeca) s.soBrinde = true; else delete s.soBrinde;
     delete s.semDesc; delete s.claude; n++;
   });
