@@ -1,9 +1,9 @@
 // Claude dentro do app (capacidade "sample"): olha as miniaturas dos planos e descreve cada um;
 // depois monta o plano de takes (grupos de 5 blocos, vídeo + segundos exatos), com justificativa por take.
 // Tudo que vem do Claude é validado no código (sem repetição, dentro do trecho limpo, duração certa).
-import { TAGS, PROBLEMAS, PARTES, freeWindows, literalScore, exigencia, anguloDoTake, falaVisual } from './planner.js?v=22';
-import { contactSheet, thumbAt } from './video.js?v=22';
-import { CATEGORIAS } from './text.js?v=22';
+import { TAGS, PROBLEMAS, PARTES, freeWindows, literalScore, exigencia, anguloDoTake, falaVisual } from './planner.js?v=23';
+import { contactSheet, thumbAt } from './video.js?v=23';
+import { CATEGORIAS } from './text.js?v=23';
 
 let _sample;
 export async function getSample() {
@@ -48,7 +48,7 @@ export async function tagShots(videos, { publico = 'M', produto = '', onStep = (
   const lim = await imageLimits(); if (!lim) throw { code: 'images_unavailable' };
   const all = videos.flatMap(v => v.shots.map(s => ({ ...s, v })));
   const perCall = Math.max(1, Math.min(lim.maxCount || 4, 4));
-  const results = {};
+  const results = {}, erros = [];
   const rodada = async (lista, perSheet, extra) => {
     const sheets = [];
     for (let i = 0; i < lista.length; i += perSheet) sheets.push(lista.slice(i, i + perSheet));
@@ -66,9 +66,10 @@ ${ids.join(', ')}
 
 Seja literal e preciso: conte as peças do produto que aparecem, diga as cores e quais partes da peça estão em destaque.
 Responda APENAS um array JSON, um objeto por ID, neste formato:
-[{"id":"V1-S3","desc":"até 14 palavras, em português, dizendo exatamente o que se vê","tags":["..."],"qtd":1,"cores":["preto","bege"],"partes":["bolso"],"cor":"cor principal da peça","genero":"mulher|homem|nenhum","problemas":["..."],"nota":1-5,"caixa":[0.18,0.22,0.84,0.71],"quadro":0}]
+[{"id":"V1-S3","desc":"até 14 palavras, em português, dizendo exatamente o que se vê","tags":["..."],"qtd":1,"cores":["preto","bege"],"partes":["bolso"],"objetos":[],"cor":"cor principal da peça","genero":"mulher|homem|nenhum","problemas":["..."],"nota":1-5,"caixa":[0.18,0.22,0.84,0.71],"quadro":0}]
 
-qtd = quantas peças do produto aparecem juntas (ex.: 3 calças lado a lado = 3; uma pessoa vestindo uma calça = 1).
+qtd = quantas peças do produto aparecem juntas (ex.: 3 calças lado a lado = 3; uma pessoa vestindo uma calça = 1). Se o trecho mostra só um brinde/acessório e NÃO a peça anunciada, qtd = 0.
+objetos = brindes e acessórios que aparecem em destaque além da peça anunciada, em português e curtos (ex.: ["relógio tático"], ["óculos de sol"], ["boné"], ["carteira"], ["garrafa"]); [] se não houver.
 partes possíveis (só as que estão em destaque, em close ou sendo mostradas pela mão): ${Object.keys(PARTES).join(', ')}.
 
 tags possíveis (use só estas, quantas couberem): ${Object.keys(TAGS).join(', ')}.
@@ -76,7 +77,16 @@ problemas possíveis: ${Object.keys(PROBLEMAS).join(', ')} (texto_na_tela = letr
 nota = força visual para anúncio (5 = plano bonito, nítido, peça bem visível e com vida; 1 = fraco).
 caixa = onde está a PEÇA anunciada no 2º quadro da célula (o do meio), como frações da largura e da altura desse quadro: [esquerda, topo, direita, base], de 0 a 1. Ex.: shorts vestido no meio da tela = [0.2,0.25,0.8,0.65]. Se a peça não aparece, use null.
 quadro = em qual dos 2 quadros aparece o que você contou em qtd e partes: 1 = só no primeiro, 2 = só no segundo, 0 = nos dois.`;
-      const ans = await sample.json(prompt, { images: imgs, modelTier: 'default', signal });
+      // um lote que falha (tempo, sobrecarga, resposta fora do formato) tenta de novo uma vez; se ainda falhar, os
+      // outros lotes seguem — só desiste de tudo se NENHUM lote der certo
+      let ans = null;
+      for (let tent = 0; tent < 2 && ans === null; tent++) {
+        try { ans = await sample.json(prompt, { images: imgs, modelTier: 'default', signal }); }
+        catch (e) {
+          if ((signal && signal.aborted) || ['not_granted', 'sampling_disabled', 'session_expired', 'images_unavailable'].includes(e && e.code)) throw e;
+          erros.push(e); if (tent === 0) { onStep('O Claude não respondeu este lote; tentando de novo…'); await new Promise(r => setTimeout(r, 2500)); }
+        }
+      }
       for (const r of Array.isArray(ans) ? ans : []) {
         if (!r || typeof r.id !== 'string' || !ids.includes(r.id)) continue;
         results[r.id] = {
@@ -84,6 +94,7 @@ quadro = em qual dos 2 quadros aparece o que você contou em qtd e partes: 1 = s
           qtd: Math.max(0, Math.min(20, Math.round(+r.qtd) || 0)),
           cores: (Array.isArray(r.cores) ? r.cores : []).map(x => String(x).toLowerCase().slice(0, 20)).slice(0, 5),
           partes: (Array.isArray(r.partes) ? r.partes : []).map(String).filter(p => PARTES[p]),
+          objetos: (Array.isArray(r.objetos) ? r.objetos : []).map(x => String(x).toLowerCase().slice(0, 40)).filter(Boolean).slice(0, 6),
           tags: (Array.isArray(r.tags) ? r.tags : []).map(String).filter(t => TAGS[t]),
           cor: String(r.cor || '').toLowerCase().slice(0, 30),
           genero: ['mulher', 'homem', 'nenhum'].includes(r.genero) ? r.genero : '',
@@ -100,6 +111,7 @@ quadro = em qual dos 2 quadros aparece o que você contou em qtd e partes: 1 = s
   // (trecho sem descrição pode ser de pessoa do outro público ou ter letreiro — não dá pra usar às cegas)
   const faltam = all.filter(s => !results[s.id]);
   if (faltam.length && !(signal && signal.aborted)) await rodada(faltam, 12, true).catch(() => {});
+  if (!Object.keys(results).length && erros.length) throw erros[erros.length - 1];
   return results;
 }
 

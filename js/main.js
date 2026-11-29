@@ -1,21 +1,21 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer } from './text.js?v=22';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=22';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=22';
-import { Montagem, ligarFora } from './podcast-ui.js?v=22';
-import * as asr from './asr.js?v=22';
-import * as ui from './ui.js?v=22';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=22';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=22';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=22';
-import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=22';
-import * as el from './eleven.js?v=22';
-import * as gem from './gemini.js?v=22';
-import { renderVideo, stickerTimeline } from './render.js?v=22';
-import { valorPorMenos } from './mov.js?v=22';
-import { Preview } from './preview.js?v=22';
-import { renderTimeline, setPlayhead } from './timeline.js?v=22';
-import { makeZip } from './zip.js?v=22';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer } from './text.js?v=23';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=23';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=23';
+import { Montagem, ligarFora } from './podcast-ui.js?v=23';
+import * as asr from './asr.js?v=23';
+import * as ui from './ui.js?v=23';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=23';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=23';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=23';
+import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=23';
+import * as el from './eleven.js?v=23';
+import * as gem from './gemini.js?v=23';
+import { renderVideo, stickerTimeline } from './render.js?v=23';
+import { valorPorMenos } from './mov.js?v=23';
+import { Preview } from './preview.js?v=23';
+import { renderTimeline, setPlayhead } from './timeline.js?v=23';
+import { makeZip } from './zip.js?v=23';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -620,12 +620,42 @@ segInit('quemAnalisa', () => {
   if (feitoPor && feitoPor !== quer) toast(quer === 'claude' ? 'Para o Claude descrever os takes, clique em "Descrever os takes" (ou "Analisar de novo").' : 'Para analisar no navegador, clique em "Descrever os takes".', '');
 });
 async function descrever() {
+  let falhaClaude = '';
   if (comClaude()) {
-    try { await tagNow(); if (S.videos.some(v => v.shots.some(s => s.claude))) return; }
-    catch (e) { if (e && e.code === 'cancelled') throw e; toast('O Claude não respondeu agora; analisando os takes no navegador.', ''); }
+    try { await tagNow(); if (S.videos.some(v => v.shots.some(s => s.claude))) return; falhaClaude = 'o Claude não devolveu nenhuma descrição'; }
+    catch (e) { if (e && e.code === 'cancelled') throw e; falhaClaude = errorText(e); }
   }
   await visaoNow();
+  // o motivo da falha fica à vista (antes sumia atrás da mensagem da análise no navegador)
+  if (falhaClaude) {
+    const m = `O Claude falhou (${falhaClaude.replace(/\.$/, '')}), então analisei no navegador. Use "Testar o Claude" para ver o motivo.`;
+    status('stVid', m, 'warn'); toast(m, 'warn'); $('quemNota').textContent = m;
+  }
 }
+// "Testar o Claude": senha → site → API → resposta, com uma imagem pequena (testa também o envio de imagens)
+async function testarClaude() {
+  const b = $('btnTestClaude'); b.disabled = true; const t0 = performance.now();
+  $('quemNota').textContent = 'Testando o Claude…';
+  try {
+    const c = document.createElement('canvas'); c.width = c.height = 48; const g = c.getContext('2d'); g.fillStyle = '#d00000'; g.fillRect(0, 0, 48, 48);
+    const img = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9));
+    let r;
+    if (window.__estudioWeb && window.__estudioWeb.testarClaude) r = await window.__estudioWeb.testarClaude(img);
+    else {
+      const sm = await getSample(); if (!sm) throw { code: 'not_granted' };
+      const lim = await imageLimits();
+      const x = await sm('Teste de conexão do Estúdio de Criativos. Responda só com a palavra ok e, se houver imagem, a cor dela.', lim ? { images: [img] } : {});
+      r = { ok: true, text: x.text, ms: performance.now() - t0, semImagem: !lim };
+    }
+    if (!r || !r.ok) throw new Error(r && r.erro || 'sem resposta');
+    const m = `Claude funcionando${r.modelo ? ` (${r.modelo})` : ''}: respondeu em ${num((r.ms || performance.now() - t0) / 1000, 1)} s${r.semImagem ? ', mas aqui ele não recebe imagens' : ' e leu a imagem de teste'}.`;
+    if (!aiImages) { aiOk = !!(await getSample()); aiImages = !!(await imageLimits()); chip('chipAi', aiImages ? 'Claude ok' : aiOk ? 'Claude: só texto' : 'Seleção local', true); }
+    quemAnalisaTxt(); $('quemNota').textContent = m; toast(m, 'ok');
+  } catch (e) {
+    const m = 'O Claude não respondeu: ' + (e && e.message ? e.message : errorText(e)); $('quemNota').textContent = m; toast(m, 'err');
+  } finally { b.disabled = false; }
+}
+$('btnTestClaude').addEventListener('click', () => testarClaude());
 $('btnTag').addEventListener('click', () => descrever().catch(() => {}));
 $('btnTagClaude').addEventListener('click', () => tagNow().catch(() => {}));
 // Sem o Claude (site sem chave): os takes são analisados no próprio navegador, para a seleção saber o que
@@ -686,13 +716,18 @@ function lockedFromPlan(except = new Set()) {
 function resumoItens(porClaude) {
   const ks = S.slots.map((x, k) => [x, k]).filter(([x]) => exigencia(falaVisual(x)).itens.length && !(x.rajada && x.rajada.i > 0));
   const nRaj = S.slots.filter(x => x.rajada && x.rajada.i === 0).length;
+  // brindes citados: qual tem take e qual não tem imagem nos vídeos
+  const todosB = S.videos.flatMap(v => v.shots.map(x => ({ ...x, videoId: v.id })));
+  const bCit = [...new Set(S.slots.flatMap(x => exigencia(falaVisual(x)).itens.filter(i => i.tipo === 'brinde').map(i => i.chave)))];
+  const bSem = bCit.filter(ch => !todosB.some(x => mostraBrinde(x, ch)));
+  const brTxt = bCit.length ? ` Brindes citados: ${bCit.map(ch => BRINDES[ch].nome).join(', ')}${bSem.length ? `; sem imagem nos vídeos: ${bSem.map(ch => BRINDES[ch].nome).join(', ')} (envie um vídeo do brinde)` : ', cada um com o seu take'}.` : '';
   const raj = nRaj ? ` ${nRaj === 1 ? 'Uma fala de kit virou' : nRaj + ' falas de kit viraram'} sequência rápida de variantes (nenhum take livre mostra as peças juntas).` : '';
-  if (!porClaude) return `${ks.length} trechos citam um item (material, detalhe, quantidade, prova) e cada um ganhou o seu take.${raj} A análise no navegador é uma estimativa: com "Com o Claude" ligado em Vídeos e takes, a descrição de cada take fica mais exata.`;
+  if (!porClaude) return `${ks.length} trechos citam um item (material, detalhe, quantidade, prova, brinde) e cada um ganhou o seu take.${raj}${brTxt} A análise no navegador é uma estimativa: com "Com o Claude" ligado em Vídeos e takes, a descrição de cada take fica mais exata.`;
   const todos = S.videos.flatMap(v => v.shots.map(s => ({ ...s, videoId: v.id }))).filter(sh => !(sh.problemas || []).includes('pessoa_oposta'));
   const ruins = ks.filter(([x, k]) => { if (x.rajada) return false; const p = S.plan[k], sv = p && !p.faltou ? shotById(p.shotId) : null; return !sv || literalScore(sv.s, x) < 3; });
   const semImagem = ruins.filter(([x]) => !todos.some(sh => literalScore(sh, x) >= 3));
   const nome = ([x]) => '“' + String(x.fala || '').replace(/[.,!?;:…]+$/, '').trim() + '”';
-  let t = `${ks.length} trechos citam um item (material, detalhe, quantidade, prova); ${ks.length - ruins.length} mostram exatamente o que a fala diz.${raj}`;
+  let t = `${ks.length} trechos citam um item (material, detalhe, quantidade, prova, brinde); ${ks.length - ruins.length} mostram exatamente o que a fala diz.${raj}${brTxt}`;
   if (semImagem.length) t += ` ${semImagem.length} sem nenhuma imagem disso nos vídeos (${semImagem.slice(0, 4).map(nome).join(', ')}${semImagem.length > 4 ? '…' : ''}): entrou o take mais próximo.`;
   const resto = ruins.length - semImagem.length;
   if (resto) t += ` ${resto} com o take certo já usado num trecho mais importante (${ruins.filter(r => !semImagem.includes(r)).slice(0, 3).map(nome).join(', ')}).`;
@@ -790,6 +825,7 @@ function cortesDoPlano() {
       if (it.tipo === 'tamanho' && ang === 'close') faltas.push('a fala cita os tamanhos e o take é um close (mostre a peça vestida de corpo inteiro)');
       if (it.tipo === 'cor' && !((sh.cores || []).concat(sh.cor || []).join(' ').includes(it.chave))) faltas.push(`a fala cita ${it.chave} e o take não mostra`);
       if (it.tipo === 'parte' && !(sh.partes || []).includes(it.chave)) faltas.push(`a fala cita ${PARTES[it.chave] || it.chave} e o take não mostra isso em destaque`);
+      if (it.tipo === 'brinde' && !mostraBrinde(sh, it.chave)) faltas.push(`a fala cita o brinde (${BRINDES[it.chave].nome}) e o take não mostra o brinde`);
       if (it.tipo === 'prova' && !(sh.tags || []).includes(it.chave === 'estica' ? 'esticando' : 'amassando')) faltas.push(it.chave === 'estica' ? 'a fala fala de resistência/elasticidade e o take não mostra as mãos puxando o tecido' : 'a fala diz que não amassa e o take não mostra a mão amassando/alisando');
     }
     if (ex.itens.length > 1 && ex.itens.every(i => i.tipo === ex.itens[0].tipo) && ex.itens[0].tipo !== 'qtd') faltas.push(`${ex.itens.length} itens no mesmo bloco de legenda: divida o bloco para cada um ganhar o seu take`);
@@ -797,7 +833,7 @@ function cortesDoPlano() {
     // o porquê em português claro: o motivo do Claude, ou o que a fala pede e o take entrega
     let porque = (p && p.motivo) || '';
     if (sh && (!porque || /mant[eé]m a escolha|pelas regras/i.test(porque))) {
-      const bate = ex.itens.filter(i => (i.tipo === 'qtd' && sh.qtd === +i.chave.slice(3)) || (i.tipo === 'cor' && (sh.cores || []).concat(sh.cor || []).join(' ').includes(i.chave)) || (i.tipo === 'parte' && (sh.partes || []).includes(i.chave)) || ((i.tipo === 'material' || i.tipo === 'textura') && ang === 'close') || (i.tipo === 'caimento' && ang !== 'close') || (i.tipo === 'tamanho' && ang === 'aberto') || (i.tipo === 'prova' && (sh.tags || []).includes(i.chave === 'estica' ? 'esticando' : 'amassando')) || i.tipo === 'look');
+      const bate = ex.itens.filter(i => (i.tipo === 'qtd' && sh.qtd === +i.chave.slice(3)) || (i.tipo === 'cor' && (sh.cores || []).concat(sh.cor || []).join(' ').includes(i.chave)) || (i.tipo === 'parte' && (sh.partes || []).includes(i.chave)) || ((i.tipo === 'material' || i.tipo === 'textura') && ang === 'close') || (i.tipo === 'caimento' && ang !== 'close') || (i.tipo === 'tamanho' && ang === 'aberto') || (i.tipo === 'prova' && (sh.tags || []).includes(i.chave === 'estica' ? 'esticando' : 'amassando')) || (i.tipo === 'brinde' && mostraBrinde(sh, i.chave)) || i.tipo === 'look');
       const r = [];
       if (bate.length) r.push('mostra o que a fala cita: ' + bate.map(i => i.rotulo).join(', '));
       else if (ex.textura && ang === 'close') r.push('a fala fala do tecido e o take é um close');
@@ -974,7 +1010,7 @@ function renderBoard() {
     const alts = sv ? (p.alts || []).map((a, i) => { const x = shotById(a.shotId); return x ? `<button class="alt" data-alt="${k}:${i}" aria-label="Usar a alternativa ${esc(a.shotId)} no take ${k + 1}, nota ${a.nota}"><img src="${thumbAt(x.v, a.in + sl.dur / 2) || ''}" alt=""><span>${a.nota}</span></button>` : ''; }).join('') : '';
     out.push(`<div class="slot ${cls}" role="listitem" tabindex="0" data-k="${k}" aria-selected="${k === S.selK}" aria-label="${esc(`Take ${k + 1}: ${sl.fala}. ${sv ? `Nota ${p.nota}, confiança ${NIVEL_TXT[nivel].toLowerCase()} (${p.conf}%), escolha: ${fl}` : 'sem vídeo'}`)}">
       <div><span class="k">T${k + 1}</span><span class="t">${num(sl.t0)}–${num(sl.t1)} s</span><span class="t">${num(sl.dur)} s</span></div>
-      <div><div class="fala">${marcarPistas(sl.fala)}${sl.rajada ? ` <span class="mute">· variante ${sl.rajada.i + 1} de ${sl.rajada.n}</span>` : ''}</div><span class="why">${esc(sv ? (p.motivo || '') : (p && p.motivo) || 'Sem take limpo que caiba aqui.')}</span></div>
+      <div><div class="fala">${marcarPistas(sl.fala)}${sl.rajada ? ` <span class="mute">· variante ${sl.rajada.i + 1} de ${sl.rajada.n}</span>` : ''}${sl.brindeParte ? ` <span class="mute">· brinde: ${esc(BRINDES[sl.brindeParte] ? BRINDES[sl.brindeParte].nome : sl.brindeParte)}</span>` : ''}${sl.continua ? ' <span class="mute">· continuação</span>' : ''}</div><span class="why">${esc(sv ? (p.motivo || '') : (p && p.motivo) || 'Sem take limpo que caiba aqui.')}</span></div>
       <div class="pk">${sv ? `<img src="${thumbAt(sv.v, p.in + sl.dur / 2) || ''}" alt=""><div class="vid"><b>${esc(p.shotId)}</b>${esc(sv.v.name.replace(/\.[a-z0-9]+$/i, '').slice(0, 22))} · ${num(p.in, 1)} s<br><span class="src ${fk}">${esc(fl)}</span>${p.travado ? ' <span class="src"><svg aria-hidden="true"><use href="#i-pin"/></svg>travado</span>' : ''}</div>` : '<b>faltou</b>'}</div>
       <div class="ringc">${sv ? `<div class="ring ${p.nota >= 75 ? '' : p.nota >= 50 ? 'mid' : 'low'}" style="--v:${p.nota}" title="Nota ${p.nota} de 100"><b>${p.nota}</b></div><span class="conf ${nivel}"><svg aria-hidden="true"><use href="#${NIVEL_ICO[nivel]}"/></svg>${p.conf}%</span>` : ''}</div>
       <div class="alts">${alts}</div></div>`);

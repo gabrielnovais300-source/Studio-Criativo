@@ -28,7 +28,9 @@
   // chamada às funções do site, com a senha; se a senha faltar ou estiver errada, pergunta uma vez
   async function api(nome, corpo, { binario = false, signal } = {}) {
     for (let tentativa = 0; tentativa < 2; tentativa++) {
-      const r = await fetch('/api/' + nome, { method: 'POST', headers: { 'content-type': 'application/json', 'x-acesso': lerSenha() }, body: JSON.stringify(corpo), signal });
+      let r;
+      try { r = await fetch('/api/' + nome, { method: 'POST', headers: { 'content-type': 'application/json', 'x-acesso': encodeURIComponent(lerSenha()) }, body: JSON.stringify(corpo), signal }); }
+      catch (e) { if (e && e.name === 'AbortError') throw e; const x = new Error('Sem conexão com o site (' + (e && e.message ? e.message : e) + ').'); x.code = 'server'; throw x; }
       if (r.status === 401 && tentativa === 0) {
         const s = await pedirSenha(lerSenha() ? 'A senha guardada não confere. Digite a senha definida na Vercel (variável ACESSO).' : 'Para usar o Claude e o ElevenLabs neste site, digite a senha definida na Vercel (variável ACESSO).');
         if (!s) { const e = new Error('Sem a senha de acesso do estúdio.'); e.code = 'not_granted'; throw e; }
@@ -36,7 +38,9 @@
       }
       if (!r.ok) {
         let m = ''; try { const j = await r.json(); m = j.erro || j.error || ''; } catch {}
-        const e = new Error(m || `Falha ${r.status}`); e.code = r.status === 429 ? 'rate_limited' : r.status === 413 ? 'prompt_too_large' : 'server'; throw e;
+        if (!m && r.status === 504) m = 'O site demorou demais para responder (tempo esgotado na Vercel).';
+        if (r.status === 401) m = 'Senha de acesso do estúdio não confere (variável ACESSO na Vercel).';
+        const e = new Error(m || `Falha ${r.status}`); e.code = r.status === 429 ? 'rate_limited' : r.status === 413 ? 'prompt_too_large' : 'server'; e.status = r.status; throw e;
       }
       return binario ? await r.arrayBuffer() : await r.json();
     }
@@ -76,7 +80,12 @@
       return { status: 'saved' };
     },
   };
-  window.__estudioWeb = { status, api };
+  // teste de ponta a ponta: senha → função do site → API do Claude (com uma imagem pequena)
+  async function testarClaude(imagem) {
+    const st = await status; if (!st.claude) return { ok: false, erro: st.senha === false ? 'Falta a variável ACESSO na Vercel.' : 'Falta a variável ANTHROPIC_API_KEY na Vercel.' };
+    try { return await api('claude', { teste: true, imagens: await imagens(imagem ? [imagem] : []) }); } catch (e) { return { ok: false, erro: e.message || String(e) }; }
+  }
+  window.__estudioWeb = { status, api, testarClaude };
   window.claude = {
     use: async (nome) => {
       const st = await status;

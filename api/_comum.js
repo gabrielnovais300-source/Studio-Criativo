@@ -9,7 +9,8 @@ export const temSenha = () => !!process.env.ACESSO;
 export function exigirSenha(req, res) {
   const certa = process.env.ACESSO || '';
   if (!certa) { res.status(503).json({ erro: 'Defina a variável ACESSO (senha do estúdio) no projeto da Vercel para liberar o Claude e o ElevenLabs.' }); return false; }
-  const veio = String(req.headers['x-acesso'] || '');
+  // a página manda a senha codificada (pode ter acento ou ç, que não cabem num cabeçalho HTTP)
+  let veio = String(req.headers['x-acesso'] || ''); try { veio = decodeURIComponent(veio); } catch {}
   const a = crypto.createHash('sha256').update(veio).digest(), b = crypto.createHash('sha256').update(certa).digest();
   if (!crypto.timingSafeEqual(a, b)) { res.status(401).json({ erro: 'Senha de acesso inválida.' }); return false; }
   return true;

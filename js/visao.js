@@ -4,7 +4,7 @@
 // que junta a comparação com frases-modelo (zero-shot) e uma sonda linear calibrada em criativos de moda.
 // A nota é relativa ao projeto (z): "este take mostra o bolso mais que os outros". O planner usa essa nota
 // contínua para dar a cada fala o take que mais mostra o que ela cita.
-import { thumbAt } from './video.js?v=22';
+import { thumbAt } from './video.js?v=23';
 
 const PARTES = new Set(['bolso', 'cordao', 'cos', 'fenda', 'tecido']);
 const NOME = { close_tecido: 'close no tecido', corpo_inteiro: 'corpo inteiro', meio_corpo: 'meio corpo', costas: 'de costas', lateral: 'de lado',
@@ -17,7 +17,7 @@ const config = () => cfgP || (cfgP = fetch(new URL('../data/visao.json', import.
 let W = null, seq = 0; const pend = new Map(); let onProg = () => {};
 function worker() {
   if (W) return W;
-  W = new Worker(new URL('./visao-worker.js?v=22', import.meta.url), { type: 'module' });
+  W = new Worker(new URL('./visao-worker.js?v=23', import.meta.url), { type: 'module' });
   W.onmessage = (e) => {
     const m = e.data;
     if (m.type === 'progress') { onProg(m); return; }
@@ -49,6 +49,14 @@ export function pecaDaFala(texto) {
   if (primeiro) pts[primeiro] += 1.5;
   let best = 'shorts', bv = 0; for (const [k, v] of Object.entries(pts)) if (v > bv) { bv = v; best = k; }
   return best;
+}
+// BRINDES (relógio, óculos, boné…): frases-modelo em inglês, já transformadas em vetores do mesmo SigLIP. Roda em
+// toda análise: se a narração citar um brinde, o take dele já está identificado.
+let brP = null;
+const brindesCfg = () => brP || (brP = fetch(new URL('../data/brindes.json', import.meta.url)).then(r => r.ok ? r.json() : null).catch(() => null));
+function vetores(d) {
+  const bin = atob(d.q), q = new Int8Array(bin.length); for (let i = 0; i < bin.length; i++) q[i] = (bin.charCodeAt(i) << 24) >> 24;
+  return d.esc.map((e, j) => { const v = new Float32Array(d.dim); let n = 0; for (let k = 0; k < d.dim; k++) { v[k] = q[j * d.dim + k] * e; n += v[k] * v[k]; } n = Math.sqrt(n) || 1; for (let k = 0; k < d.dim; k++) v[k] /= n; return v; });
 }
 let pecasP = null;
 const pecasCfg = () => pecasP || (pecasP = fetch(new URL('../data/visao-pecas.json', import.meta.url)).then(r => r.ok ? r.json() : null).catch(() => null));
@@ -103,19 +111,48 @@ export async function analisarNoNavegador(videos, { publico = 'M', peca = 'short
     const comb = zs(ok.map((i, j) => wz * zz[j] + (zp ? wp * zp[j] : 0)));
     ok.forEach((i, j) => { (Z[i] = Z[i] || {})[a] = +comb[j].toFixed(3); });
   }
+  // brindes: margem = a frase do brinde contra as de roupa E as dos outros brindes (relógio ≠ pulseira), no melhor recorte
+  const BR = await brindesCfg(), BRI = {};
+  if (BR) {
+    const T = vetores(BR), NEG = BR.neg.map(j => T[j]), chaves = Object.keys(BR.itens);
+    const POS = Object.fromEntries(chaves.map(ch => [ch, BR.itens[ch].idx.map(j => T[j])]));
+    ok.forEach((i, j) => {
+      const e = emb[i], vs = [e.full, e.mid, e.top, e.A, e.Amid].filter(Boolean), b = {};
+      const melhor = vs.map(v => Object.fromEntries(chaves.map(ch => [ch, Math.max(...POS[ch].map(t => dot(v, t)))])));
+      const negv = vs.map(v => Math.max(...NEG.map(t => dot(v, t))));
+      for (const ch of chaves) {
+        let m = -9;
+        const irm = new Set(BR.itens[ch].irmaos || []);   // boné × chapéu, bolsa × ecobag… não competem entre si
+        vs.forEach((v, c) => { let o = negv[c]; for (const k of chaves) if (k !== ch && !irm.has(k) && melhor[c][k] > o) o = melhor[c][k]; m = Math.max(m, melhor[c][ch] - o); });
+        const lim = BR.itens[ch].lim;
+        if (m >= lim - 0.015) b[ch] = { m: +m.toFixed(4), ok: m >= lim };
+      }
+      BRI[i] = b;
+    });
+  }
   let n = 0;
   ok.forEach(i => {
     const { s } = lista[i]; const z = Z[i];
-    const tags = Object.keys(z).filter(a => !PARTES.has(a) && z[a] >= C.atributos[a].z);
-    const partes = Object.keys(z).filter(a => PARTES.has(a) && z[a] >= C.atributos[a].z);
+    const tags = Object.keys(z).filter(a => C.atributos[a] && !PARTES.has(a) && z[a] >= C.atributos[a].z);
+    const partes = Object.keys(z).filter(a => C.atributos[a] && PARTES.has(a) && z[a] >= C.atributos[a].z);
     if (tags.includes('esticando') && !tags.includes('mao_no_tecido')) tags.push('mao_no_tecido');
     // homem só quando a sonda E a comparação com as frases concordam; close sem pessoa = ninguém
     const h = homem[i] || { sonda: -1, zero: -1 };
     const semPessoa = z.close_tecido >= 1.5 && (z.corpo_inteiro || 0) < 0.5 && h.zero < 0.02;
     const genero = semPessoa ? 'nenhum' : h.sonda >= 0 && h.zero >= -0.005 ? 'homem' : 'mulher';
     const oposto = genero !== 'nenhum' && (publico === 'H') !== (genero === 'homem');
-    const desc = [...tags, ...partes].map(a => NOME[a] || a).join(', ') || 'peça vestida';
-    Object.assign(s, { vis: z, tags, partes, qtd: tags.includes('kit_varias') ? 2 : 1, genero, problemas: oposto ? ['pessoa_oposta'] : [], desc: `${desc} (análise no navegador)`, quadro: 0, local: true });
+    // brinde na tela: a nota do brinde entra no vis (b_relogio…); "só o brinde" = sem a peça vestida nem tecido de perto
+    const b = BRI[i] || {}, bOk = Object.keys(b).filter(ch => b[ch].ok);
+    for (const ch of Object.keys(b)) z['b_' + ch] = +(b[ch].m * 40).toFixed(3);
+    // só o brinde: ninguém vestindo a peça e, se parecer "close", o brinde bem claro (um relógio de perto também é close)
+    const mMax = Math.max(-9, ...bOk.map(ch => b[ch].m - BR.itens[ch].lim));
+    const semPeca = Math.max(z.corpo_inteiro || 0, z.meio_corpo || 0) < 0.4 && ((z.close_tecido || 0) < 0.4 || mMax >= 0.03);
+    const nomesB = bOk.map(ch => BR.nomes && BR.nomes[ch] || ch);
+    const desc = (bOk.length && semPeca ? ['brinde: ' + nomesB.join(', ')] : [...(bOk.length ? ['brinde: ' + nomesB.join(', ')] : []), ...[...tags, ...partes].map(a => NOME[a] || a)]).join(', ') || 'peça vestida';
+    if (bOk.length && semPeca) { tags.length = 0; partes.length = 0; }
+    Object.assign(s, { vis: z, tags, partes, qtd: bOk.length && semPeca ? 0 : tags.includes('kit_varias') ? 2 : 1, genero, problemas: oposto ? ['pessoa_oposta'] : [], desc: `${desc} (análise no navegador)`, quadro: 0, local: true });
+    if (Object.keys(b).length) s.brinde = b; else delete s.brinde;
+    if (bOk.length && semPeca) s.soBrinde = true; else delete s.soBrinde;
     delete s.semDesc; delete s.claude; n++;
   });
   return { n, total: lista.length };
