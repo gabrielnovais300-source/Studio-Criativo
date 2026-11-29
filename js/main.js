@@ -1,21 +1,21 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer } from './text.js?v=24';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=24';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=24';
-import { Montagem, ligarFora } from './podcast-ui.js?v=24';
-import * as asr from './asr.js?v=24';
-import * as ui from './ui.js?v=24';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=24';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=24';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=24';
-import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=24';
-import * as el from './eleven.js?v=24';
-import * as gem from './gemini.js?v=24';
-import { renderVideo, stickerTimeline } from './render.js?v=24';
-import { valorPorMenos } from './mov.js?v=24';
-import { Preview } from './preview.js?v=24';
-import { renderTimeline, setPlayhead } from './timeline.js?v=24';
-import { makeZip } from './zip.js?v=24';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer } from './text.js?v=25';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=25';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=25';
+import { Montagem, ligarFora } from './podcast-ui.js?v=25';
+import * as asr from './asr.js?v=25';
+import * as ui from './ui.js?v=25';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=25';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=25';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=25';
+import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=25';
+import * as el from './eleven.js?v=25';
+import * as gem from './gemini.js?v=25';
+import { renderVideo, stickerTimeline } from './render.js?v=25';
+import { valorPorMenos } from './mov.js?v=25';
+import { Preview } from './preview.js?v=25';
+import { renderTimeline, setPlayhead } from './timeline.js?v=25';
+import { makeZip } from './zip.js?v=25';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));

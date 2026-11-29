@@ -3,7 +3,7 @@
 // Regras tiradas dos criativos de referência (ver "Padrão"): take ~1–1,6 s, corte em início de palavra,
 // o take que ilustra uma palavra-chave entra no começo do bloco que a contém (0–0,35 s antes dela),
 // gancho com o plano mais forte, CTA com o produto de frente.
-import { categoriasDaFala } from './text.js?v=24';
+import { categoriasDaFala } from './text.js?v=25';
 
 export const TAGS = {
   corpo_inteiro: 'corpo inteiro', meio_corpo: 'meio corpo', close_tecido: 'close no tecido', mao_no_tecido: 'mão no tecido',
@@ -559,10 +559,7 @@ export function scoreParts(shot, slot, ctx) {
   if (ctx.usedShots && (shot.parecidos || []).some(id => ctx.usedShots.has(id))) variedade -= 6; // a mesma cena já apareceu
   // o MESMO MOVIMENTO: outro pedaço da MESMA tomada contínua (sem corte de câmera no meio) que já entrou em outra
   // parte do roteiro — ex.: o mesmo gesto mostrando a bermuda nos materiais e de novo na regulação térmica
-  if (ctx.usadosVideo && ctx.cortes) {
-    const cs = ctx.cortes[shot.videoId] || [];
-    if ((ctx.usadosVideo[shot.videoId] || []).some(([a, b]) => { const lo = Math.min(shot.start, a), hi = Math.max(shot.end, b); return hi - lo < 8 && !cs.some(c => c > lo + 0.05 && c < hi - 0.05); })) variedade -= 4;
-  }
+  if (mesmaTomada(shot, ctx.usadosVideo, ctx.cortes)) variedade -= 4;
   const QUADRO = ['close_tecido', 'meio_corpo', 'corpo_inteiro', 'costas', 'lateral'];
   if (ctx.prev && QUADRO.some(q => (shot.tags || []).includes(q) && (ctx.prev.tags || []).includes(q))) variedade -= 0.6; // mesmo enquadramento seguido
   if (ctx.usedShots && ctx.usedShots.has(shot.id)) variedade -= 1.2;
@@ -570,6 +567,20 @@ export function scoreParts(shot, slot, ctx) {
   variedade -= 0.7 * uso; if (ctx.videoUse && !uso) variedade += 0.4;
   return { fala, visual, vida, variedade };
 }
+// O MESMO MOVIMENTO: o trecho [x0, x1] do vídeo cru continua (ou antecede) um trecho já usado — mesma tomada
+// contínua (nenhum corte de câmera entre os dois) e a menos de 4 s de distância no vídeo cru
+export function mesmoMovimento(videoId, x0, x1, usados, cortes) {
+  if (!usados || !cortes) return false;
+  const cs = cortes[videoId] || [];
+  return (usados[videoId] || []).some(([a, b]) => {
+    const g0 = Math.min(b, x1), g1 = Math.max(a, x0);            // o intervalo entre os dois (g1 < g0 se encostam)
+    if (g1 - g0 >= 4) return false;
+    const lo = Math.min(g0, g1), hi = Math.max(g0, g1);
+    return !cs.some(c => c > lo - 0.05 && c < hi + 0.05);
+  });
+}
+export const mesmaTomada = (shot, usados, cortes) => mesmoMovimento(shot.videoId, shot.start, shot.end, usados, cortes);
+export const cortesDe = videos => Object.fromEntries(videos.map(v => [v.id, (v.cuts || []).map(c => typeof c === 'number' ? c : c && (c.t ?? c.time ?? c.at)).filter(Number.isFinite)]));
 export function scoreShot(shot, slot, ctx) { const p = scoreParts(shot, slot, ctx); return p.fala + p.visual + p.vida + p.variedade; }
 // nota de 0 a 100 = 50 + 6 × pontos (as partes somam exatamente a nota mostrada)
 export const PESO_NOTA = 6;
@@ -706,7 +717,7 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
   const shots = videos.flatMap(v => v.shots.map(s => ({ ...s, videoId: v.id, videoName: v.name })));
   const byId = new Map(shots.map(s => [s.id, s])); const F = prepararFluxo(shots);
   if (!Object.keys(locked).length) partirBrindes(slots, shots);
-  const cortes = Object.fromEntries(videos.map(v => [v.id, (v.cuts || []).map(c => typeof c === 'number' ? c : c && (c.t ?? c.time ?? c.at)).filter(Number.isFinite)]));
+  const cortes = cortesDe(videos);
   const used = {}; const usedShots = new Set(); const plan = new Array(slots.length).fill(null); const videoUse = {};
   const usoK = new Map(); // take → trechos onde já entrou (outro trecho do mesmo take só longe e no máximo 2 vezes)
   const reserva = reservarItens(slots, shots, locked);
@@ -743,14 +754,20 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
     // mostra o item, longe (9+ trechos) do outro uso e no máximo 2 vezes — os seus criativos nunca repetem perto
     const temLivre = itemK && shots.some(sh => !usedShots.has(sh.id) && !(sh.problemas || []).includes('pessoa_oposta') && !(sh.parecidos || []).some(id => usedShots.has(id)) && sh.end - sh.start >= slot.dur - 0.01 && literalScore(sh, slot) >= 3 && !(reserva.has(sh.id) && reserva.get(sh.id) !== k && !plan[reserva.get(sh.id)]));
     const recentes = []; for (let j = k - 6; j <= k + 6; j++) if (j !== k && plan[j] && !plan[j].faltou) recentes.push({ d: Math.abs(j - k), p: plan[j], s: byId.get(plan[j].shotId) });
-    for (const reuso of [false, true]) {
+    // 1ª passada: take inédito e que NÃO é o mesmo movimento de um já usado (mesma tomada contínua ou cena quase
+    // igual) — a não ser que seja o take que mostra o item que a fala cita; 2ª: aceita o mesmo movimento; 3ª: reuso
+    for (const [reuso, relaxa] of [[false, false], [false, true], [true, true]]) {
       for (const shot of shots) {
         if (excluir[k] && excluir[k].includes(shot.id)) continue;
         // cada parte do roteiro com um take DIFERENTE: um take já usado (mesmo que outro pedaço dele) só volta na
-        // 2ª passada, quando nenhum take novo cabe nesta fala
+        // última passada, quando nenhum take novo cabe nesta fala
         const outroTrecho = false;
         if (!reuso && usedShots.has(shot.id)) continue;
-        const wins = freeWindows(shot, used, slot.dur, margem);
+        const doItem = itemK && literalScore(shot, slot) >= 3;
+        if (!relaxa && !doItem && (shot.parecidos || []).some(id => usedShots.has(id))) continue;
+        let wins = freeWindows(shot, used, slot.dur, margem);
+        // 1ª passada: só janelas que não continuam o movimento de um trecho já usado (o take do item citado passa)
+        if (!relaxa && !doItem) wins = wins.filter(x => !mesmoMovimento(shot.videoId, x, x + slot.dur, used, cortes));
         if (!wins.length) continue;
         const near = [plan[k - 2], plan[k + 2]].filter(p => p && !p.faltou).map(p => p.videoId);
         const ctx = { usadosVideo: used, cortes, isFirst: k === 0, isLast: k === slots.length - 1, prev: plan[k - 1] && shots.find(s => s.id === plan[k - 1].shotId), prev2: plan[k - 2] && !plan[k - 2].faltou && byId.get(plan[k - 2].shotId), next: plan[k + 1] && shots.find(s => s.id === plan[k + 1].shotId), usedShots, near, videoUse };
@@ -777,10 +794,10 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
     if (best.outroTrecho) extra.outroTrecho = true;
     take(k, best.shot, best.x, 'regras', explain(best.shot, slot, k, slots.length) + (best.reuso ? ' · faltaram takes novos: reusa outro trecho deste take' : ''), extra);
   }
-  if (F) refinarFluxo(plan, slots, shots, byId, F, { margem, excluir });
-  trocarPorConteudo(plan, slots, shots, byId, F, { margem, excluir });
+  if (F) refinarFluxo(plan, slots, shots, byId, F, { margem, excluir, cortes });
+  trocarPorConteudo(plan, slots, shots, byId, F, { margem, excluir, cortes });
   ajustarBordas(plan, slots, shots, byId, { margem });
-  rajadaDeVariantes(plan, slots, shots, byId, { margem, excluir });
+  rajadaDeVariantes(plan, slots, shots, byId, { margem, excluir, cortes });
   return plan;
 }
 
@@ -826,7 +843,7 @@ function variante(sh) {
   if (t.includes('costas')) v -= 0.5;
   return v + 0.3 * ((sh.nota ?? 3) - 3) - 2 * (sh.problemas || []).length;
 }
-function rajadaDeVariantes(plan, slots, shots, byId, { margem = 0.25, excluir = {} } = {}) {
+function rajadaDeVariantes(plan, slots, shots, byId, { margem = 0.25, excluir = {}, cortes = {} } = {}) {
   let mudou = false;
   for (let k = slots.length - 1; k >= 0; k--) {           // de trás para a frente: os índices anteriores não mudam
     const sl = slots[k], p = plan[k];
@@ -840,7 +857,9 @@ function rajadaDeVariantes(plan, slots, shots, byId, { margem = 0.25, excluir = 
     const usedShots = new Set(plan.filter((x, j) => x && !x.faltou && j !== k).map(x => x.shotId));
     const used = {}; plan.forEach((x, j) => { if (x && !x.faltou && j !== k) (used[x.videoId] = used[x.videoId] || []).push([x.in, x.out]); });
     const esc = [sh0], cores = new Set([corDe(sh0)]), vids = new Set([sh0.videoId]);
+    // variante nunca é o mesmo movimento de um take já usado (mesma tomada contínua ou cena quase igual)
     const cand = shots.filter(sh => sh.id !== sh0.id && !usedShots.has(sh.id) && !(sh.problemas || []).includes('pessoa_oposta') && !sh.semDesc && !soBrinde(sh)
+      && !(sh.parecidos || []).some(id => usedShots.has(id)) && !mesmaTomada(sh, used, cortes)
       && sh.end - sh.start >= d - 0.01 && !(excluir[k] || []).includes(sh.id)).map(sh => ({ sh, v: variante(sh) + 4 * Math.min(nPecas(sh) - 1, q - 1) })).filter(x => x.v > 0).sort((a, b) => b.v - a.v);
     let soma = nPecas(sh0);
     for (const { sh } of cand) {
@@ -951,12 +970,12 @@ function ajustarBordas(plan, slots, shots, byId, { margem = 0.25 } = {}) {
 // Passada de SENTIDO: a escolha em ordem de prioridade pode dar um take raro (o único close do tecido, a única
 // pilha de peças) para uma fala que precisava menos dele. Aqui dois takes trocam de lugar quando, juntos,
 // mostram melhor o que as duas falas dizem — o conteúdo manda, o resto (casamento, variedade) só desempata.
-function trocarPorConteudo(plan, slots, shots, byId, F, { margem = 0.25, excluir = {} } = {}) {
+function trocarPorConteudo(plan, slots, shots, byId, F, { margem = 0.25, excluir = {}, cortes = {} } = {}) {
   const livre = (k) => { const p = plan[k]; return p && !p.faltou && p.fonte === 'regras' && !p.travado; };
   const itemSlot = slots.map(sl => exigencia(falaVisual(sl)).itens.length > 0);
-  const ctxDe = (k, usedShots, videoUse) => ({ isFirst: k === 0, isLast: k === slots.length - 1, prev: plan[k - 1] && !plan[k - 1].faltou ? byId.get(plan[k - 1].shotId) : null, prev2: plan[k - 2] && !plan[k - 2].faltou ? byId.get(plan[k - 2].shotId) : null, next: plan[k + 1] && !plan[k + 1].faltou ? byId.get(plan[k + 1].shotId) : null, usedShots, near: [plan[k - 2], plan[k + 2]].filter(q => q && !q.faltou).map(q => q.videoId), videoUse });
+  const ctxDe = (k, usedShots, videoUse, used) => ({ usadosVideo: used, cortes, isFirst: k === 0, isLast: k === slots.length - 1, prev: plan[k - 1] && !plan[k - 1].faltou ? byId.get(plan[k - 1].shotId) : null, prev2: plan[k - 2] && !plan[k - 2].faltou ? byId.get(plan[k - 2].shotId) : null, next: plan[k + 1] && !plan[k + 1].faltou ? byId.get(plan[k + 1].shotId) : null, usedShots, near: [plan[k - 2], plan[k + 2]].filter(q => q && !q.faltou).map(q => q.videoId), videoUse });
   const estado = (excl) => { const used = {}, usedShots = new Set(), videoUse = {}; plan.forEach((q, j) => { if (q && !q.faltou && !excl.includes(j)) { (used[q.videoId] = used[q.videoId] || []).push([q.in, q.out]); usedShots.add(q.shotId); videoUse[q.videoId] = (videoUse[q.videoId] || 0) + 1; } }); return { used, usedShots, videoUse }; };
-  const val = (k, sh, x, E) => scoreShot(sh, slots[k], ctxDe(k, E.usedShots, E.videoUse)) + (F ? fluxoTotal(F, plan, k, sh, x, slots[k].dur, byId) : 0);
+  const val = (k, sh, x, E) => scoreShot(sh, slots[k], ctxDe(k, E.usedShots, E.videoUse, E.used)) + (F ? fluxoTotal(F, plan, k, sh, x, slots[k].dur, byId) : 0);
   for (let volta = 0; volta < 2; volta++) {
     let mudou = false;
     for (let i = 0; i < slots.length; i++) {
@@ -988,7 +1007,7 @@ function trocarPorConteudo(plan, slots, shots, byId, F, { margem = 0.25, excluir
 // 2ª passada, em ordem de tempo: com os vizinhos já definidos, troca a entrada (e, se valer, o take) para o
 // corte casar com o anterior e o próximo — sem mexer em take travado, manual ou escolhido pelo Claude, e sem
 // perder o que a fala pede (a nota da fala continua dentro da soma).
-function refinarFluxo(plan, slots, shots, byId, F, { margem = 0.25, excluir = {} } = {}) {
+function refinarFluxo(plan, slots, shots, byId, F, { margem = 0.25, excluir = {}, cortes = {} } = {}) {
   for (let volta = 0; volta < 2; volta++) {
     for (let k = 0; k < slots.length; k++) {
       const p = plan[k]; if (!p || p.faltou || p.fonte !== 'regras' || p.travado) continue;
@@ -996,7 +1015,7 @@ function refinarFluxo(plan, slots, shots, byId, F, { margem = 0.25, excluir = {}
       const used = {}; const usedShots = new Set(); const videoUse = {};
       plan.forEach((q, j) => { if (q && !q.faltou && j !== k) { (used[q.videoId] = used[q.videoId] || []).push([q.in, q.out]); usedShots.add(q.shotId); videoUse[q.videoId] = (videoUse[q.videoId] || 0) + 1; } });
       const near = [plan[k - 2], plan[k + 2]].filter(q => q && !q.faltou).map(q => q.videoId);
-      const ctx = { isFirst: k === 0, isLast: k === slots.length - 1, prev: plan[k - 1] && !plan[k - 1].faltou ? byId.get(plan[k - 1].shotId) : null, prev2: plan[k - 2] && !plan[k - 2].faltou ? byId.get(plan[k - 2].shotId) : null, next: plan[k + 1] && !plan[k + 1].faltou ? byId.get(plan[k + 1].shotId) : null, usedShots, near, videoUse };
+      const ctx = { usadosVideo: used, cortes, isFirst: k === 0, isLast: k === slots.length - 1, prev: plan[k - 1] && !plan[k - 1].faltou ? byId.get(plan[k - 1].shotId) : null, prev2: plan[k - 2] && !plan[k - 2].faltou ? byId.get(plan[k - 2].shotId) : null, next: plan[k + 1] && !plan[k + 1].faltou ? byId.get(plan[k + 1].shotId) : null, usedShots, near, videoUse };
       const pv = ctx.prev ? { shot: ctx.prev, out: plan[k - 1].out } : null, nv = ctx.next ? { shot: ctx.next, in: plan[k + 1].in } : null;
       const avalia = (shot) => {
         const wins = shot.id === p.shotId ? freeWindows(shot, used, slot.dur, margem).concat([p.in]) : freeWindows(shot, used, slot.dur, margem);
@@ -1028,27 +1047,40 @@ function explain(shot, slot, k, n) {
 
 // Para cada take do plano final: nota 0–100 com as partes, confiança e as 3 melhores alternativas
 // que cabem sem repetir trecho de outro take. É isso que a tela de seleção mostra e o Claude revisa.
+function irmaosRajada(slots, k) {
+  const r = slots[k].rajada, g = new Set();
+  for (let j = k - r.i; j < k - r.i + r.n; j++) { const x = slots[j]; if (x && x.rajada && x.rajada.n === r.n && x.rajada.i === j - (k - r.i)) g.add(j); }
+  g.delete(k); return g;
+}
 export function enrichPlan(plan, slots, videos, { margem = 0.25 } = {}) {
   const shots = videos.flatMap(v => v.shots.map(s => ({ ...s, videoId: v.id, videoName: v.name })));
-  const byId = new Map(shots.map(s => [s.id, s])); const F = prepararFluxo(shots);
+  const byId = new Map(shots.map(s => [s.id, s])); const F = prepararFluxo(shots); const cortes = cortesDe(videos);
   const videoUse = {}; plan.forEach(p => { if (p && !p.faltou) videoUse[p.videoId] = (videoUse[p.videoId] || 0) + 1; });
   plan.forEach((p, k) => {
     if (!p || p.faltou) return;
     const slot = slots[k]; const used = {};
     plan.forEach((q, j) => { if (q && !q.faltou && j !== k) (used[q.videoId] = used[q.videoId] || []).push([q.in, q.out]); });
-    const usedShots = new Set(plan.filter((q, j) => q && !q.faltou && j !== k).map(q => q.shotId));
+    const usedAll = new Set(plan.filter((q, j) => q && !q.faltou && j !== k).map(q => q.shotId));
+    // sequência de variantes ("seis shorts" em cortes rápidos): as peças da mesma sequência são parecidas DE PROPÓSITO
+    // (outra cor, outra peça na mão), então não contam como "cena repetida" nem como vizinho quase igual na nota
+    const grupo = slot.rajada ? irmaosRajada(slots, k) : null, fora = j => !grupo || !grupo.has(j);
+    const usedShots = grupo ? new Set(plan.filter((q, j) => q && !q.faltou && j !== k && fora(j)).map(q => q.shotId)) : usedAll;
     const vu = { ...videoUse }; vu[p.videoId] = Math.max(0, (vu[p.videoId] || 1) - 1);
-    const near = [plan[k - 2], plan[k + 2]].filter(q => q && !q.faltou).map(q => q.videoId);
-    const ctx = { isFirst: k === 0, isLast: k === slots.length - 1, prev: plan[k - 1] && !plan[k - 1].faltou ? byId.get(plan[k - 1].shotId) : null, prev2: plan[k - 2] && !plan[k - 2].faltou ? byId.get(plan[k - 2].shotId) : null, next: plan[k + 1] && !plan[k + 1].faltou ? byId.get(plan[k + 1].shotId) : null, usedShots, near, videoUse: vu };
+    const near = [k - 2, k + 2].filter(j => fora(j) && plan[j] && !plan[j].faltou).map(j => plan[j].videoId);
+    const tk = j => fora(j) && plan[j] && !plan[j].faltou ? byId.get(plan[j].shotId) : null;
+    const ctx = { usadosVideo: used, cortes, isFirst: k === 0, isLast: k === slots.length - 1, prev: tk(k - 1), prev2: tk(k - 2), next: tk(k + 1), usedShots, near, videoUse: vu };
     const cand = [];
     for (const sh of shots) {
       if ((p.rejeitados || []).includes(sh.id)) continue;
-      if (sh.id !== p.shotId && usedShots.has(sh.id)) continue; // alternativa nunca é um take que já está no vídeo
+      if (sh.id !== p.shotId && usedAll.has(sh.id)) continue; // alternativa nunca é um take que já está no vídeo
       const wins = sh.id === p.shotId ? [p.in] : freeWindows(sh, used, slot.dur, margem);
       if (!wins.length) continue;
       const pv = ctx.prev ? { shot: ctx.prev, out: plan[k - 1].out } : null, nv = ctx.next ? { shot: ctx.next, in: plan[k + 1].in } : null;
       const x = sh.id === p.shotId ? p.in : escolherEntradaFluxo(sh, wins, slot, F, pv, nv);
       const parts = scoreParts(sh, slot, ctx); parts.fluxo = F ? +fluxoTotal(F, plan, k, sh, x, slot.dur, byId).toFixed(3) : 0;
+      // peça de uma sequência de variantes: a fala conta pelo que a peça soma às outras (outra peça/cor na mão),
+      // não por mostrar sozinha as X peças
+      if (grupo) parts.fala = +Math.max(parts.fala, Math.min(3, variante(sh)) + Math.min(nPecas(sh) - 1, 2) + 1).toFixed(3);
       const raw = parts.fala + parts.visual + parts.vida + parts.variedade + parts.fluxo;
       cand.push({ shotId: sh.id, videoId: sh.videoId, in: x, raw, nota: notaDe(raw), parts, lit: literalScore(sh, slot) });
     }
@@ -1064,6 +1096,7 @@ export function enrichPlan(plan, slots, videos, { margem = 0.25 } = {}) {
     if (pista && me.lit < 1) conf = Math.min(conf, 38);
     if (typeof p.confClaude === 'number') conf = 0.45 * conf + 0.55 * p.confClaude;
     if (p.fonte === 'manual') conf = Math.max(conf, 80);
+    if (grupo && p.fonte !== 'manual') conf = Math.max(conf, 60); // peça escolhida pela regra da quantidade (cor/peça diferente)
     p.nota = me.nota; p.parts = me.parts; p.lit = me.lit; p.pista = pista;
     const fz = ctx.prev && F ? fluxo(F, ctx.prev, plan[k - 1].out, byId.get(p.shotId), p.in) : null;
     p.fluxo = fz ? { pose: +fz.pose.toFixed(3), dc: Math.round(fz.dc), txt: descreverFluxo(fz) } : null;
