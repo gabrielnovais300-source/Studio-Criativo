@@ -1,7 +1,7 @@
 // Linha do tempo multi-faixa da etapa Edição: tempo, legenda, takes, selos e voz, com cursor.
-import { peaks } from './audio.js?v=25';
-import { thumbAt } from './video.js?v=25';
-import { valorPorMenos } from './mov.js?v=25';
+import { peaks } from './audio.js?v=26';
+import { thumbAt } from './video.js?v=26';
+import { valorPorMenos } from './mov.js?v=26';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const $ = (id) => document.getElementById(id);
@@ -37,7 +37,10 @@ export function renderTimeline(S, { pps, selected = -1, stickers = null, stl = n
     const cls = !sv ? ' miss' : p.fonte === 'manual' ? ' man' : (p.conf != null && p.conf < 50 ? ' low' : '');
     const sy = S.sync && S.sync[k];
     const syl = sy ? ` Corte ${sy.st === 'ok' ? 'no tempo' : sy.st === 'wa' ? 'até 3 quadros fora' : 'fora do tempo'}, desvio ${Math.round(sy.d * 1000)} ms.` : '';
-    return `<button class="tk${cls}" data-k="${k}" aria-pressed="${k === selected}" aria-label="${esc(lbl + syl)}" style="left:${sl.t0 * pps}px;width:${Math.max(4, sl.dur * pps - 2)}px;${img ? `background-image:url('${img}')` : ''}">${k + 1}</button>`;
+    // arrastar o bloco para outro bloco troca os dois takes de lugar; no selecionado, a alça ↔ desliza o trecho
+    // do vídeo cru (escolhe de que momento sai a imagem, sem mexer no corte)
+    const alca = sv && k === selected ? '<i class="slip" data-slip="1" title="Arraste para os lados: escolhe de que momento do vídeo sai a imagem" aria-hidden="true">↔</i>' : '';
+    return `<button class="tk${cls}" data-k="${k}" draggable="${sv ? 'true' : 'false'}" aria-pressed="${k === selected}" aria-label="${esc(lbl + syl)}" style="left:${sl.t0 * pps}px;width:${Math.max(4, sl.dur * pps - 2)}px;${img ? `background-image:url('${img}')` : ''}">${k + 1}${alca}</button>`;
   }).join('') + (S.sync || []).filter(x => x.k > 0).map(x => `<span class="cut ${x.st}" style="left:${x.corte * pps}px" aria-hidden="true"></span>`).join('');
   $('trStk').innerHTML = stl && stickers ? stl.tl.map(s => {
     const b = Math.min(s.b, dur);

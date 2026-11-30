@@ -1,0 +1,16 @@
+{
+ "modelo": "PaddleOCR PP-OCRv3 det (ch), via RapidOCR \u2014 Apache-2.0",
+ "arquivos": {
+  "onnx/model.onnx": {
+   "parts": [
+    "model.part1.txt"
+   ],
+   "gzip": true,
+   "bytes": 2432880,
+   "sha256": "3439588c030faea393a54515f51e983d8e155b19a2e8aba7891934c1cf0de526",
+   "tamanhoPartes": [
+    2972624
+   ]
+  }
+ }
+}

@@ -1,0 +1,4 @@
+Detector de texto PP-OCRv3 (det, chinês/inglês) do PaddleOCR — https://github.com/PaddlePaddle/PaddleOCR
+Convertido para ONNX pelo projeto RapidOCR — https://github.com/RapidAI/RapidOCR
+Licença: Apache License 2.0 (https://www.apache.org/licenses/LICENSE-2.0)
+Arquivo: onnx/model.onnx = ch_PP-OCRv3_det_infer.onnx, guardado em model.part1.txt (gzip + base64).

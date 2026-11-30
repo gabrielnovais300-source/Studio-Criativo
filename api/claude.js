@@ -9,6 +9,22 @@ export const config = { maxDuration: 300 };
 const MODELOS = ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5'];
 const espera = (ms) => new Promise(r => setTimeout(r, ms));
 
+// De qual organização do Console é a chave configurada: os créditos são POR organização, e a chave só gasta os
+// da organização onde foi criada. Toda resposta da API traz o ID dela (anthropic-organization-id); o nome vem
+// de /v1/organizations/me quando a chave tem permissão para ler. Nada da chave é exposto além dos 4 últimos
+// caracteres, que o próprio Console mostra na lista de chaves.
+async function orgDaChave(idCabecalho) {
+  let id = idCabecalho || '', nome = '';
+  try {
+    const r = await fetch('https://api.anthropic.com/v1/organizations/me', { headers: { 'x-api-key': process.env.ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01' } });
+    if (!id) id = r.headers.get('anthropic-organization-id') || '';
+    if (r.ok) { const j = await r.json().catch(() => ({})); if (j && j.name) nome = String(j.name).slice(0, 120); if (j && j.id) id = String(j.id); }
+  } catch {}
+  return id || nome ? { id, nome } : null;
+}
+const fimDaChave = () => { const k = String(process.env.ANTHROPIC_API_KEY || '').trim(); return k.length > 16 ? '…' + k.slice(-4) : ''; };
+const nomeOrg = (o) => !o ? 'da chave' : o.nome ? `«${o.nome}»` : `de ID ${o.id}`;
+
 export default async function handler(req, res) {
   if (!soPost(req, res) || !exigirSenha(req, res)) return;
   if (!temClaude()) { res.status(503).json({ erro: 'Falta a variável ANTHROPIC_API_KEY no projeto da Vercel.' }); return; }
@@ -40,7 +56,7 @@ export default async function handler(req, res) {
       if (r.ok) {
         const text = (j.content || []).filter(c => c.type === 'text').map(c => c.text).join('');
         const truncated = j.stop_reason === 'max_tokens', ms = Date.now() - t0;
-        if (b.teste) { res.status(200).json({ ok: true, modelo: model, ms, text: text.slice(0, 200) }); return; }
+        if (b.teste) { const org = await orgDaChave(r.headers.get('anthropic-organization-id')); res.status(200).json({ ok: true, modelo: model, ms, text: text.slice(0, 200), org, chave: fimDaChave() }); return; }
         if (!b.json) { res.status(200).json({ text, truncated, modelo: model }); return; }
         const json = lerJson(text);
         if (json === undefined) { res.status(502).json({ erro: 'A resposta do Claude veio fora do formato JSON.', text: text.slice(0, 500), modelo: model }); return; }
@@ -49,7 +65,17 @@ export default async function handler(req, res) {
       const msg = (j && j.error && j.error.message) || `Erro ${r.status} da API do Claude`;
       ultimo = { model, msg, status: r.status };
       if (r.status === 401 || r.status === 403) { res.status(502).json({ erro: 'A Anthropic recusou a chave ANTHROPIC_API_KEY. Confira a chave nas variáveis do projeto na Vercel. (' + msg + ')' }); return; }
-      if (/credit balance|billing|purchase credits/i.test(msg)) { res.status(402).json({ erro: 'A conta da API da Anthropic está sem créditos. (' + msg + ')' }); return; }
+      if (/credit balance|billing|purchase credits/i.test(msg)) {
+        const org = await orgDaChave(r.headers.get('anthropic-organization-id')), ch = fimDaChave();
+        res.status(402).json({
+          codigo: 'sem_creditos', org, chave: ch,
+          erro: `A Anthropic diz que a organização ${nomeOrg(org)} está sem créditos — é dela que a chave configurada na Vercel${ch ? ` (termina em ${ch})` : ''} gasta. `
+            + 'Os créditos valem só para a organização onde a chave foi criada: em platform.claude.com/settings/billing, com essa organização selecionada no canto superior esquerdo, confira o saldo. '
+            + 'Se os créditos estão em outra organização, crie a chave nela (Settings → API keys), troque ANTHROPIC_API_KEY na Vercel e faça Redeploy. '
+            + 'A assinatura do claude.ai (Pro/Max) não paga a API; nos planos Max e Team os créditos mensais de API só valem depois de ligar uma organização do Console ao plano.',
+        });
+        return;
+      }
       if (r.status === 404 || (r.status === 400 && /model/i.test(msg))) break;           // modelo não existe: tenta o próximo
       if (r.status === 413 || /too large|too long|exceed/i.test(msg)) { res.status(413).json({ erro: msg }); return; }
       if ([429, 500, 502, 503, 504, 529].includes(r.status) && tent < 2) { await espera(2000 * (tent + 1) * (tent + 1)); continue; }  // sobrecarga: espera e tenta de novo

@@ -3,7 +3,7 @@
 // Regras tiradas dos criativos de referência (ver "Padrão"): take ~1–1,6 s, corte em início de palavra,
 // o take que ilustra uma palavra-chave entra no começo do bloco que a contém (0–0,35 s antes dela),
 // gancho com o plano mais forte, CTA com o produto de frente.
-import { categoriasDaFala } from './text.js?v=25';
+import { categoriasDaFala } from './text.js?v=26';
 
 export const TAGS = {
   corpo_inteiro: 'corpo inteiro', meio_corpo: 'meio corpo', close_tecido: 'close no tecido', mao_no_tecido: 'mão no tecido',
@@ -523,6 +523,11 @@ export function descreverFluxo(f) {
 //   visual    = força visual para anúncio (nota do Claude, nitidez, sem problemas, exposição)
 //   vida      = movimento real (prende mais, principalmente no gancho)
 //   variedade = não repetir vídeo, cor, enquadramento quase igual nem trecho já usado
+const TEXTO = new Set(['texto_na_tela', 'marca_dagua']);
+export function custoLetreiro(sh) {
+  const L = sh.letreiro; if (!L) return 2;
+  return L.tipo === 'nenhum' ? 0.4 : L.tipo === 'corte' ? 0.3 : Math.min(2.5, 0.8 + 25 * (L.area || 0));
+}
 export function scoreParts(shot, slot, ctx) {
   const w = needWeights(slot, ctx.isFirst, ctx.isLast); const tags = shot.tags || [];
   // fala que cita item (material, parte, cor, quantidade…): mostrar o item pesa mais que corte casado e variedade
@@ -535,11 +540,16 @@ export function scoreParts(shot, slot, ctx) {
   for (const t of tags) fala += w[t] || 0;
   const nota = shot.nota ?? (shot.sharp > 14 ? 3.5 : 3);
   let visual = 0.7 * (nota - 3);
-  for (const p of shot.problemas || []) visual -= p === 'pessoa_oposta' ? 12 : p === 'borrado' ? 3 : p === 'transicao' ? 4 : 2;
+  // letreiro/legenda queimada (texto chinês): o estúdio corta no enquadramento ou cobre com o fundo, então só
+  // pesa quando precisa cobrir uma área grande; sem o detector (shot.letreiro ausente), vale o peso antigo
+  for (const p of shot.problemas || []) visual -= p === 'pessoa_oposta' ? 12 : p === 'borrado' ? 3 : p === 'transicao' ? 4 : TEXTO.has(p) ? custoLetreiro(shot) : 2;
+  if (!(shot.problemas || []).some(p => TEXTO.has(p)) && shot.letreiro && shot.letreiro.tipo !== 'nenhum') visual -= custoLetreiro(shot);
   if (shot.exposicao && shot.exposicao !== 'ok') visual -= 1.5;                    // escuro ou estourado
   if (shot.semDesc) visual -= 4; // o Claude não descreveu: pode ser pessoa do outro público ou ter letreiro
   if (ctx.isFirst) {
-    visual += (nota - 3) * 1.2; if ((shot.problemas || []).length) visual -= 3;
+    // abertura limpa: letreiro que o enquadramento corta não conta; o que precisa ser coberto conta
+    visual += (nota - 3) * 1.2; if ((shot.problemas || []).filter(p => !(TEXTO.has(p) && shot.letreiro && shot.letreiro.tipo !== 'cobre')).length) visual -= 3;
+    if (shot.letreiro && shot.letreiro.tipo === 'cobre') visual -= 1.5;
     // isca: um detalhe de perto MUITO bonito também prende (como nos seus criativos), desde que seja do produto
     if (nota >= 4.5 && (tags.includes('close_tecido') || tags.includes('detalhe')) && !soBrinde(shot)) visual += 1.5;
   }
@@ -1052,12 +1062,13 @@ function irmaosRajada(slots, k) {
   for (let j = k - r.i; j < k - r.i + r.n; j++) { const x = slots[j]; if (x && x.rajada && x.rajada.n === r.n && x.rajada.i === j - (k - r.i)) g.add(j); }
   g.delete(k); return g;
 }
-export function enrichPlan(plan, slots, videos, { margem = 0.25 } = {}) {
+// so = só estes takes (troca à mão: o take trocado e os vizinhos na hora; o resto logo depois, sem travar a tela)
+export function enrichPlan(plan, slots, videos, { margem = 0.25, so = null } = {}) {
   const shots = videos.flatMap(v => v.shots.map(s => ({ ...s, videoId: v.id, videoName: v.name })));
   const byId = new Map(shots.map(s => [s.id, s])); const F = prepararFluxo(shots); const cortes = cortesDe(videos);
   const videoUse = {}; plan.forEach(p => { if (p && !p.faltou) videoUse[p.videoId] = (videoUse[p.videoId] || 0) + 1; });
   plan.forEach((p, k) => {
-    if (!p || p.faltou) return;
+    if (!p || p.faltou || (so && !so.has(k))) return;
     const slot = slots[k]; const used = {};
     plan.forEach((q, j) => { if (q && !q.faltou && j !== k) (used[q.videoId] = used[q.videoId] || []).push([q.in, q.out]); });
     const usedAll = new Set(plan.filter((q, j) => q && !q.faltou && j !== k).map(q => q.shotId));

@@ -2,9 +2,10 @@
 // Cada take toca o trecho escolhido do vídeo cru, recortado pra 9:16; por cima, legenda e selos
 // opcionais no estilo dos criativos; por baixo, narração (+ música opcional, mais baixa).
 import { Muxer, ArrayBufferTarget } from '../vendor/mp4-muxer.mjs';
-import { openVideo, seek } from './video.js?v=25';
-import { matchTokens } from './text.js?v=25';
-import { drawCaptionMov, stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov, MOV_POS } from './mov.js?v=25';
+import { openVideo, seek } from './video.js?v=26';
+import { matchTokens } from './text.js?v=26';
+import { textosNoTrecho, semTexto, cobrirLetreiros } from './textos.js?v=26';
+import { drawCaptionMov, stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov, MOV_POS } from './mov.js?v=26';
 
 export const W = 1080, H = 1920;
 export const PALETAS = {
@@ -42,9 +43,32 @@ export function framingFromBox(b, zMax = 1.35) {
   return { z: +z.toFixed(3), cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 + 0.03 / z };
 }
 // janela de cada take: caixa do produto (Claude) > tipo de plano (tags) > padrão "produto em destaque"
+// {zoom, ax, ay} (corte do "cover") → {z, cx, cy} (janela no quadro 9:16)
+const comoJanela = c => c.z ? c : { z: c.zoom, cx: 0.5 + (c.ax - 0.5) * (1 - 1 / c.zoom), cy: 0.5 + (c.ay - 0.5) * (1 - 1 / c.zoom) };
+const cacheJanela = new Map();
+// Enquadramento do take já sem o texto queimado (letreiro chinês, legenda, etiqueta): o detector acha os
+// letreiros fixos do vídeo cru; aqui a janela foge deles com o mínimo de zoom e, se não der, eles são cobertos
+// com o fundo ao redor (cobrir) só nos quadros em que aparecem.
 export function framingFor(vid, shot, cfg, p) {
+  const fr = janelaBase(vid, shot, cfg, p);
+  const a = p && Number.isFinite(p.in) ? p.in : shot ? shot.start : 0;
+  const b = p && Number.isFinite(p.out) && p.out > a ? p.out : shot ? Math.max(shot.end, a + 0.5) : a + 1;
+  const lets = textosNoTrecho(vid, a, b);
+  if (!lets.length) return fr;
+  const manual = !!(p && p.frame && p.frame.z);
+  const k = `${vid.id}|${a.toFixed(3)}|${b.toFixed(3)}|${fr.z},${fr.cx},${fr.cy},${fr.zoom},${fr.ax},${fr.ay}|${manual}|${vid.textos.length}`;
+  let r = cacheJanela.get(k);
+  if (!r) {
+    r = semTexto(comoJanela(fr), lets, manual ? { zMax: comoJanela(fr).z, fixo: true } : {});
+    if (cacheJanela.size > 400) cacheJanela.clear();
+    cacheJanela.set(k, r);
+  }
+  return r;
+}
+function janelaBase(vid, shot, cfg, p) {
   if (p && p.frame && p.frame.z) return p.frame;                               // ajuste manual do take
-  if (vid && vid.crop && vid.crop !== 'C') return cropFor(vid.crop);           // letreiro na borda: mantém o corte que o esconde
+  // corte "lado limpo" do vídeo: escolhido à mão, ou o automático antigo quando o detector de texto não rodou
+  if (vid && vid.crop && vid.crop !== 'C' && (vid.cropManual || !Array.isArray(vid.textos))) return cropFor(vid.crop);
   if (!cfg || cfg.enquadrar === 'inteiro') return cropFor('C');
   if (shot && Array.isArray(shot.caixa) && shot.caixa.length === 4) return framingFromBox(shot.caixa);
   const tg = (shot && shot.tags) || [];
@@ -54,7 +78,15 @@ export function framingFor(vid, shot, cfg, p) {
   return { z: 1.14, cx: 0.5, cy: 0.45 };
 }
 function drawFramed(g, v, crop, dx, dy, dw, dh) {
-  if (crop && crop.z) { const [sx, sy, sw, sh] = frameRect(v.videoWidth, v.videoHeight, crop, dw, dh); g.drawImage(v, sx, sy, sw, sh, dx, dy, dw, dh); return; }
+  if (crop && crop.z) {
+    const [sx, sy, sw, sh] = frameRect(v.videoWidth, v.videoHeight, crop, dw, dh); g.drawImage(v, sx, sy, sw, sh, dx, dy, dw, dh);
+    if (crop.cobrir && crop.cobrir.length) {
+      // janela em frações do quadro 9:16 de base (o mesmo em que o detector achou os letreiros)
+      const s0 = Math.max(dw / v.videoWidth, dh / v.videoHeight), bw = dw / s0, bh = dh / s0, bx = (v.videoWidth - bw) / 2, by = (v.videoHeight - bh) / 2;
+      try { cobrirLetreiros(g, crop.cobrir, v.currentTime, { x0: (sx - bx) / bw, y0: (sy - by) / bh, s: sw / bw }, dx, dy, dw, dh); } catch {}
+    }
+    return;
+  }
   const [x, y, w, h] = cover(v.videoWidth, v.videoHeight, crop || cropFor('C'), dw, dh); g.drawImage(v, dx + x, dy + y, w, h);
 }
 // moldura (modelo dos criativos com o vídeo dentro de um quadro branco)
