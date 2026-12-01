@@ -24,12 +24,36 @@ function getWorker() {
 // Turbo no navegador) ou 'base' (leve). O large-v3 só existe no site (função /api/transcrever); se ele falhar,
 // a transcrição continua sozinha com o Turbo no navegador.
 let MODELO = 'turbo';
-export function setModelo(m) { MODELO = m === 'base' ? 'base' : m === 'large-v3' ? 'large-v3' : 'turbo'; }
+export function setModelo(m) { MODELO = m === 'base' ? 'base' : m === 'large-v3' ? 'large-v3' : 'turbo'; soBase = false; }
 export function getModelo() { return MODELO; }
 export const nomeModelo = (m = MODELO) => m === 'large-v3' ? 'large-v3' : m === 'turbo' ? 'large-v3 Turbo' : 'base';
 const hfHost = () => { try { return localStorage.getItem('estudio-hf-host'); } catch { return null; } };
 // o worker do navegador nunca roda o large-v3 completo (pesado demais): usa o Turbo
-const modeloLocal = () => MODELO === 'base' ? 'base' : 'turbo';
+let soBase = false; // depois de o motor ficar sem memória com o modelo grande: só o base até recarregar
+const modeloLocal = () => MODELO === 'base' || soBase ? 'base' : 'turbo';
+function reiniciarWorker() {
+  if (worker) { try { worker.terminate(); } catch {} worker = null; }
+  for (const p of pending.values()) p.reject(new Error('reiniciado')); pending.clear();
+}
+// erro do motor ONNX (o navegador sem memória para o modelo grande costuma aparecer só como um número)
+const erroDeMotor = (e) => { const m = String(e && e.message || e); return /^\s*-?\d{4,}\s*$/.test(m) || /memory|alloc|abort|RuntimeError|out of bounds|wasm|OrtRun|ERROR_CODE/i.test(m); };
+// chama o worker; se o motor quebrar, reinicia o worker (libera a memória), passa para o Whisper base e tenta de novo
+async function callSeguro(msg) {
+  const copia = msg.audio ? msg.audio.slice() : null;
+  try { return await call(msg, msg.audio ? [msg.audio.buffer] : []); }
+  catch (e) {
+    if (!erroDeMotor(e)) throw e;
+    const antes = modeloLocal();
+    reiniciarWorker(); soBase = true;
+    if (antes !== 'base') progressCb({ stage: 'aviso', msg: 'O Whisper large-v3 Turbo ficou sem memória neste computador; reiniciei a transcrição com o Whisper base. Para o modelo grande sem pesar no navegador, use "Whisper large-v3 (servidor)".' });
+    try { return await call({ ...msg, ...(copia ? { audio: copia } : {}) }, copia ? [copia.buffer] : []); }
+    catch (e2) {
+      if (!erroDeMotor(e2)) throw e2;
+      reiniciarWorker();
+      throw new Error(`O navegador ficou sem memória para transcrever (código ${String(e2 && e2.message || e2).trim().slice(0, 20)}). Feche outras abas e tente de novo${servidorOk() ? ', ou use "Whisper large-v3 (servidor)"' : ''}.`);
+    }
+  }
+}
 function call(msg, transfer) {
   if (msg.cmd === 'load' || msg.cmd === 'transcribe' || msg.cmd === 'align') msg = { modelo: modeloLocal(), host: hfHost(), ...msg };
   const id = ++seq;
@@ -37,7 +61,7 @@ function call(msg, transfer) {
 }
 
 export function onProgress(cb) { progressCb = cb; }
-export function preload() { if (MODELO === 'large-v3' && servidorOk()) return Promise.resolve({ device: 'servidor' }); return call({ cmd: 'load' }); }
+export function preload() { if (MODELO === 'large-v3' && servidorOk()) return Promise.resolve({ device: 'servidor' }); return callSeguro({ cmd: 'load' }); }
 
 // ---- Whisper large-v3 no servidor ----
 const servidorOk = () => typeof window !== 'undefined' && !!(window.__estudioWeb && window.__estudioWeb.api);
@@ -102,7 +126,7 @@ export async function transcribe(samples, sampleRate) {
       try { r = await transcreverServidor(piece); }
       catch (e) { largeFalhou = e.message || String(e); progressCb({ stage: 'aviso', msg: `Whisper large-v3 indisponível (${largeFalhou}). Continuei com o large-v3 Turbo no navegador.` }); }
     }
-    if (!r) r = await call({ cmd: 'transcribe', audio: piece, chunked: false }, [piece.buffer]);
+    if (!r) r = await callSeguro({ cmd: 'transcribe', audio: piece, chunked: false });
     return (r.words || []).map(w => { const s = w.start + pa; return { ...w, start: s, end: Math.max(s + 0.02, w.end + pa) }; });
   };
   for (let i = 0; i < segs.length; i++) {
@@ -237,7 +261,7 @@ export async function encaixar(samples, sampleRate, lines, asrWords, onStep = ()
   const alignRange = async (idx, t0, t1, keep) => { // palavras idx (em ordem) dentro do áudio [t0, t1] → tempos
     if (!idx.length) return [];
     const piece = a16.slice(Math.round(t0 * 16000), Math.round(t1 * 16000));
-    const r = await call({ cmd: 'align', audio: piece, text: idx.map(i => formaFalada(sw[i].w, keep.has(i))).join(' ') }, [piece.buffer]);
+    const r = await callSeguro({ cmd: 'align', audio: piece, text: idx.map(i => formaFalada(sw[i].w, keep.has(i))).join(' ') });
     const fw = r.words || [];
     return idx.map((i, n) => {
       const f = fw.length === idx.length ? fw[n] : fw[Math.min(fw.length - 1, Math.round(n * (fw.length - 1) / Math.max(1, idx.length - 1)))];
