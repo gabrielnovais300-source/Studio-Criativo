@@ -169,8 +169,12 @@ async function alignText(p, a16, text) {
   const { model, tokenizer, processor } = p; const gc = model.generation_config;
   const { input_features } = await processor(a16);
   const init = [gc.decoder_start_token_id, gc.lang_to_id['<|pt|>'], gc.task_to_id['transcribe'], gc.no_timestamps_token_id];
-  const ids = tokenizer.encode(' ' + String(text).trim(), { add_special_tokens: false });
+  let ids = tokenizer.encode(' ' + String(text).trim(), { add_special_tokens: false });
   if (!ids.length) return [];
+  // o decodificador do Whisper só aceita 448 posições: texto maior (ex.: o Turbo "repetindo em laço") quebrava o
+  // motor com um erro que aparecia só como um número. Fica com o que cabe; o resto é encaixado por proporção.
+  const MAXT = ((model.config && model.config.max_target_positions) || 448) - init.length - 2;
+  if (ids.length > MAXT) ids = ids.slice(0, MAXT);
   // nº de quadros do espectrograma (100/s); a correção acima converte para a escala da atenção (50/s)
   const out = await model.generate({ inputs: input_features, decoder_input_ids: [...init, ...ids], max_new_tokens: 1, return_token_timestamps: true, num_frames: Math.floor(a16.length / 160), language: 'portuguese', task: 'transcribe' });
   const tt = out.token_timestamps.tolist()[0], seq = out.sequences.tolist()[0].map(Number);
@@ -184,6 +188,21 @@ async function alignText(p, a16, text) {
   return words.filter(w => w.word);
 }
 
+// o Whisper às vezes entra em laço ("e aí e aí e aí…"): corta a repetição depois da 2ª vez
+function semLaco(t) {
+  const w = t.split(/\s+/).filter(Boolean); if (w.length < 8) return t;
+  const out = [];
+  for (let i = 0; i < w.length;) {
+    let pulou = false;
+    for (let n = 1; n <= 6 && !pulou; n++) {
+      if (out.length < 2 * n) continue;
+      const a = out.slice(-n).join(' ').toLowerCase(), b = out.slice(-2 * n, -n).join(' ').toLowerCase(), c = w.slice(i, i + n).join(' ').toLowerCase();
+      if (a === b && c === a) { i += n; pulou = true; }
+    }
+    if (!pulou) out.push(w[i++]);
+  }
+  return out.join(' ');
+}
 // tempos suspeitos: fora do trecho, todos iguais ou quase todos com duração zero
 function tempoRuim(words, dur) {
   if (!words.length) return false;
@@ -206,11 +225,12 @@ self.onmessage = async (e) => {
       // sempre devolve ("Model outputs must contain cross attentions…").
       if (model === turbo) {
         let texto = null;
-        try { const o = await turbo(e.data.audio, { language: 'portuguese', task: 'transcribe', return_timestamps: false }); texto = String(o.text || '').trim(); }
+        try { const o = await turbo(e.data.audio, { language: 'portuguese', task: 'transcribe', return_timestamps: false }); texto = semLaco(String(o.text || '').trim()); }
         catch (err) { post('progress', { stage: 'aviso', msg: 'O Whisper Turbo falhou neste trecho (' + String(err && err.message || err).slice(0, 100) + '). Usei o Whisper base.' }); }
         if (texto !== null) {
           const base = await load();
-          const words = texto ? await alignText(base, e.data.audio, texto) : [];
+          let words = [];
+          try { words = texto ? await alignText(base, e.data.audio, texto) : []; } catch { words = []; }
           post('result', { id, text: texto, words, realinhado: true, secs: (performance.now() - t0) / 1000 });
           return;
         }
@@ -226,14 +246,17 @@ self.onmessage = async (e) => {
       const dur = e.data.audio.length / 16000; let realinhado = false;
       if ((tempoRuim(words, dur) || (!words.length && String(out.text || '').trim())) && String(out.text || '').trim()) {
         // o texto reconhecido está certo, só o tempo não: alinha o texto de novo, palavra por palavra
-        words = await alignText(baseOuTurbo, e.data.audio, out.text); realinhado = true;
+        try { words = await alignText(baseOuTurbo, e.data.audio, semLaco(String(out.text))); realinhado = true; } catch {}
       }
       post('result', { id, text: out.text, words, realinhado, secs: (performance.now() - t0) / 1000 });
     }
     if (cmd === 'align') {
-      // o encaixe (texto já conhecido) é sempre no Whisper base: rápido e preciso para o tempo das palavras
+      // o encaixe (texto já conhecido) é sempre no Whisper base: rápido e preciso para o tempo das palavras.
+      // Se um trecho não alinhar, devolve vazio: as palavras dele são encaixadas por proporção, sem derrubar tudo.
       const p = await load();
-      post('result', { id, words: await alignText(p, e.data.audio, e.data.text) });
+      let words = [];
+      try { words = await alignText(p, e.data.audio, e.data.text); } catch (err) { post('progress', { stage: 'aviso_leve', msg: String(err && err.message || err).slice(0, 80) }); }
+      post('result', { id, words });
     }
   } catch (err) {
     post('error', { id, message: String(err && err.message || err) });

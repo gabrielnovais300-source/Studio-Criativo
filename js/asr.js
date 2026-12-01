@@ -1,6 +1,6 @@
 // Lado da página: conversa com o worker de transcrição.
-import { resample, speechRegions } from './audio.js?v=28';
-import { alignBlocks } from './align.js?v=28';
+import { resample, speechRegions } from './audio.js?v=29';
+import { alignBlocks } from './align.js?v=29';
 
 let worker = null, seq = 0;
 const pending = new Map();
@@ -8,7 +8,7 @@ let progressCb = () => {};
 
 function getWorker() {
   if (worker) return worker;
-  worker = new Worker(new URL('./asr-worker.js?v=28', import.meta.url), { type: 'module' });
+  worker = new Worker(new URL('./asr-worker.js?v=29', import.meta.url), { type: 'module' });
   worker.onmessage = (e) => {
     const m = e.data;
     if (m.type === 'progress') { progressCb(m); return; }
@@ -45,12 +45,12 @@ async function callSeguro(msg) {
     if (!erroDeMotor(e)) throw e;
     const antes = modeloLocal();
     reiniciarWorker(); soBase = true;
-    if (antes !== 'base') progressCb({ stage: 'aviso', msg: 'O Whisper large-v3 Turbo ficou sem memória neste computador; reiniciei a transcrição com o Whisper base. Para o modelo grande sem pesar no navegador, use "Whisper large-v3 (servidor)".' });
+    if (antes !== 'base') progressCb({ stage: 'aviso', msg: 'O Whisper large-v3 Turbo falhou neste computador; reiniciei a transcrição com o Whisper base.' });
     try { return await call({ ...msg, ...(copia ? { audio: copia } : {}) }, copia ? [copia.buffer] : []); }
     catch (e2) {
       if (!erroDeMotor(e2)) throw e2;
       reiniciarWorker();
-      throw new Error(`O navegador ficou sem memória para transcrever (código ${String(e2 && e2.message || e2).trim().slice(0, 20)}). Feche outras abas e tente de novo${servidorOk() ? ', ou use "Whisper large-v3 (servidor)"' : ''}.`);
+      throw new Error(`O motor de transcrição do navegador falhou de novo (código ${String(e2 && e2.message || e2).trim().slice(0, 20)}). Recarregue a página (Ctrl+F5) e tente de novo${servidorOk() ? ', ou use "Whisper large-v3 (servidor)"' : ''}.`);
     }
   }
 }
@@ -260,6 +260,17 @@ export async function encaixar(samples, sampleRate, lines, asrWords, onStep = ()
   sw.forEach((x, i) => { const k = Math.max(last, segOf(x.t)); groups[k].push(i); last = k; });
   const alignRange = async (idx, t0, t1, keep) => { // palavras idx (em ordem) dentro do áudio [t0, t1] → tempos
     if (!idx.length) return [];
+    // texto grande demais para uma janela do Whisper (texto colado maior que a fala, por exemplo): divide em
+    // pedaços de até 110 palavras, cada um no seu pedaço de áudio (pela estimativa de tempo, com folga)
+    if (idx.length > 110) {
+      const out = [];
+      for (let a = 0; a < idx.length; a += 110) {
+        const part = idx.slice(a, a + 110);
+        const p0 = Math.max(t0, (a ? sw[part[0]].t : t0) - 1), p1 = Math.min(t1, (a + 110 < idx.length ? sw[part[part.length - 1]].t : t1) + 1);
+        out.push(...await alignRange(part, p0, Math.max(p1, p0 + 1), keep));
+      }
+      return out;
+    }
     const piece = a16.slice(Math.round(t0 * 16000), Math.round(t1 * 16000));
     const r = await callSeguro({ cmd: 'align', audio: piece, text: idx.map(i => formaFalada(sw[i].w, keep.has(i))).join(' ') });
     const fw = r.words || [];
