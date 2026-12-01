@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estúdio de Criativos</title>
-<link rel="stylesheet" href="css/app.css?v=26">
-<link rel="stylesheet" href="css/hud.css?v=26">
-<script>try{const t=localStorage.getItem('estudio-tema');if(t)document.documentElement.dataset.theme=t}catch{}</script>
+<link rel="stylesheet" href="css/app.css?v=27">
+<link rel="stylesheet" href="css/hud.css?v=27">
+<script>{let t=null;try{t=localStorage.getItem('estudio-tema')}catch{}document.documentElement.dataset.theme=t==='dark'?'dark':'light'}</script>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
@@ -170,7 +170,7 @@
     <p class="mute sm mt12" id="legAjuda">Uma linha = um bloco. A ordem das palavras nunca muda.</p>
     <textarea id="blocos" class="tall" aria-label="Blocos da legenda, um por linha"></textarea>
     <div class="row mt10 bottom"><div class="w180 soTranscrever"><label for="maxChars" class="t0">Caracteres por bloco</label><input type="number" id="maxChars" value="14" min="6" max="40"></div><button class="btn soTranscrever" id="btnSplit">Dividir de novo</button></div>
-    <div class="row mt10 soTranscrever"><div class="f2"><label for="modeloAsr" class="t0">Modelo de transcrição</label><select id="modeloAsr"><option value="turbo">Whisper large-v3 Turbo · o mais preciso (baixa ~560–760 MB na 1ª vez)</option><option value="base">Whisper base · leve e rápido (80 MB, menos preciso)</option></select></div></div>
+    <div class="row mt10 soTranscrever"><div class="f2"><label for="modeloAsr" class="t0">Modelo de transcrição</label><select id="modeloAsr"><option value="large-v3">Whisper large-v3 · o modelo completo, no servidor (rápido, precisa da chave GROQ_API_KEY na Vercel)</option><option value="turbo">Whisper large-v3 Turbo · o mais preciso (baixa ~560–760 MB na 1ª vez)</option><option value="base">Whisper base · leve e rápido (80 MB, menos preciso)</option></select></div></div>
     <label class="inl soTranscrever"><input type="checkbox" id="revisar" checked> Revisar e dividir com o Claude, no estilo dos seus criativos (corrige palavras ouvidas errado)</label>
     <div class="prog"><i id="pAlign"></i></div><div class="status" id="stAlign" role="status"></div>
     <p class="note" id="trocasNote" hidden></p>
@@ -426,7 +426,7 @@
   </tbody></table></dialog>
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="anuncio" class="sr" aria-live="polite"></div>
-<script src="js/web.js?v=26"></script>
-<script type="module" src="js/main.js?v=26"></script>
+<script src="js/web.js?v=27"></script>
+<script type="module" src="js/main.js?v=27"></script>
 </body>
 </html>

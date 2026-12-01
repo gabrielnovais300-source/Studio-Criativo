@@ -1,6 +1,6 @@
 // Lado da página: conversa com o worker de transcrição.
-import { resample, speechRegions } from './audio.js?v=26';
-import { alignBlocks } from './align.js?v=26';
+import { resample, speechRegions } from './audio.js?v=27';
+import { alignBlocks } from './align.js?v=27';
 
 let worker = null, seq = 0;
 const pending = new Map();
@@ -8,7 +8,7 @@ let progressCb = () => {};
 
 function getWorker() {
   if (worker) return worker;
-  worker = new Worker(new URL('./asr-worker.js?v=26', import.meta.url), { type: 'module' });
+  worker = new Worker(new URL('./asr-worker.js?v=27', import.meta.url), { type: 'module' });
   worker.onmessage = (e) => {
     const m = e.data;
     if (m.type === 'progress') { progressCb(m); return; }
@@ -20,19 +20,41 @@ function getWorker() {
   return worker;
 }
 
-// modelo de transcrição: 'turbo' (Whisper large-v3 Turbo, o mais preciso) ou 'base' (leve)
+// modelo de transcrição: 'large-v3' (Whisper large-v3 completo, no servidor — Groq), 'turbo' (Whisper large-v3
+// Turbo no navegador) ou 'base' (leve). O large-v3 só existe no site (função /api/transcrever); se ele falhar,
+// a transcrição continua sozinha com o Turbo no navegador.
 let MODELO = 'turbo';
-export function setModelo(m) { MODELO = m === 'base' ? 'base' : 'turbo'; }
+export function setModelo(m) { MODELO = m === 'base' ? 'base' : m === 'large-v3' ? 'large-v3' : 'turbo'; }
 export function getModelo() { return MODELO; }
+export const nomeModelo = (m = MODELO) => m === 'large-v3' ? 'large-v3' : m === 'turbo' ? 'large-v3 Turbo' : 'base';
 const hfHost = () => { try { return localStorage.getItem('estudio-hf-host'); } catch { return null; } };
+// o worker do navegador nunca roda o large-v3 completo (pesado demais): usa o Turbo
+const modeloLocal = () => MODELO === 'base' ? 'base' : 'turbo';
 function call(msg, transfer) {
-  if (msg.cmd === 'load' || msg.cmd === 'transcribe' || msg.cmd === 'align') msg = { modelo: MODELO, host: hfHost(), ...msg };
+  if (msg.cmd === 'load' || msg.cmd === 'transcribe' || msg.cmd === 'align') msg = { modelo: modeloLocal(), host: hfHost(), ...msg };
   const id = ++seq;
   return new Promise((resolve, reject) => { pending.set(id, { resolve, reject }); getWorker().postMessage({ ...msg, id }, transfer || []); });
 }
 
 export function onProgress(cb) { progressCb = cb; }
-export function preload() { return call({ cmd: 'load' }); }
+export function preload() { if (MODELO === 'large-v3' && servidorOk()) return Promise.resolve({ device: 'servidor' }); return call({ cmd: 'load' }); }
+
+// ---- Whisper large-v3 no servidor ----
+const servidorOk = () => typeof window !== 'undefined' && !!(window.__estudioWeb && window.__estudioWeb.api);
+let largeFalhou = null; // motivo, depois da 1ª falha (o resto vai pelo Turbo no navegador)
+function wavB64(a16) {
+  const n = a16.length, buf = new ArrayBuffer(44 + n * 2), dv = new DataView(buf);
+  const w = (o, t) => { for (let i = 0; i < t.length; i++) dv.setUint8(o + i, t.charCodeAt(i)); };
+  w(0, 'RIFF'); dv.setUint32(4, 36 + n * 2, true); w(8, 'WAVE'); w(12, 'fmt '); dv.setUint32(16, 16, true); dv.setUint16(20, 1, true); dv.setUint16(22, 1, true);
+  dv.setUint32(24, 16000, true); dv.setUint32(28, 32000, true); dv.setUint16(32, 2, true); dv.setUint16(34, 16, true); w(36, 'data'); dv.setUint32(40, n * 2, true);
+  for (let i = 0; i < n; i++) { const x = Math.max(-1, Math.min(1, a16[i])); dv.setInt16(44 + i * 2, x < 0 ? x * 0x8000 : x * 0x7fff, true); }
+  const u8 = new Uint8Array(buf); let bin = ''; for (let i = 0; i < u8.length; i += 0x8000) bin += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return btoa(bin);
+}
+async function transcreverServidor(piece) {
+  const r = await window.__estudioWeb.api('transcrever', { audio: wavB64(piece), idioma: 'pt' });
+  return { words: (r.words || []).map(w => ({ word: String(w.word).trim(), start: w.start, end: w.end })).filter(w => w.word) };
+}
 
 // Divide o áudio em trechos de no máximo ~24 s, sempre cortando no meio de uma pausa.
 // Cada trecho cabe numa janela do Whisper (30 s), então o tempo de cada palavra sai certo.
@@ -68,13 +90,19 @@ export function planSegments(a16, sr = 16000, maxLen = 26) {
 
 // samples: Float32 mono em sampleRate qualquer → { text, words: [{word, start, end}] } com tempo absoluto (s)
 export async function transcribe(samples, sampleRate) {
+  largeFalhou = null;
   const a16 = await resample(samples, sampleRate, 16000);
   const D = a16.length / 16000;
   const segs = planSegments(a16, 16000);
   const words = [];
   const run = async (pa, pb) => {
     const piece = a16.slice(Math.round(pa * 16000), Math.round(pb * 16000));
-    const r = await call({ cmd: 'transcribe', audio: piece, chunked: false }, [piece.buffer]);
+    let r = null;
+    if (MODELO === 'large-v3' && servidorOk() && !largeFalhou) {
+      try { r = await transcreverServidor(piece); }
+      catch (e) { largeFalhou = e.message || String(e); progressCb({ stage: 'aviso', msg: `Whisper large-v3 indisponível (${largeFalhou}). Continuei com o large-v3 Turbo no navegador.` }); }
+    }
+    if (!r) r = await call({ cmd: 'transcribe', audio: piece, chunked: false }, [piece.buffer]);
     return (r.words || []).map(w => { const s = w.start + pa; return { ...w, start: s, end: Math.max(s + 0.02, w.end + pa) }; });
   };
   for (let i = 0; i < segs.length; i++) {

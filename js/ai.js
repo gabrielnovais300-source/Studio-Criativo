@@ -1,9 +1,9 @@
 // Claude dentro do app (capacidade "sample"): olha as miniaturas dos planos e descreve cada um;
 // depois monta o plano de takes (grupos de 5 blocos, vídeo + segundos exatos), com justificativa por take.
 // Tudo que vem do Claude é validado no código (sem repetição, dentro do trecho limpo, duração certa).
-import { TAGS, PROBLEMAS, PARTES, freeWindows, literalScore, exigencia, anguloDoTake, falaVisual } from './planner.js?v=26';
-import { contactSheet, thumbAt } from './video.js?v=26';
-import { CATEGORIAS } from './text.js?v=26';
+import { TAGS, PROBLEMAS, PARTES, freeWindows, literalScore, exigencia, anguloDoTake, falaVisual } from './planner.js?v=27';
+import { contactSheet, thumbAt } from './video.js?v=27';
+import { CATEGORIAS } from './text.js?v=27';
 
 let _sample;
 export async function getSample() {

@@ -40,7 +40,7 @@
 }
 :root.masc{--acc:#141711;--acc-tx:light-dark(#141711,#d1e88a);--acc-soft:light-dark(rgba(209,232,138,.45),rgba(209,232,138,.16))}
 :root[data-theme=dark]{color-scheme:dark;--acc:#d1e88a;--acc-ink:#141711}
-:root[data-theme=light]{color-scheme:light}
+:root[data-theme=light]{color-scheme:only light}
 :root[data-theme=dark] .btn.pri,:root[data-theme=dark] .seg button[aria-pressed=true],:root[data-theme=dark] .step[aria-current=step]{--dark:#d1e88a}
 
 /* tela e brilho ambiente (camada fixa, sem animação) */

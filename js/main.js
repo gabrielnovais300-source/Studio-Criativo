@@ -1,22 +1,22 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer } from './text.js?v=26';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=26';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=26';
-import { Montagem, ligarFora } from './podcast-ui.js?v=26';
-import * as asr from './asr.js?v=26';
-import * as ui from './ui.js?v=26';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=26';
-import { marcarTextos } from './textos.js?v=26';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=26';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=26';
-import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=26';
-import * as el from './eleven.js?v=26';
-import * as gem from './gemini.js?v=26';
-import { renderVideo, stickerTimeline, framingFor } from './render.js?v=26';
-import { valorPorMenos } from './mov.js?v=26';
-import { Preview } from './preview.js?v=26';
-import { renderTimeline, setPlayhead } from './timeline.js?v=26';
-import { makeZip } from './zip.js?v=26';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer } from './text.js?v=27';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=27';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=27';
+import { Montagem, ligarFora } from './podcast-ui.js?v=27';
+import * as asr from './asr.js?v=27';
+import * as ui from './ui.js?v=27';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=27';
+import { marcarTextos } from './textos.js?v=27';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=27';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=27';
+import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=27';
+import * as el from './eleven.js?v=27';
+import * as gem from './gemini.js?v=27';
+import { renderVideo, stickerTimeline, framingFor } from './render.js?v=27';
+import { valorPorMenos } from './mov.js?v=27';
+import { Preview } from './preview.js?v=27';
+import { renderTimeline, setPlayhead } from './timeline.js?v=27';
+import { makeZip } from './zip.js?v=27';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -437,7 +437,7 @@ async function alignNow() {
   })();
   return alignBusy;
 }
-$('modeloAsr').addEventListener('change', () => { asr.setModelo($('modeloAsr').value); if (S.legModo !== 'colar') S.words = null; fitCache = null; save(); toast($('modeloAsr').value === 'turbo' ? 'Transcrição com o Whisper large-v3 Turbo (o mais preciso).' : 'Transcrição com o Whisper base (leve).', 'ok'); });
+$('modeloAsr').addEventListener('change', () => { asr.setModelo($('modeloAsr').value); if (S.legModo !== 'colar') S.words = null; fitCache = null; save(); toast({ 'large-v3': 'Transcrição com o Whisper large-v3 completo (no servidor).', turbo: 'Transcrição com o Whisper large-v3 Turbo (no navegador).' }[$('modeloAsr').value] || 'Transcrição com o Whisper base (leve).', 'ok'); });
 $('btnAlign').addEventListener('click', () => { if (S.legModo !== 'colar') S.words = null; fitCache = null; alignNow().catch(() => {}); });
 for (const id of ['advMs', 'preMs', 'postMs', 'minDurMs']) $(id).addEventListener('change', () => { if (S.words && S.narration) applyAlignment(true); });
 $('blocos').addEventListener('change', () => {
@@ -1615,7 +1615,7 @@ $('legDividir').addEventListener('click', () => {
 $('legWhisper').addEventListener('click', async () => {
   const i = S.selB, b = S.blocks[i]; if (!b || !S.narration) return;
   const bt = $('legWhisper'); bt.disabled = true; ui.ocupado(bt, true);
-  status('stLeg', `O Whisper (${asr.getModelo() === 'turbo' ? 'large-v3 Turbo' : 'base'}) está ouvindo o bloco ${i + 1}…`);
+  status('stLeg', `O Whisper (${asr.nomeModelo()}) está ouvindo o bloco ${i + 1}…`);
   try {
     const sr = S.narration.sampleRate, ant = S.blocks[i - 1], prx = S.blocks[i + 1];
     // contexto dos dois lados (o Whisper erra menos ouvindo a frase inteira); depois fico só com as palavras do bloco
@@ -1639,7 +1639,7 @@ $('legWhisper').addEventListener('click', async () => {
 // a legenda inteira de novo, sem perder a seleção dos takes
 $('btnRetrans').addEventListener('click', async () => {
   if (!S.narration) return;
-  if (!(await ui.confirmar({ titulo: 'Transcrever a legenda de novo?', texto: `O Whisper (${asr.getModelo() === 'turbo' ? 'large-v3 Turbo' : 'base'}) ouve a narração inteira de novo e refaz os blocos. As correções feitas à mão na legenda se perdem; os takes escolhidos continuam. Dá para voltar com Desfazer.`, ok: 'Transcrever de novo' }))) return;
+  if (!(await ui.confirmar({ titulo: 'Transcrever a legenda de novo?', texto: `O Whisper (${asr.nomeModelo()}) ouve a narração inteira de novo e refaz os blocos. As correções feitas à mão na legenda se perdem; os takes escolhidos continuam. Dá para voltar com Desfazer.`, ok: 'Transcrever de novo' }))) return;
   hist.marcar('Legenda: transcrever de novo');
   const bt = $('btnRetrans'); bt.disabled = true; ui.ocupado(bt, true); status('stLeg', 'Transcrevendo a narração de novo com o Whisper…');
   try {
@@ -1880,8 +1880,15 @@ function chip(id, txt, on) { $(id).textContent = txt; $(id).className = 'chip ' 
   if (o?.legenda && manual.has('legenda')) segSet('legenda', o.legenda); if (o?.paleta) segSet('paleta', o.paleta); if (o?.quemAnalisa) segSet('quemAnalisa', o.quemAnalisa); if (o?.enquadrar) segSet('enquadrar', o.enquadrar);
   setModoAudio(o?.cortarSil ? 'takes' : 'pronto');
   // dentro do Claude a página não baixa modelos de fora: o Turbo só roda no site (Vercel)
-  if (!window.__estudioWeb) { const op = $('modeloAsr').querySelector('option[value=turbo]'); op.disabled = true; op.textContent = 'Whisper large-v3 Turbo · só no site (Vercel)'; }
-  $('modeloAsr').value = o?.modeloAsr === 'base' || !window.__estudioWeb ? 'base' : 'turbo'; asr.setModelo($('modeloAsr').value);
+  if (!window.__estudioWeb) { for (const v of ['turbo', 'large-v3']) { const op = $('modeloAsr').querySelector(`option[value="${v}"]`); op.disabled = true; op.textContent += ' · só no site (Vercel)'; } }
+  $('modeloAsr').value = !window.__estudioWeb ? 'base' : ['base', 'turbo', 'large-v3'].includes(o?.modeloAsr) ? o.modeloAsr : 'large-v3'; asr.setModelo($('modeloAsr').value);
+  // large-v3 precisa da chave da Groq no site: sem ela, avisa na opção e usa o Turbo
+  if (window.__estudioWeb) window.__estudioWeb.status.then(st => {
+    const op = $('modeloAsr').querySelector('option[value="large-v3"]');
+    if (st && st.whisper) return;
+    op.textContent = 'Whisper large-v3 · falta a chave GROQ_API_KEY na Vercel (console.groq.com/keys)'; op.disabled = true;
+    if ($('modeloAsr').value === 'large-v3') { $('modeloAsr').value = 'turbo'; asr.setModelo('turbo'); }
+  }).catch(() => {});
   fillVoices(o?.voz); if (o?.modelo) $('modelo').value = o.modelo; rotStats();
   $('velVal').textContent = num(+$('velocidade').value) + '×'; $('musVolVal').textContent = $('musVol').value + ' dB';
   if (S.lastGen && S.lastGen.flow_id) { $('btnGenLast').hidden = false; $('btnGenLast').title = `Última: ${S.lastGen.voz}`; }
