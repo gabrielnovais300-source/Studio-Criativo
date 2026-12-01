@@ -1,9 +1,9 @@
 // Claude dentro do app (capacidade "sample"): olha as miniaturas dos planos e descreve cada um;
 // depois monta o plano de takes (grupos de 5 blocos, vídeo + segundos exatos), com justificativa por take.
 // Tudo que vem do Claude é validado no código (sem repetição, dentro do trecho limpo, duração certa).
-import { TAGS, PROBLEMAS, PARTES, freeWindows, literalScore, exigencia, anguloDoTake, falaVisual } from './planner.js?v=29';
-import { contactSheet, thumbAt } from './video.js?v=29';
-import { CATEGORIAS } from './text.js?v=29';
+import { TAGS, PROBLEMAS, PARTES, freeWindows, literalScore, exigencia, anguloDoTake, falaVisual } from './planner.js?v=30';
+import { contactSheet, thumbAt, quadroNitido, soltarQuadros, adiantarQuadros } from './video.js?v=30';
+import { CATEGORIAS } from './text.js?v=30';
 
 let _sample;
 export async function getSample() {
@@ -49,14 +49,20 @@ export async function tagShots(videos, { publico = 'M', produto = '', onStep = (
   const all = videos.flatMap(v => v.shots.map(s => ({ ...s, v })));
   const perCall = Math.max(1, Math.min(lim.maxCount || 4, 4));
   const results = {}, erros = [];
+  const tempos = s => [s.start + Math.min(0.15, (s.end - s.start) / 4), (s.start + s.end) / 2];
   const rodada = async (lista, perSheet, extra) => {
+    adiantarQuadros(lista.flatMap(s => tempos(s).map(t => [s.v, t])));
     const sheets = [];
     for (let i = 0; i < lista.length; i += perSheet) sheets.push(lista.slice(i, i + perSheet));
     for (let c = 0; c < sheets.length; c += perCall) {
       const group = sheets.slice(c, c + perCall);
       onStep(`${extra ? 'Conferindo de novo ' : 'Mostrando '}${group.reduce((n, g) => n + g.length, 0)} planos pro Claude (${Math.min(c + perCall, sheets.length)}/${sheets.length} folhas)…`);
       const imgs = [];
-      for (const g of group) imgs.push(await contactSheet(g.map(s => ({ id: s.id, frames: [thumbAt(s.v, s.start + 0.15), thumbAt(s.v, (s.start + s.end) / 2), thumbAt(s.v, s.end - 0.15)].filter(Boolean).slice(0, 2) }))));
+      // quadros nítidos do vídeo original (não as miniaturas), 4 trechos por linha, 144×256 cada quadro
+      for (const g of group) {
+        const cells = await Promise.all(g.map(async s => ({ id: s.id, frames: (await Promise.all(tempos(s).map(t => quadroNitido(s.v, t)))).filter(Boolean) })));
+        imgs.push(await contactSheet(cells, { cols: 4, fw: 144, fh: 256 }));
+      }
       const ids = group.flat().map(s => s.id);
       const prompt = `Você é editor de criativos de anúncio (Meta Ads) de moda. As imagens são folhas de contato de trechos de vídeos crus do Douyin. Cada célula tem um rótulo amarelo (ID do trecho) e 2 quadros desse trecho (início e meio).
 Produto anunciado: ${produto || 'peça de roupa'}. Público do anúncio: ${publico === 'H' ? 'homens' : 'mulheres'}.
@@ -107,11 +113,12 @@ quadro = em qual dos 2 quadros aparece o que você contou em qtd e partes: 1 = s
       }
     }
   };
-  await rodada(all, 24, false);
+  try { await rodada(all, 12, false);
   // numa folha cheia o Claude às vezes pula um ID: pede de novo só os que faltaram, em folhas menores
   // (trecho sem descrição pode ser de pessoa do outro público ou ter letreiro — não dá pra usar às cegas)
   const faltam = all.filter(s => !results[s.id]);
-  if (faltam.length && !(signal && signal.aborted)) await rodada(faltam, 12, true).catch(() => {});
+  if (faltam.length && !(signal && signal.aborted)) await rodada(faltam, 8, true).catch(() => {});
+  } finally { soltarQuadros(); }
   if (!Object.keys(results).length && erros.length) throw erros[erros.length - 1];
   return results;
 }
@@ -154,7 +161,7 @@ Pense em grupos de 5 takes, mas responda tudo de uma vez: APENAS um array JSON, 
 // ---------- 2b) o Claude ESCOLHE OLHANDO: de 5 em 5 blocos, vê a opção atual e as 3 melhores alternativas ----------
 // Cada linha da imagem é um take (T7…), as colunas A–D são as opções; cada célula mostra 2 quadros da janela
 // exata que vai entrar no vídeo (começo e meio). O Claude escolhe por take, com confiança e motivo.
-export async function escolherVendo(slots, plan, videos, { publico = 'M', produto = '', onStep = () => {}, signal, grupo = 5, onParcial = () => {} } = {}) {
+export async function escolherVendo(slots, plan, videos, { publico = 'M', produto = '', onStep = () => {}, signal, grupo = 4, onParcial = () => {} } = {}) {
   const sample = await getSample(); if (!sample) throw { code: 'not_granted' };
   const lim = await imageLimits(); if (!lim) throw { code: 'images_unavailable' };
   const LET = 'ABCD';
@@ -169,20 +176,23 @@ export async function escolherVendo(slots, plan, videos, { publico = 'M', produt
   const jobs = []; for (let g = 0; g < grupos.length; g += perCall) jobs.push(grupos.slice(g, g + perCall).filter(x => x.length));
   const descr = (o) => { const x = sv.get(o.shotId); const s = x.s; const bits = [s.desc || (s.tags || []).map(t => TAGS[t] || t).join(', ') || 'sem descrição']; if (s.qtd > 1) bits.push(`${s.qtd} peças`); if ((s.partes || []).length) bits.push('close: ' + s.partes.map(q => PARTES[q] || q).join('/')); if ((s.problemas || []).length) bits.push('problema: ' + s.problemas.map(q => PROBLEMAS[q] || q).join('/')); return `${o.shotId} — ${bits.join('; ')} (nota ${o.nota ?? '?'})`; };
   const res = {}; let feitos = 0;
+  // começo e meio da janela exata que entra no vídeo; já pede todos os quadros na ordem dos lotes
+  const temposOp = (sl, o) => [o.in + Math.min(0.15, sl.dur / 4), o.in + sl.dur / 2];
+  adiantarQuadros(jobs.flat(2).flatMap(k => opcoes[k].slice(0, 4).map(o => [sv.get(o.shotId).v, temposOp(slots[k], o)]).flatMap(([v, ts]) => ts.map(t => [v, t]))));
   const runJob = async (job) => {
     const imgs = [], linhas = [];
     for (let gi = 0; gi < job.length; gi++) {
       const ks = job[gi]; const cells = [];
       for (const k of ks) {
         const sl = slots[k]; const ops = opcoes[k];
-        for (let i = 0; i < 4; i++) {
+        cells.push(...await Promise.all([0, 1, 2, 3].map(async i => {
           const o = ops[i]; const x = o && sv.get(o.shotId);
-          cells.push(x ? { id: `T${k + 1}${LET[i]}`, frames: [thumbAt(x.v, o.in + Math.min(0.15, sl.dur / 4)), thumbAt(x.v, o.in + sl.dur / 2)].filter(Boolean) } : { id: '', frames: [] });
-        }
+          return x ? { id: `T${k + 1}${LET[i]}`, frames: (await Promise.all(temposOp(sl, o).map(t => quadroNitido(x.v, t)))).filter(Boolean) } : { id: '', frames: [] };
+        })));
         const ex = exigencia(falaVisual(sl)); const pede = ex.itens.map(i => i.rotulo).join(' + ');
         linhas.push(`T${k + 1} | ${sl.t0.toFixed(2)}–${sl.t1.toFixed(2)} s (${sl.dur.toFixed(2)} s) | fala: "${sl.fala}"${pede ? ` | A IMAGEM PRECISA MOSTRAR: ${pede}${ex.angulo ? ` (ângulo ${ex.angulo})` : ''}` : ''}\n` + ops.map((o, i) => `   ${LET[i]}${i === 0 ? ' (atual)' : ''}: ${descr(o)} · ângulo ${anguloDoTake(sv.get(o.shotId).s)}`).join('\n'));
       }
-      imgs.push(await contactSheet(cells, { cols: 4 }));
+      imgs.push(await contactSheet(cells, { cols: 4, fw: 128, fh: 228 }));
       linhas.push('');
       linhas.splice(linhas.length - 1 - ks.length, 0, `— IMAGEM ${gi + 1}: takes ${ks.map(k => 'T' + (k + 1)).join(', ')} (uma linha por take, colunas A, B, C, D)`);
     }
@@ -193,6 +203,7 @@ ${linhas.join('\n')}
 Escolha a melhor opção para CADA take, olhando as imagens:
 0. O MAIS IMPORTANTE É O SENTIDO: a imagem precisa fazer sentido total com o que a narradora fala naquele take. Quando a linha diz "A IMAGEM PRECISA MOSTRAR", escolha a opção cuja IMAGEM (não a descrição) mostra exatamente isso nos 2 quadros — vale mais que beleza, corte casado, variedade ou o tempo exato do corte (o take certo que entra uma fração antes ou depois da palavra é melhor que um take bonito que mostra outra coisa). Cada material citado é um take diferente, cada um mostrando o tecido de perto. Ex.: fala "nylon" → close no tecido/mão tocando ou esticando o tecido, nunca mão no bolso; fala "bolsos" → o bolso na tela; "compre 3, leve 6" → várias peças juntas, nunca 1 peça só.
 1. O take mostra LITERALMENTE o que a fala diz naquele momento: quantidade de peças ("3 calças" = 3 peças juntas), cor citada, parte citada (bolso, cós, cordão, tecido…) e ação (andar, agachar, esticar). Lista de itens ("nylon, algodão e lycra", "regata, cropped, tênis") = um take DIFERENTE para cada item, mesmo que seja rápido; material, textura e detalhe (bolso, cós, fenda) sempre em ângulo mais FECHADO (close no tecido/detalhe, mão tocando), nunca corpo inteiro; calçado citado (tênis, rasteirinha) = look com os pés na tela. O ritmo dos cortes é o mesmo para qualquer público (masculino ou feminino): o dos criativos de referência.
+1b. Como nos criativos de referência do anunciante: "X peças/kit" → as peças juntas (penduradas lado a lado, na mão ou empilhadas) ou, se não houver, uma sequência de cores diferentes; material citado → close com a mão puxando/esticando o tecido; "regulação térmica", "fresquinho", "não esquenta" → vapor/fumaça saindo do tecido ou corpo em movimento, nunca o mesmo gesto já usado nos materiais; "antiodor" → mãos esticando a barra/tecido de perto; "resistente", "não desfia" → escova ou puxão no tecido; brinde citado (relógio, óculos…) → o próprio objeto; "conforto" → corpo inteiro andando ou agachando. Cada gesto aparece uma vez só no vídeo.
 2. O primeiro take do vídeo (T1) prende no 1º segundo: o plano mais forte, nítido, peça vestida e com movimento.
 3. O último take (chamada "Clique em Saiba Mais") mostra o produto de frente, estável e bonito.
 4. Corte casado (o padrão do criativo de referência do anunciante): compare com a linha de cima (take anterior). Quando a fala não pede outra coisa, prefira a opção com o MESMO ângulo e a mesma posição da pessoa, mas com a peça de OUTRA COR — o shorts troca de cor no mesmo lugar e o movimento continua. Nunca dois takes seguidos iguais (mesmo vídeo, mesma cor e mesma pose).
@@ -214,7 +225,7 @@ Responda APENAS um array JSON, um objeto por take listado:
   };
   onStep(`Mostrando ao Claude as opções de cada take (de ${grupo} em ${grupo} blocos)…`);
   const fila = jobs.slice(); const workers = Array.from({ length: Math.min(2, fila.length) }, async () => { while (fila.length) await runJob(fila.shift()); });
-  await Promise.all(workers);
+  try { await Promise.all(workers); } finally { soltarQuadros(); }
   return res;
 }
 

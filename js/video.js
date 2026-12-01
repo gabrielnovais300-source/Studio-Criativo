@@ -2,8 +2,8 @@
 // contínuos ("shots") e guarda miniaturas. Equivale ao "detect_dry_cuts" do programa Python,
 // mas sem PySceneDetect/YOLO e marcando os trechos instáveis (transições, borrões) para nunca usar.
 
-import { SW, SH, BW, BH, THUMB_W, THUMB_H, coverRect, blockMeans, amostra } from './quadro.js?v=29';
-import { detectarTextos, PASSO } from './textos.js?v=29';
+import { SW, SH, BW, BH, THUMB_W, THUMB_H, coverRect, blockMeans, amostra } from './quadro.js?v=30';
+import { detectarTextos, PASSO } from './textos.js?v=30';
 // os quadros vão para o detector de texto em segundo plano (não seguram a separação do próximo vídeo)
 function textosDe(ocr) {
   if (!ocr || !ocr.length) return null;
@@ -308,7 +308,7 @@ export async function detectOverlay(thumbs) {
 let QW = null, qseq = 0; const qpend = new Map();
 function quadrosWorker() {
   if (QW) return QW;
-  QW = new Worker(new URL('./quadros-worker.js?v=29', import.meta.url), { type: 'module' });
+  QW = new Worker(new URL('./quadros-worker.js?v=30', import.meta.url), { type: 'module' });
   QW.onmessage = (e) => { const m = e.data, p = qpend.get(m.id); if (!p) return; if ('prog' in m) { p.onProg && p.onProg(m.prog); return; } qpend.delete(m.id); m.ok ? p.res(m.r) : p.rej(Object.assign(new Error(m.err), { naoSuporta: m.naoSuporta })); };
   QW.onerror = (e) => { for (const p of qpend.values()) p.rej(Object.assign(new Error(e.message || 'worker'), { naoSuporta: true })); qpend.clear(); QW = null; };
   return QW;
@@ -355,9 +355,58 @@ export function thumbAt(video, t) {
   return best.url;
 }
 
+// QUADRO NÍTIDO para o Claude olhar: a miniatura guardada tem só 108×192 (os detalhes — bolso, cordão, textura do
+// tecido, fenda — somem). Aqui o quadro sai do vídeo original no tempo exato, em 288×512.
+// 3 leitores em paralelo, cada um com UM <video> aberto (memória limitada); cada leitor fica no mesmo arquivo
+// enquanto houver pedidos dele, e os pedidos são atendidos na ordem em que chegaram.
+const GRAB_W = 3;
+const grabFila = [], grabCache = new Map(), leitores = Array.from({ length: GRAB_W }, () => ({ vid: null, el: null, ocupado: false }));
+async function lerQuadro(L, q) {
+  try {
+    if (L.vid !== q.vid.id || !L.el) { fecharLeitor(L); L.vid = q.vid.id; L.el = await openVideo(q.vid.file); }
+    const v = L.el; await seek(v, Math.max(0, Math.min(q.t, (v.duration || q.t) - 0.05)));
+    const c = document.createElement('canvas'); c.width = q.W; c.height = q.H; const x = c.getContext('2d');
+    const [dx, dy, dw, dh] = coverRect(v.videoWidth, v.videoHeight, q.W, q.H); x.drawImage(v, dx, dy, dw, dh);
+    return c.toDataURL('image/jpeg', 0.86);
+  } catch { fecharLeitor(L); return thumbAt(q.vid, q.t); }
+}
+function fecharLeitor(L) { if (L.el) { try { L.el.pause(); URL.revokeObjectURL(L.el.src); L.el.remove(); } catch {} } L.el = null; L.vid = null; }
+function proximoPedido(L) {
+  if (!grabFila.length) return -1;
+  // continua no arquivo que já está aberto, se ele tem pedido entre os próximos (sem atrasar a folha da vez)
+  const perto = Math.min(grabFila.length, 16);
+  for (let i = 0; i < perto; i++) if (grabFila[i].vid.id === L.vid) return i;
+  const outros = new Set(leitores.filter(o => o !== L && o.vid).map(o => o.vid));
+  for (let i = 0; i < perto; i++) if (!outros.has(grabFila[i].vid.id)) return i;
+  return 0;
+}
+function girarLeitores() {
+  for (const L of leitores) {
+    if (L.ocupado) continue;
+    const i = proximoPedido(L); if (i < 0) return;
+    const q = grabFila.splice(i, 1)[0]; L.ocupado = true;
+    lerQuadro(L, q).then(r => { L.ocupado = false; q.ok(r); if (!grabFila.length) fecharLeitor(L); else girarLeitores(); });
+  }
+}
+export function quadroNitido(vid, t, W = 288, H = 512) {
+  if (!vid || !vid.file || !Number.isFinite(t)) return Promise.resolve(thumbAt(vid, t));
+  const key = `${vid.id}|${t.toFixed(2)}|${W}`;
+  if (grabCache.has(key)) return grabCache.get(key);
+  const p = new Promise(ok => grabFila.push({ vid, t, W, H, ok }));
+  grabCache.set(key, p); girarLeitores();
+  return p;
+}
+// pede vários quadros de uma vez (já entram na fila, na ordem): a folha seguinte fica pronta enquanto o Claude olha esta
+export function adiantarQuadros(lista) { for (const [vid, t] of lista) quadroNitido(vid, t); }
+export function soltarQuadros() {
+  for (const q of grabFila.splice(0)) q.ok(thumbAt(q.vid, q.t));
+  for (const L of leitores) if (!L.ocupado) fecharLeitor(L);
+  grabCache.clear();
+}
+
 // folha de contato para o Claude: cada célula = 2 quadros do shot + rótulo
-export async function contactSheet(cells, { cols = 6, label = s => s.id } = {}) {
-  const fw = 96, fh = 170, pad = 6, lab = 22;
+export async function contactSheet(cells, { cols = 6, label = s => s.id, fw = 96, fh = 170 } = {}) {
+  const pad = 6, lab = 22;
   const cw = fw * 2 + pad * 3, ch = fh + lab + pad * 2;
   const rows = Math.ceil(cells.length / cols);
   const c = document.createElement('canvas'); c.width = cols * cw; c.height = rows * ch;

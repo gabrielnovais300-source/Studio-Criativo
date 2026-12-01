@@ -3,7 +3,7 @@
 // Regras tiradas dos criativos de referência (ver "Padrão"): take ~1–1,6 s, corte em início de palavra,
 // o take que ilustra uma palavra-chave entra no começo do bloco que a contém (0–0,35 s antes dela),
 // gancho com o plano mais forte, CTA com o produto de frente.
-import { categoriasDaFala } from './text.js?v=29';
+import { categoriasDaFala } from './text.js?v=30';
 
 export const TAGS = {
   corpo_inteiro: 'corpo inteiro', meio_corpo: 'meio corpo', close_tecido: 'close no tecido', mao_no_tecido: 'mão no tecido',
@@ -277,6 +277,10 @@ function exigencia0(fala) {
   // ou o cós; não amassa = mão amassando e alisando. Cada prova é um item com o seu take.
   if (PROVA_ESTICA.test(f)) itens.push({ tipo: 'prova', chave: 'estica', rotulo: 'mãos puxando/esticando o tecido' });
   if (PROVA_AMASSA.test(f)) itens.push({ tipo: 'prova', chave: 'amassa', rotulo: 'mão amassando/alisando o tecido' });
+  if (PROVA_ODOR.test(f)) { // "tecido antiodor" é UM take só (o tecido de perto com as mãos), não dois
+    const ti = itens.findIndex(i => i.tipo === 'textura'); if (ti >= 0) itens.splice(ti, 1);
+    itens.push({ tipo: 'prova', chave: 'odor', rotulo: 'antiodor: close no tecido · mãos esticando a barra' });
+  }
   if (TERMICO.test(f)) itens.push({ tipo: 'termico', chave: 'termico', rotulo: 'regulação térmica: a demonstração (vapor saindo do tecido) ou a peça vestida em movimento' });
   if (AGUA.test(f)) itens.push({ tipo: 'agua', chave: 'agua', rotulo: 'água/gotas no tecido' });
   const ctxB = CTX_BRINDE.test(f);
@@ -341,6 +345,8 @@ const CAIMENTO = /\b(caimento|soltinh[oa]s?|solt[oa]s?|nao marca|valoriza\w*|mod
 const APERTA = /\b(nao|sem) apert\w*/;
 const PROVA_ESTICA = /\b(estica\w*|estic[ao]|elasticidade|(nao|sem) (rasga\w*|lace\w*|deforma\w*|cede)|rasga\w*|lacei\w*|resistentes?|resistencia|aguenta\w*)\b/;
 const PROVA_AMASSA = /\b(amass\w*|amarrot\w*|enrug\w*)\b/;
+// ANTIODOR / antibacteriano: nos criativos de referência = mãos esticando a barra/o tecido de perto (nunca corpo inteiro)
+const PROVA_ODOR = /\b(anti ?-?odor\w*|antibacterian\w*|anti ?-?bacteri\w*|(sem|nao (fica com|pega)) (cheiro|odor|chule)|cheiro de suor|suor)\b/;
 // REGULAÇÃO TÉRMICA / frescor: nos seus criativos = a demonstração (fumaça/vapor saindo do tecido) quando existe;
 // senão, a peça vestida em movimento — e nunca o mesmo take/movimento já usado nos materiais
 const TERMICO = /\b(termic[oa]s?|temperatura|respira\w*|ventila\w*|nao esquenta|estufa|calor|quentes?|fresc[oa]s?|fresquinh[oa]s?)\b/;
@@ -467,6 +473,7 @@ export function literalScore(shot, slot) {
   if (ex.itens.some(i => i.tipo === 'prova' && i.chave === 'estica') && mostraDemo(shot, 'escova')) s += 6;
   for (const it of ex.itens) if (it.tipo === 'prova') {
     if (it.chave === 'estica') s += t.includes('esticando') ? 6 + (pt.includes('cos') || t.includes('cintura_cos') ? 0.5 : 0) : t.includes('mao_no_tecido') ? 1.5 : ehAberto(shot) ? -1.5 : -0.5;
+    else if (it.chave === 'odor') s += t.includes('esticando') && !ehAberto(shot) ? 5 : t.includes('mao_no_tecido') ? 3 : t.includes('close_tecido') ? 1.5 : ehAberto(shot) ? -1.5 : -0.5;
     else s += t.includes('amassando') ? 6 : Math.max(-1.5, 0.6 * mostraTecido(shot)); // sem take amassando: o tecido de perto, com a mão
   }
   for (const it of ex.itens) if (it.tipo === 'look') {

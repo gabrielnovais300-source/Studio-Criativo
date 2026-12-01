@@ -212,7 +212,10 @@ function tempoRuim(words, dur) {
   return fora > words.length * 0.15 || (words.length >= 4 && distintos < words.length * 0.5) || zero > words.length * 0.6;
 }
 
-self.onmessage = async (e) => {
+// um pedido por vez: dois pedidos ao mesmo tempo no mesmo modelo davam "Session already started" (placa de vídeo)
+let filaW = Promise.resolve();
+self.onmessage = (e) => { filaW = filaW.then(() => atender(e)).catch(() => {}); };
+async function atender(e) {
   const { cmd, id } = e.data;
   try {
     if (cmd === 'load') { await modelo(e.data.modelo, e.data.host); post('loaded', { id, device: turbo && e.data.modelo === 'turbo' ? turboInfo.device : 'wasm' }); return; }
@@ -225,8 +228,13 @@ self.onmessage = async (e) => {
       // sempre devolve ("Model outputs must contain cross attentions…").
       if (model === turbo) {
         let texto = null;
-        try { const o = await turbo(e.data.audio, { language: 'portuguese', task: 'transcribe', return_timestamps: false }); texto = semLaco(String(o.text || '').trim()); }
-        catch (err) { post('progress', { stage: 'aviso', msg: 'O Whisper Turbo falhou neste trecho (' + String(err && err.message || err).slice(0, 100) + '). Usei o Whisper base.' }); }
+        const ouvir = async () => semLaco(String((await turbo(e.data.audio, { language: 'portuguese', task: 'transcribe', return_timestamps: false })).text || '').trim());
+        try { texto = await ouvir(); }
+        catch (err) {
+          // sessão ainda presa na rodada anterior: espera ela soltar e tenta o Turbo de novo antes de cair para o base
+          if (/session already started/i.test(String(err && err.message || err))) { await new Promise(r => setTimeout(r, 400)); try { texto = await ouvir(); } catch (err2) { err = err2; } }
+          if (texto === null) post('progress', { stage: 'aviso', msg: 'O Whisper Turbo falhou neste trecho (' + String(err && err.message || err).slice(0, 100) + '). Usei o Whisper base.' });
+        }
         if (texto !== null) {
           const base = await load();
           let words = [];
