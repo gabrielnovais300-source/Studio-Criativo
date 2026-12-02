@@ -1,9 +1,9 @@
 // Claude dentro do app (capacidade "sample"): olha as miniaturas dos planos e descreve cada um;
 // depois monta o plano de takes (grupos de 5 blocos, vídeo + segundos exatos), com justificativa por take.
 // Tudo que vem do Claude é validado no código (sem repetição, dentro do trecho limpo, duração certa).
-import { TAGS, PROBLEMAS, PARTES, freeWindows, literalScore, exigencia, anguloDoTake, falaVisual } from './planner.js?v=31';
-import { contactSheet, thumbAt, quadroNitido, soltarQuadros, adiantarQuadros } from './video.js?v=31';
-import { CATEGORIAS } from './text.js?v=31';
+import { TAGS, PROBLEMAS, PARTES, freeWindows, literalScore, exigencia, anguloDoTake, falaVisual } from './planner.js?v=32';
+import { contactSheet, thumbAt, quadroNitido, soltarQuadros, adiantarQuadros } from './video.js?v=32';
+import { CATEGORIAS } from './text.js?v=32';
 
 let _sample;
 export async function getSample() {
@@ -30,6 +30,7 @@ export function errorText(e) {
     session_expired: 'Sua sessão expirou: entre de novo no Claude.',
     cancelled: 'Cancelado.',
     refused: 'O Claude recusou este pedido.',
+    sem_creditos: `A conta da API do Claude${e && e.org && e.org.nome ? ` («${e.org.nome}»)` : ''} está sem créditos.`,
   })[c] || ('Falha ao falar com o Claude' + (e && e.message ? ': ' + e.message : '.'));
 }
 

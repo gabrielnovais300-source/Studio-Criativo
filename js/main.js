@@ -1,22 +1,22 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer } from './text.js?v=31';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=31';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=31';
-import { Montagem, ligarFora } from './podcast-ui.js?v=31';
-import * as asr from './asr.js?v=31';
-import * as ui from './ui.js?v=31';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=31';
-import { marcarTextos } from './textos.js?v=31';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=31';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=31';
-import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=31';
-import * as el from './eleven.js?v=31';
-import * as gem from './gemini.js?v=31';
-import { renderVideo, stickerTimeline, framingFor } from './render.js?v=31';
-import { valorPorMenos } from './mov.js?v=31';
-import { Preview } from './preview.js?v=31';
-import { renderTimeline, setPlayhead } from './timeline.js?v=31';
-import { makeZip } from './zip.js?v=31';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer } from './text.js?v=32';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=32';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=32';
+import { Montagem, ligarFora } from './podcast-ui.js?v=32';
+import * as asr from './asr.js?v=32';
+import * as ui from './ui.js?v=32';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=32';
+import { marcarTextos } from './textos.js?v=32';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=32';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=32';
+import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=32';
+import * as el from './eleven.js?v=32';
+import * as gem from './gemini.js?v=32';
+import { renderVideo, stickerTimeline, framingFor } from './render.js?v=32';
+import { valorPorMenos } from './mov.js?v=32';
+import { Preview } from './preview.js?v=32';
+import { renderTimeline, setPlayhead } from './timeline.js?v=32';
+import { makeZip } from './zip.js?v=32';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -418,7 +418,10 @@ async function alignNow() {
               const n = r.trocas.length; $('trocasNote').hidden = !n;
               $('trocasNote').textContent = n ? `O Claude corrigiu ${n} trecho${n > 1 ? 's' : ''} que o reconhecimento ouviu errado: ${r.trocas.slice(0, 12).map(([a, b]) => `"${a}" → "${b}"`).join(', ')}${n > 12 ? '…' : ''}.` : '';
             }
-          } catch (e) { toast('Não deu para usar o Claude na legenda: ' + errorText(e), 'err'); }
+          } catch (e) {
+            if (ehSemCreditos(e)) { marcarSemCreditos(e); toast('O Claude está sem créditos de API: fiz a legenda sem ele. Em "Testar o Claude" está como resolver.', 'warn'); }
+            else toast('Não deu para usar o Claude na legenda: ' + errorText(e), 'err');
+          }
         }
         if (!viaClaude) $('blocos').value = splitText(texto).join('\n');
         cob = (await applyAlignment()).asr; S.legSrc = usarRoteiro ? 'roteiro' : 'transcricao';
@@ -641,15 +644,28 @@ async function descrever() {
   let falhaClaude = '';
   if (comClaude()) {
     try { await tagNow(); if (S.videos.some(v => v.shots.some(s => s.claude))) return; falhaClaude = 'o Claude não devolveu nenhuma descrição'; }
-    catch (e) { if (e && e.code === 'cancelled') throw e; falhaClaude = errorText(e); }
+    catch (e) { if (e && e.code === 'cancelled') throw e; if (ehSemCreditos(e)) { marcarSemCreditos(e); falhaClaude = 'sem_creditos'; } else falhaClaude = errorText(e); }
   }
   await visaoNow();
+  if (falhaClaude === 'sem_creditos') { const m = 'O Claude está sem créditos de API, então analisei os takes no navegador.'; status('stVid', m, 'warn'); toast(m, 'warn'); return; }
   // o motivo da falha fica à vista (antes sumia atrás da mensagem da análise no navegador)
   if (falhaClaude) {
     const m = `O Claude falhou (${falhaClaude.replace(/\.$/, '')}), então analisei no navegador. Use "Testar o Claude" para ver o motivo.`;
     status('stVid', m, 'warn'); toast(m, 'warn'); $('quemNota').textContent = m;
   }
 }
+// Claude sem créditos: marca uma vez e segue tudo sem ele. Antes cada etapa tentava de novo e repetia a
+// explicação inteira (legenda, descrição dos takes…). A explicação completa fica no "Testar o Claude".
+let semCreditos = null;
+function marcarSemCreditos(e, { guardar = true } = {}) {
+  semCreditos = { org: e && e.org || null, chave: e && e.chave || '', msg: String(e && e.message || '') };
+  aiOk = false; aiImages = false;
+  if (guardar) try { localStorage.setItem('estudio-sem-creditos', JSON.stringify({ ...semCreditos, t: Date.now() })); } catch {}
+  chip('chipAi', 'Claude sem créditos', false); $('chipAi').title = 'A conta da API do Claude está sem créditos. Depois de resolver, clique em "Testar o Claude".';
+  $('revisar').checked = false; quemAnalisaTxt(); refreshButtons();
+  $('quemNota').textContent = 'O Claude está sem créditos de API, então tudo é feito no navegador. Depois de colocar créditos, clique em "Testar o Claude" para voltar a usar.';
+}
+const ehSemCreditos = e => !!e && (e.code === 'sem_creditos' || /sem cr[eé]ditos/i.test(String(e.message || '')));
 // "Testar o Claude": senha → site → API → resposta, com uma imagem pequena (testa também o envio de imagens)
 async function testarClaude() {
   const b = $('btnTestClaude'); b.disabled = true; const t0 = performance.now();
@@ -665,12 +681,14 @@ async function testarClaude() {
       const x = await sm('Teste de conexão do Estúdio de Criativos. Responda só com a palavra ok e, se houver imagem, a cor dela.', lim ? { images: [img] } : {});
       r = { ok: true, text: x.text, ms: performance.now() - t0, semImagem: !lim };
     }
-    if (!r || !r.ok) throw new Error(r && r.erro || 'sem resposta');
+    if (!r || !r.ok) { const x = new Error(r && r.erro || 'sem resposta'); if (r && r.codigo) { x.code = r.codigo; x.org = r.org; x.chave = r.chave; } throw x; }
+    semCreditos = null; try { localStorage.removeItem('estudio-sem-creditos'); } catch {} $('chipAi').title = '';
     const org = r.org ? ` Organização da chave: ${r.org.nome ? `«${r.org.nome}»` : `ID ${r.org.id}`}${r.chave ? ` (chave ${r.chave})` : ''} — é dela que os créditos saem.` : '';
     const m = `Claude funcionando${r.modelo ? ` (${r.modelo})` : ''}: respondeu em ${num((r.ms || performance.now() - t0) / 1000, 1)} s${r.semImagem ? ', mas aqui ele não recebe imagens' : ' e leu a imagem de teste'}.${org}`;
     if (!aiImages) { aiOk = !!(await getSample()); aiImages = !!(await imageLimits()); chip('chipAi', aiImages ? 'Claude ok' : aiOk ? 'Claude: só texto' : 'Seleção local', true); }
     quemAnalisaTxt(); $('quemNota').textContent = m; toast(m, 'ok');
   } catch (e) {
+    if (ehSemCreditos(e)) marcarSemCreditos(e);
     const m = 'O Claude não respondeu: ' + (e && e.message ? e.message : errorText(e)); $('quemNota').textContent = m; toast(m, 'err');
   } finally { b.disabled = false; }
 }
@@ -1907,6 +1925,8 @@ function chip(id, txt, on) { $(id).textContent = txt; $(id).className = 'chip ' 
   chip('chipAi', aiImages ? 'Claude ok' : aiOk ? 'Claude: só texto' : 'Seleção local', true);
   quemAnalisaTxt();
   if (!aiOk) { $('revisar').checked = false; $('revisar').disabled = true; }
+  else { let sc = null; try { sc = JSON.parse(localStorage.getItem('estudio-sem-creditos') || 'null'); } catch {}
+    if (sc && Date.now() - sc.t < 30 * 60e3) marcarSemCreditos(sc, { guardar: false }); }
   geminiOk = await gem.disponivel(); elevenOk = !!mcp;
   $('chipEl').hidden = true; // a voz agora só é enviada (sem gerar aqui)
   setMotor(o?.motorVoz || (geminiOk || !mcp ? 'gemini' : 'eleven'));

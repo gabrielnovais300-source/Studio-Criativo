@@ -37,7 +37,8 @@
         guardarSenha(s); continue;
       }
       if (!r.ok) {
-        let m = ''; try { const j = await r.json(); m = j.erro || j.error || ''; } catch {}
+        let m = '', j = null; try { j = await r.json(); m = j.erro || j.error || ''; } catch {}
+        if (j && j.codigo === 'sem_creditos') { const e = new Error(m); e.code = 'sem_creditos'; e.org = j.org || null; e.chave = j.chave || ''; e.status = r.status; throw e; }
         if (!m && r.status === 504) m = 'O site demorou demais para responder (tempo esgotado na Vercel).';
         if (r.status === 401) m = 'Senha de acesso do estúdio não confere (variável ACESSO na Vercel).';
         const e = new Error(m || `Falha ${r.status}`); e.code = r.status === 429 ? 'rate_limited' : r.status === 413 ? 'prompt_too_large' : 'server'; e.status = r.status; throw e;
@@ -83,7 +84,7 @@
   // teste de ponta a ponta: senha → função do site → API do Claude (com uma imagem pequena)
   async function testarClaude(imagem) {
     const st = await status; if (!st.claude) return { ok: false, erro: st.senha === false ? 'Falta a variável ACESSO na Vercel.' : 'Falta a variável ANTHROPIC_API_KEY na Vercel.' };
-    try { return await api('claude', { teste: true, imagens: await imagens(imagem ? [imagem] : []) }); } catch (e) { return { ok: false, erro: e.message || String(e) }; }
+    try { return await api('claude', { teste: true, imagens: await imagens(imagem ? [imagem] : []) }); } catch (e) { return { ok: false, erro: e.message || String(e), codigo: e.code === 'sem_creditos' ? 'sem_creditos' : undefined, org: e.org, chave: e.chave }; }
   }
   window.__estudioWeb = { status, api, testarClaude };
   window.claude = {
