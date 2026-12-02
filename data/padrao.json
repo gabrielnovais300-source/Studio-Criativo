@@ -1055,5 +1055,239 @@
    ]
   }
  ],
- "anteriores": "Os 12 criativos de ontem (shorts, regatas, capri, camisola e pijama) seguem a mesma estrutura, com corte ainda mais regular (~1,0 s) e legenda de 1 a 3 palavras."
+ "anteriores": "Os 12 criativos de ontem (shorts, regatas, capri, camisola e pijama) seguem a mesma estrutura, com corte ainda mais regular (~1,0 s) e legenda de 1 a 3 palavras.",
+ "medicao": {
+  "resumo": [
+   "Medi os 22 criativos que você mandou (sem repetir os arquivos iguais): marquei cada corte olhando os quadros e transcrevi a fala palavra por palavra. São 609 cortes.",
+   "84% dos cortes caem no começo de uma palavra (mediana 0,00 s), mas só 54% caem no começo de um bloco da legenda: o editor corta no meio da frase, na palavra que importa.",
+   "A narradora fala no mesmo ritmo em todos (3,2 a 3,9 palavras por segundo). O que muda o número de takes é a peça: regatas ~0,9 s por take (32 a 39 takes), pijama e camisola ~1,05 s (29 a 34), bermudas e shorts ~1,2 s (25 a 29), calças ~1,4 s (16 a 28).",
+   "Cada take leva 3 a 4 palavras da fala (regatas 3,0–3,6; calças 3,8–6,2).",
+   "A imagem troca logo depois de \"sem\", \"com\", \"e\", \"mas\", \"ainda\", \"você\", \"tem\", \"já\" (\"sem | apertar\", \"com | toque macio\", \"ainda vem | tecnologia\") e quase nunca depois de \"o\", \"em\", \"de\", \"na\": artigo e preposição ficam junto da palavra seguinte.",
+   "Quase não há pausa na fala (1 a 8 por criativo): o corte vem pelo tempo. A chance de cortar é de 4% com 0,4 s de take e passa de 50% depois de 1,1 s.",
+   "Cada item citado ganha o seu take: \"não amassa, | não desbota | e não laceia\"; \"poliéster, | elastano | e viscose\".",
+   "Divisão do Estúdio medida contra esses cortes (cada criativo testado sem ter sido usado no aprendizado): antes, 48% dos cortes no lugar certo (até 0,25 s) e 18% de erro no número de takes; agora, 56% e 9%."
+  ],
+  "criativos": [
+   {
+    "arquivo": "C1.mov",
+    "peca": "Bermuda Titan",
+    "versao": "C1",
+    "dur": 31.7,
+    "takes": 28,
+    "segTake": 1.13,
+    "mediano": 1.16,
+    "palTake": 3.9
+   },
+   {
+    "arquivo": "C1.mp4",
+    "peca": "Calça Aurora",
+    "versao": "C1",
+    "dur": 29.7,
+    "takes": 16,
+    "segTake": 1.86,
+    "mediano": 1.64,
+    "palTake": 6.2
+   },
+   {
+    "arquivo": "C1_1.mov",
+    "peca": "Shorts Liana",
+    "versao": "C1 (.mov)",
+    "dur": 33.5,
+    "takes": 25,
+    "segTake": 1.34,
+    "mediano": 1.4,
+    "palTake": 4.5
+   },
+   {
+    "arquivo": "C1_1.mp4",
+    "peca": "Calça Solena",
+    "versao": "C1",
+    "dur": 34.0,
+    "takes": 28,
+    "segTake": 1.22,
+    "mediano": 1.18,
+    "palTake": 3.8
+   },
+   {
+    "arquivo": "C1_2.mp4",
+    "peca": "Bermuda Bravox",
+    "versao": "C1",
+    "dur": 34.5,
+    "takes": 27,
+    "segTake": 1.28,
+    "mediano": 1.21,
+    "palTake": 4.3
+   },
+   {
+    "arquivo": "C2.mov",
+    "peca": "Bermuda Titan",
+    "versao": "C2",
+    "dur": 31.2,
+    "takes": 28,
+    "segTake": 1.12,
+    "mediano": 1.21,
+    "palTake": 4.3
+   },
+   {
+    "arquivo": "C2.mp4",
+    "peca": "Calça Aurora",
+    "versao": "C2",
+    "dur": 30.1,
+    "takes": 19,
+    "segTake": 1.58,
+    "mediano": 1.46,
+    "palTake": 4.9
+   },
+   {
+    "arquivo": "C2_1.mp4",
+    "peca": "Calça Solena",
+    "versao": "C2",
+    "dur": 32.4,
+    "takes": 24,
+    "segTake": 1.35,
+    "mediano": 1.2,
+    "palTake": 4.6
+   },
+   {
+    "arquivo": "C2_2.mp4",
+    "peca": "Bermuda Bravox",
+    "versao": "C2",
+    "dur": 35.6,
+    "takes": 27,
+    "segTake": 1.32,
+    "mediano": 1.21,
+    "palTake": 4.4
+   },
+   {
+    "arquivo": "Compre 3 Leve 6 Shorts Liana… C1.mp4",
+    "peca": "Shorts Liana",
+    "versao": "C1 (.mp4)",
+    "dur": 33.6,
+    "takes": 29,
+    "segTake": 1.16,
+    "mediano": 1.1,
+    "palTake": 4.0
+   },
+   {
+    "arquivo": "Criativos Prontos / C1 (1).mov",
+    "peca": "Regatas (8)",
+    "versao": "C1",
+    "dur": 34.8,
+    "takes": 39,
+    "segTake": 0.89,
+    "mediano": 0.87,
+    "palTake": 3.1
+   },
+   {
+    "arquivo": "Criativos Prontos / C1 (2).mov",
+    "peca": "Regatas (8)",
+    "versao": "C1",
+    "dur": 31.6,
+    "takes": 33,
+    "segTake": 0.96,
+    "mediano": 0.94,
+    "palTake": 3.3
+   },
+   {
+    "arquivo": "Criativos Prontos / C1 (3).mov",
+    "peca": "Calça capri (4)",
+    "versao": "C1",
+    "dur": 30.2,
+    "takes": 24,
+    "segTake": 1.26,
+    "mediano": 1.25,
+    "palTake": 4.4
+   },
+   {
+    "arquivo": "Criativos Prontos / C1(1).mov",
+    "peca": "Regatas (8)",
+    "versao": "C1",
+    "dur": 29.2,
+    "takes": 33,
+    "segTake": 0.88,
+    "mediano": 0.9,
+    "palTake": 3.0
+   },
+   {
+    "arquivo": "Criativos Prontos / C1.mov",
+    "peca": "Camisola",
+    "versao": "C1",
+    "dur": 33.8,
+    "takes": 31,
+    "segTake": 1.09,
+    "mediano": 1.14,
+    "palTake": 3.9
+   },
+   {
+    "arquivo": "Criativos Prontos / C1.mp4",
+    "peca": "Pijama (5)",
+    "versao": "C1",
+    "dur": 34.0,
+    "takes": 34,
+    "segTake": 1.0,
+    "mediano": 0.94,
+    "palTake": 3.4
+   },
+   {
+    "arquivo": "Criativos Prontos / C2 (1).mov",
+    "peca": "Camisola",
+    "versao": "C2",
+    "dur": 32.4,
+    "takes": 29,
+    "segTake": 1.12,
+    "mediano": 1.15,
+    "palTake": 3.6
+   },
+   {
+    "arquivo": "Criativos Prontos / C2 (2).mov",
+    "peca": "Regatas (8)",
+    "versao": "C2",
+    "dur": 34.4,
+    "takes": 38,
+    "segTake": 0.91,
+    "mediano": 0.83,
+    "palTake": 3.1
+   },
+   {
+    "arquivo": "Criativos Prontos / C2 (3).mov",
+    "peca": "Regatas (8)",
+    "versao": "C2",
+    "dur": 31.7,
+    "takes": 32,
+    "segTake": 0.99,
+    "mediano": 1.0,
+    "palTake": 3.6
+   },
+   {
+    "arquivo": "Criativos Prontos / C2 (4).mov",
+    "peca": "Calça capri (4)",
+    "versao": "C2",
+    "dur": 33.5,
+    "takes": 24,
+    "segTake": 1.39,
+    "mediano": 1.26,
+    "palTake": 4.6
+   },
+   {
+    "arquivo": "Criativos Prontos / C2.mov",
+    "peca": "Regatas (8)",
+    "versao": "C2",
+    "dur": 29.0,
+    "takes": 32,
+    "segTake": 0.91,
+    "mediano": 0.93,
+    "palTake": 3.3
+   },
+   {
+    "arquivo": "Criativos Prontos / C2.mp4",
+    "peca": "Pijama (5)",
+    "versao": "C2",
+    "dur": 34.5,
+    "takes": 31,
+    "segTake": 1.11,
+    "mediano": 1.01,
+    "palTake": 3.9
+   }
+  ]
+ }
 }

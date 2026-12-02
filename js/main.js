@@ -1,22 +1,22 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer } from './text.js?v=30';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=30';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=30';
-import { Montagem, ligarFora } from './podcast-ui.js?v=30';
-import * as asr from './asr.js?v=30';
-import * as ui from './ui.js?v=30';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=30';
-import { marcarTextos } from './textos.js?v=30';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=30';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=30';
-import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=30';
-import * as el from './eleven.js?v=30';
-import * as gem from './gemini.js?v=30';
-import { renderVideo, stickerTimeline, framingFor } from './render.js?v=30';
-import { valorPorMenos } from './mov.js?v=30';
-import { Preview } from './preview.js?v=30';
-import { renderTimeline, setPlayhead } from './timeline.js?v=30';
-import { makeZip } from './zip.js?v=30';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer } from './text.js?v=31';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=31';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=31';
+import { Montagem, ligarFora } from './podcast-ui.js?v=31';
+import * as asr from './asr.js?v=31';
+import * as ui from './ui.js?v=31';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=31';
+import { marcarTextos } from './textos.js?v=31';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=31';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=31';
+import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=31';
+import * as el from './eleven.js?v=31';
+import * as gem from './gemini.js?v=31';
+import { renderVideo, stickerTimeline, framingFor } from './render.js?v=31';
+import { valorPorMenos } from './mov.js?v=31';
+import { Preview } from './preview.js?v=31';
+import { renderTimeline, setPlayhead } from './timeline.js?v=31';
+import { makeZip } from './zip.js?v=31';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -86,7 +86,7 @@ const FIELDS = ['produto', 'roteiro', 'maxChars', 'advMs', 'preMs', 'postMs', 'm
 const manual = new Set(); // ajustes que a pessoa fez à mão (não sobrescrevo)
 function save() {
   try {
-    const o = { migr10: true, legModo: S.legModo, blocosColados: S.legModo === 'colar' ? $('blocos').value : '', publico: S.publico, versao: S.versao, legenda: segVal('legenda'), paleta: segVal('paleta'), quemAnalisa: segVal('quemAnalisa'), enquadrar: segVal('enquadrar'), cortarSil: $('cortarSil').checked, modeloAsr: $('modeloAsr').value, motorVoz: S.motorVoz || 'gemini', gVoz: $('gVoz') ? $('gVoz').value : '', gModelo: $('gModelo') ? $('gModelo').value : '', gEstilo: $('gEstilo') ? $('gEstilo').value : '', compactar: $('compactar').checked, cta: $('cta').checked, descOn: $('descOn').checked, moldura: $('moldura').checked, autoTag: $('autoTag').checked, voz: $('voz').value, tab: narrTab, manual: [...manual], lastGen: S.lastGen };
+    const o = { migr10: true, migr31: true, legModo: S.legModo, blocosColados: S.legModo === 'colar' ? $('blocos').value : '', publico: S.publico, versao: S.versao, legenda: segVal('legenda'), paleta: segVal('paleta'), quemAnalisa: segVal('quemAnalisa'), enquadrar: segVal('enquadrar'), cortarSil: $('cortarSil').checked, modeloAsr: $('modeloAsr').value, motorVoz: S.motorVoz || 'gemini', gVoz: $('gVoz') ? $('gVoz').value : '', gModelo: $('gModelo') ? $('gModelo').value : '', gEstilo: $('gEstilo') ? $('gEstilo').value : '', compactar: $('compactar').checked, cta: $('cta').checked, descOn: $('descOn').checked, moldura: $('moldura').checked, autoTag: $('autoTag').checked, voz: $('voz').value, tab: narrTab, manual: [...manual], lastGen: S.lastGen };
     for (const f of FIELDS) o[f] = $(f).value;
     localStorage.setItem('estudio-v3', JSON.stringify(o));
   } catch {}
@@ -95,7 +95,7 @@ function load() {
   let o = null; try { o = JSON.parse(localStorage.getItem('estudio-v3') || 'null'); } catch {}
   if (!o) return null;
   for (const f of FIELDS) if (o[f] !== undefined && $(f)) $(f).value = o[f];
-  if (!o.migr10) $('ritmo').value = 'mov'; // versão 10: o ritmo padrão passa a ser o do .mov do usuário
+  if (!o.migr31) $('ritmo').value = 'auto'; // versão 31: corte por palavra, no ritmo medido nos 22 criativos (pelo tipo de peça)
   $('compactar').checked = !!o.compactar; $('cta').checked = o.cta !== false; if (o.descOn !== undefined) $('descOn').checked = !!o.descOn; descTxt(); $('moldura').checked = !!o.moldura; $('autoTag').checked = o.autoTag !== false;
   (o.manual || []).forEach(m => manual.add(m));
   S.lastGen = o.lastGen || null;
@@ -699,7 +699,9 @@ async function visaoNow() {
 
 // ---------- 4) edição ----------
 $('ritmo').innerHTML = Object.entries(RITMOS).map(([k, r]) => `<option value="${k}">${esc(r.nome)}</option>`).join('');
-$('ritmo').value = 'mov';
+$('ritmo').value = 'auto';
+// ritmo em uso: no automático, o medido nos seus criativos para o tipo de peça (regata ~0,9 s, calça ~1,4 s…)
+function ritmoAtual() { const k = $('ritmo').value || 'auto'; const R = RITMOS[k] || RITMOS.auto; return k === 'auto' ? { ...R, alvo: ritmoDaPeca($('produto').value) } : R; }
 function canPlan(stId = 'stPlan') {
   if (!S.narration || !S.blocks.length) { status(stId, 'Faça a narração e a legenda (etapas 1 e 2) primeiro.', 'err'); return false; }
   if (!S.videos.length) { status(stId, 'Envie os vídeos crus na etapa 3 primeiro.', 'err'); return false; }
@@ -715,7 +717,7 @@ function blocosDeCorte() {
     return { ...b, start: +Math.min(Math.max(b.start, w0.start - 0.09), w0.start + fr * 0.5).toFixed(3) };
   });
 }
-const ensureSlots = () => { S.slots = segmentSlots(blocosDeCorte(), S.narration.duration, $('ritmo').value || 'mov', S.videos); };
+const ensureSlots = () => { S.slots = segmentSlots(blocosDeCorte(), S.narration.duration, $('ritmo').value || 'auto', S.videos, { produto: $('produto').value }); };
 // takes travados pelo usuário continuam na nova seleção quando o trecho da fala é o mesmo
 function travadosPara(slots, antes = S.slots, plano = S.plan) {
   const L = {};
@@ -890,7 +892,7 @@ function renderVisao() {
   const passos = ui.ETAPAS.map(e => { const x = est(e.id); return `<button class="vg-step ${x.k}" data-go="${e.id}"><b>${e.n}</b><span>${esc(e.nome)}</span><small>${esc(x.sum || ({ done: 'Pronta', work: 'Trabalhando…', warn: 'Com avisos', err: 'Com erro' }[x.k] || 'A fazer'))}</small></button>`; }).join('');
   const temPlano = S.plan.length && S.slots.length;
   $('btnGuia').disabled = !temPlano;
-  const R = RITMOS[$('ritmo').value] || RITMOS.mov;
+  const R = ritmoAtual();
   const kpi = (n, l) => `<div class="vg-kpi"><b>${n}</b><span>${l}</span></div>`;
   let html = `<div class="vg-steps">${passos}</div>`;
   if (!temPlano) {
@@ -919,7 +921,7 @@ function renderVisao() {
 $('visao').addEventListener('click', e => { const b = e.target.closest('[data-vg-trocar]'); if (!b) return; go('s4', true); selectTake(+b.dataset.vgTrocar, true); });
 // guia de edição em texto (o formato do seu documento de referência), para o editor seguir sem dúvida
 function guiaEdicao() {
-  const C = cortesDoPlano(), R = RITMOS[$('ritmo').value] || RITMOS.mov, prod = $('produto').value.trim() || 'Criativo';
+  const C = cortesDoPlano(), R = ritmoAtual(), prod = $('produto').value.trim() || 'Criativo';
   const durs = S.slots.map(s => s.dur), media = durs.reduce((a, b) => a + b, 0) / durs.length;
   const L = [], linha = '═'.repeat(64), fina = '─'.repeat(64);
   L.push(linha, `GUIA DE EDIÇÃO — ${prod} · ${S.versao}`, linha, '', 'ÍNDICE DAS SEÇÕES', fina);
@@ -1834,7 +1836,10 @@ async function renderPadrao() {
   if (padraoDone) return; padraoDone = true;
   let P; try { P = await (await fetch('data/padrao.json')).json(); } catch { $('padrao').textContent = 'Não consegui carregar o padrão.'; return; }
   const cats = Object.values(CATEGORIAS).map(c => `<tr><td>${esc(c.nome)}</td><td>${esc(c.mostrar)}</td></tr>`).join('');
-  $('padrao').innerHTML = `
+  const M = P.medicao;
+  const med = M ? `<div class="card"><h3>Como os seus criativos dividem os takes pela fala</h3><ul class="list">${M.resumo.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
+    <div class="scroll" style="margin-top:10px"><table class="stack"><thead><tr><th>Criativo</th><th>Peça</th><th>Versão</th><th>Duração</th><th>Takes</th><th>Segundos por take</th><th>Palavras por take</th></tr></thead><tbody>${M.criativos.map(c => `<tr><td>${esc(c.arquivo)}</td><td>${esc(c.peca)}</td><td>${esc(c.versao)}</td><td class="num">${num(c.dur, 1)} s</td><td class="num">${c.takes}</td><td class="num">${num(c.segTake, 2)}</td><td class="num">${num(c.palTake, 1)}</td></tr>`).join('')}</tbody></table></div></div>` : '';
+  $('padrao').innerHTML = `${med}
   <div class="card"><h3>O que eles têm em comum</h3><ul class="list">${P.resumo.map(r => `<li>${esc(r)}</li>`).join('')}</ul><p class="mute">${esc(P.anteriores)}</p></div>
   <div class="grid"><div class="card c6"><h3>Estrutura da fala</h3><table class="stack"><thead><tr><th>Quando</th><th>Bloco</th><th>Como é</th></tr></thead><tbody>${P.roteiro.map(r => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join('')}</tbody></table></div>
   <div class="card c6"><h3>Fala → o que mostrar</h3><table class="stack"><thead><tr><th>Quando a fala é sobre</th><th>Mostrar</th></tr></thead><tbody>${cats}</tbody></table></div></div>

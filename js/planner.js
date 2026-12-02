@@ -3,7 +3,7 @@
 // Regras tiradas dos criativos de referência (ver "Padrão"): take ~1–1,6 s, corte em início de palavra,
 // o take que ilustra uma palavra-chave entra no começo do bloco que a contém (0–0,35 s antes dela),
 // gancho com o plano mais forte, CTA com o produto de frente.
-import { categoriasDaFala } from './text.js?v=30';
+import { categoriasDaFala } from './text.js?v=31';
 
 export const TAGS = {
   corpo_inteiro: 'corpo inteiro', meio_corpo: 'meio corpo', close_tecido: 'close no tecido', mao_no_tecido: 'mão no tecido',
@@ -45,6 +45,7 @@ const STRONG_CUT = new Set(['brinde', 'kit', 'preco', 'detalhe', 'forro', 'tecid
 const PRIORITY = ['brinde', 'forro', 'kit', 'detalhe', 'tecido', 'resistencia', 'amassar', 'toque', 'cintura', 'frescor', 'look', 'caimento', 'preco', 'acao', 'cor', 'urgencia'];
 
 export const RITMOS = {
+  auto: { alvo: 1.1, min: 0.35, max: 2.6, nome: 'Igual aos seus criativos (pela fala e pelo tipo de peça)' },
   mov: { alvo: 1.0, min: 0.5, max: 1.9, nome: 'Igual ao seu criativo (.mov, ~1 s)' },
   rapido: { alvo: 0.95, min: 0.5, max: 1.7, nome: 'Rápido (~1,0 s)' },
   padrao: { alvo: 1.2, min: 0.55, max: 2.0, nome: 'Padrão das referências (~1,2 s)' },
@@ -125,7 +126,8 @@ export function dividirPorItens(blocks) {
   return out;
 }
 
-export function segmentSlots(blocks, audioDur, ritmoKey = 'mov', videos = null) {
+export function segmentSlots(blocks, audioDur, ritmoKey = 'mov', videos = null, opts = {}) {
+  if (ritmoKey === 'auto') { const r = segmentarPorPalavra(blocks, audioDur, { ...opts, videos }); if (r) return r; ritmoKey = 'mov'; }
   blocks = dividirPorItens(blocks);
   const R = RITMOS[ritmoKey] || RITMOS.mov;
   const n = blocks.length;
@@ -189,6 +191,139 @@ export function segmentSlots(blocks, audioDur, ritmoKey = 'mov', videos = null) 
   const ranges = [];
   for (let j = n; j > 0; j = prev[j]) ranges.push([prev[j], j - 1]);
   return ranges.reverse().map(([i, j], k) => makeSlot(k, i, j, blocks, S, cats, H));
+}
+
+// ---------- corte por PALAVRA, aprendido dos seus 22 criativos de referência ----------
+// Medido nos criativos: 84% dos cortes caem no começo de uma palavra (mediana 0,00 s), mas só 54% no começo de
+// um bloco da legenda — o editor corta no meio da frase. O ritmo vem do tipo de peça (regatas ~0,9 s por take,
+// pijama/camisola ~1,05 s, bermuda/shorts ~1,2 s, calças ~1,4 s) e a chance de corte em cada palavra vem de um
+// modelo treinado nos cortes reais: corta-se depois de "sem", "com", "e", "mas", "ainda", "você"… (a imagem troca
+// na palavra que importa), quase nunca depois de "o", "em", "de"; pausa e fim de frase puxam o corte.
+const CORTE_FUNC = ["e", "com", "sem", "pra", "para", "de", "em", "o", "a", "que", "do", "da", "no", "na", "um", "uma", "por", "mas", "ainda", "tem", "voce", "ja", "so", "vem", "mais", "esse", "essa", "sua", "seu", "te"];
+const CORTE_W = [-1.174, 0.283, -0.063, 0.596, 0.175, -0.53, 0.074, 0.118, 0.074, -0.204, -0.267, 0.075, -0.046, -0.112, -0.386, -0.378, -0.345, -0.048, 0.435, 0.271, -0.119, -0.088, -0.665, -0.162, -0.192, -0.018, 0.105, 0.347, 0.01, -0.23, 0.773, -0.23, -0.23, 0.049, -0.533, -0.275, -0.152, -0.003, -0.168, -0.383, 0.12, 0.248, -0.079, -0.511, 0.023, -0.094, 0.154, -0.339, 0.456, -0.368, 0.181, 0.526, 0.614, 0.988, 0.133, 0.018, -0.518, -0.728, -0.943, -0.275, -0.287, -0.394, -0.252, -0.359, -0.497, 0.181, -0.05, 0.187, 0.555, 0.606, 0.51, 0.555, 0.494, 0.49, 0.226, 0.19, -0.39, -0.002, -0.079, -0.161, -0.205];
+const CORTE_CONECT = new Set(['e', 'que', 'com', 'sem', 'pra', 'para', 'mas', 'ainda', 'tambem', 'nao', 'nem', 'se', 'ou', 'porque', 'quando', 'entao', 'alem', 'agora']);
+const CORTE_PRENDE = new Set(['de', 'em', 'do', 'da', 'dos', 'das', 'no', 'na', 'nos', 'nas', 'um', 'uma', 'o', 'a', 'os', 'as', 'por', 'pelo', 'pela', 'seu', 'sua', 'te', 'e', 'que', 'com', 'sem', 'pra', 'para', 'mais', 'muito', 'tao', 'esse', 'essa', 'nesse', 'nessa', 'ao']);
+const CORTE_NUMS = new Set(['um', 'uma', 'dois', 'duas', 'tres', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez', 'doze', 'cem', 'noventa', 'oitenta']);
+const sw = t => sa(t).replace(/[^a-z0-9]+/g, '');
+const fimOracao = w => /[.,!?;:…]$/.test(w);
+// segundos por take medidos nos criativos, por tipo de peça
+const RITMO_PECA = [[/\b(regatas?|blusas?|croppeds?|tops?|camisetas?|bodys?)\b/, 0.92], [/\b(pijamas?|camisolas?|baby ?dolls?|short ?dolls?)\b/, 1.07],
+  [/\b(bermudas?|shorts?)\b/, 1.2], [/\b(calcas?|capris?|pantalonas?|leggings?|jeans|saias?|vestidos?|macacao|macacoes)\b/, 1.42]];
+export function ritmoDaPeca(produto, fala = '') {
+  const p = sa(produto); for (const [re, v] of RITMO_PECA) if (re.test(p)) return v;
+  // sem o nome do produto: a peça do kit citada na fala ("kit de 8 regatas", "3 calças")
+  const f = sa(fala); let melhor = null;
+  for (const [re, v] of RITMO_PECA) { const m = new RegExp('\\b(\\d{1,2}|duas|dois|tres|quatro|cinco|seis|sete|oito|dez|doze|kit de|kit com)\\s+(lindas?\\s+|lindos?\\s+)?' + re.source.replace(/^\\b/, '')).exec(f); if (m && (!melhor || m.index < melhor.i)) melhor = { i: m.index, v }; }
+  return melhor ? melhor.v : 1.1;
+}
+function chanceDeCorte(W, i, pesos = CORTE_W) {
+  const w = W[i], p = W[i - 1];
+  const tw = sw(w.w), tp = sw(p.w);
+  const gap = Math.max(0, w.s - p.e);
+  const jan = (a, b) => W.slice(Math.max(0, a), Math.min(W.length, b)).map(x => x.w).join(' ');
+  const itensAqui = exigencia(jan(i, i + 2)).itens.map(x => x.tipo + x.chave);
+  const itensAntes = new Set(exigencia(jan(i - 3, i)).itens.map(x => x.tipo + x.chave));
+  const catAqui = categoriasDaFala(jan(i, i + 2)), catAntes = new Set(categoriasDaFala(jan(i - 3, i)));
+  let a = 0; for (let k = i - 1; k >= 0 && !fimOracao(W[k].w); k--) a++;
+  let b = 0; for (let k = i; k < W.length && !fimOracao(W[k].w); k++) b++;
+  const f = [1, /[.!?…]$/.test(p.w) ? 1 : 0, /[,;:]$/.test(p.w) ? 1 : 0, Math.min(gap, 0.5) / 0.5, w.ini ? 1 : 0, CORTE_CONECT.has(tw) ? 1 : 0,
+    CORTE_PRENDE.has(tp) && !fimOracao(p.w) ? 1 : 0, itensAqui.some(x => !itensAntes.has(x)) ? 1 : 0, catAqui.some(x => !catAntes.has(x)) ? 1 : 0,
+    /^\d/.test(tw) || CORTE_NUMS.has(tw) ? 1 : 0, w.s < 2.5 ? 1 : 0, tw.length <= 2 ? 1 : 0, /^(nao|nem)$/.test(tw) ? 1 : 0,
+    a === 1 ? 1 : 0, a === 2 ? 1 : 0, a === 3 ? 1 : 0, a >= 4 ? 1 : 0, b === 0 ? 1 : 0, b === 1 ? 1 : 0,
+    tw.length >= 4 && !CORTE_FUNC.includes(tw) ? 1 : 0, tp.length >= 4 && !CORTE_FUNC.includes(tp) ? 1 : 0,
+    ...CORTE_FUNC.map(x => tw === x ? 1 : 0), ...CORTE_FUNC.map(x => tp === x ? 1 : 0)];
+  let z = 0; for (let j = 0; j < f.length; j++) z += pesos[j] * f[j];
+  return z;
+}
+const ITEM_TIPOS = new Set(['material', 'parte', 'cor', 'look', 'textura', 'caimento', 'prova', 'brinde', 'termico', 'agua']);
+export function segmentarPorPalavra(blocks, audioDur, { produto = '', videos = null, alvo = 0, lam = 1, pesos = CORTE_W } = {}) {
+  if (!blocks.length) return null;
+  const W = []; let total = 0;
+  blocks.forEach((b, bi) => (b.words || []).forEach((w, k) => { total++; if (w && w.w && w.start != null && w.ok !== false && isFinite(w.start)) W.push({ w: w.w, s: +w.start, e: +(w.end ?? w.start), bi, k, ini: k === 0, ref: w }); }));
+  // sem o tempo de cada palavra (legenda editada à mão, colada sem áudio) fica a divisão por bloco
+  if (W.length < 4 || W.length < total * 0.9 || blocks.some(b => !(b.words || []).some(w => w && w.start != null && w.ok !== false))) return null;
+  for (let i = 1; i < W.length; i++) if (W[i].s < W[i - 1].s) W[i].s = W[i - 1].s + 0.01; // alinhamento fora de ordem num ponto
+  const T = alvo || ritmoDaPeca(produto, W.map(x => x.w).join(' '));
+  const dur = Math.max(audioDur, W[W.length - 1].e);
+  // candidatos: início do 1º bloco e o começo de cada palavra (no começo do bloco, o tempo do bloco)
+  const tCand = (i) => W[i].ini ? +blocks[W[i].bi].start : W[i].s;
+  const cand = [{ t: +blocks[0].start || 0, z: 0, i: 0 }];
+  for (let i = 1; i < W.length; i++) cand.push({ t: Math.max(cand[cand.length - 1].t + 0.01, tCand(i)), z: chanceDeCorte(W, i, pesos), i });
+  cand.push({ t: dur, z: 0, i: W.length, fim: true });
+  // itens citados (material, parte, cor, brinde…): cada um com o seu take, como nos criativos
+  const ctxB = blocks.map((b, i) => ctxBrindeDe(blocks, i) ? ' brinde' : '');
+  const itemW = W.map(x => exigencia(x.w + ctxB[x.bi]).itens.filter(it => ITEM_TIPOS.has(it.tipo)).map(it => it.tipo + ':' + it.chave));
+  const shotsAll = videos ? videos.flatMap(v => v.shots || []).filter(sh => !(sh.problemas || []).includes('pessoa_oposta')) : [];
+  const cacheDur = new Map();
+  const durMaxItem = (a, b) => {
+    if (!shotsAll.length) return Infinity;
+    const fala = W.slice(a, b).map(x => x.w).join(' ');
+    if (cacheDur.has(fala)) return cacheDur.get(fala);
+    const sl = { fala }; let best = -Infinity;
+    for (const sh of shotsAll) best = Math.max(best, literalScore(sh, sl));
+    let r = Infinity;
+    if (best >= 4) { let m = 0; for (const sh of shotsAll) if (literalScore(sh, sl) >= Math.max(4, best - 2)) m = Math.max(m, sh.end - sh.start); r = m; }
+    cacheDur.set(fala, r); return r;
+  };
+  const custo = (ci, cj) => {
+    const a = cand[ci], b = cand[cj], D = b.t - a.t;
+    const pri = ci === 0, ult = !!b.fim;
+    const mx = pri || ult ? 3.5 : 2.6;
+    let c = lam * ((D - T) / T) ** 2 - (b.fim ? 0 : b.z);
+    const wa = a.i, wb = b.i; // palavras [wa, wb)
+    const its = new Map(); for (let k = wa; k < wb; k++) for (const x of itemW[k]) if (!its.has(x)) its.set(x, k);
+    const minimo = its.size ? 0.25 : 0.35;
+    if (D < minimo) c += 30 + (minimo - D) * 40;
+    if (D > mx) c += 30 + (D - mx) * 10;
+    if (its.size >= 2) c += 12 * (its.size - 1);                  // dois itens diferentes no mesmo take
+    if (its.size) { const k0 = Math.min(...its.values()); const atraso = W[k0].s - a.t; if (atraso > 0.6) c += 3 * (atraso - 0.6); } // o take do item entra com a palavra
+    if (its.size) { const dI = durMaxItem(wa, wb); if (D > dI + 0.02) c += 6 + (D - dI) * 12; }
+    return c;
+  };
+  const n = cand.length, N = Math.max(2, Math.round(dur / T));
+  const K = N + 3, INF = 1e18;
+  const best = Array.from({ length: n }, () => new Float64Array(K + 1).fill(INF)), prev = Array.from({ length: n }, () => new Int32Array(K + 1).fill(-1));
+  best[0][0] = 0;
+  for (let j = 1; j < n; j++) for (let i = j - 1; i >= 0; i--) {
+    if (cand[j].t - cand[i].t > 6.5) break;
+    let c = null;
+    for (let k = 0; k < K; k++) { if (best[i][k] >= INF) continue; if (c === null) c = custo(i, j); const v = best[i][k] + c; if (v < best[j][k + 1]) { best[j][k + 1] = v; prev[j][k + 1] = i; } }
+  }
+  // número de takes: o do ritmo da peça, com folga de até 3 para cima ou para baixo quando a fala pede
+  let kBest = -1, vBest = INF;
+  for (let k = 1; k <= K; k++) { const v = best[n - 1][k] + 0.8 * Math.abs(k - N); if (v < vBest) { vBest = v; kBest = k; } }
+  if (kBest < 0) return null;
+  const idx = []; for (let j = n - 1, k = kBest; k > 0; k--) { const i = prev[j][k]; idx.push(i); j = i; }
+  idx.reverse(); // índices de candidato no início de cada take
+  const inicioTake = new Set(idx.filter(c => c > 0).map(c => cand[c].i));
+  // pedaços: trechos de palavras do mesmo bloco dentro do mesmo take (a legenda não muda)
+  const pecas = []; const takeDaPeca = [];
+  let take = -1;
+  W.forEach((x, i) => {
+    const novoTake = i === 0 || inicioTake.has(i);
+    if (novoTake) take++;
+    const ult = pecas[pecas.length - 1];
+    if (!ult || novoTake || ult._bi !== x.bi) { pecas.push({ _bi: x.bi, _w: [] }); takeDaPeca.push(take); }
+    pecas[pecas.length - 1]._w.push(x);
+  });
+  const nPorBloco = new Map(); pecas.forEach(p => nPorBloco.set(p._bi, (nPorBloco.get(p._bi) || 0) + 1));
+  const contador = new Map();
+  const blocos2 = pecas.map((p, k) => {
+    const b = blocks[p._bi]; const n2 = nPorBloco.get(p._bi); const q = (contador.get(p._bi) || 0) + 1; contador.set(p._bi, q);
+    const ws = p._w.map(x => x.ref);
+    const start = q === 1 ? +b.start : p._w[0].s;
+    const prox = pecas[k + 1];
+    const end = q === n2 ? +b.end : (prox ? prox._w[0].s : +b.end);
+    const o = { ...b, text: n2 > 1 ? p._w.map(x => x.w).join(' ') : b.text, words: n2 > 1 ? ws : b.words, start, end, orig: b.orig ?? p._bi };
+    if (n2 > 1) o.pedaco = q; else delete o.pedaco;
+    return o;
+  });
+  const S = blocos2.map(b => b.start).concat([audioDur]);
+  const cats = blocos2.map(b => categoriasDaFala(b.text));
+  const H = itensHerdados(blocos2);
+  const ranges = []; let a0 = 0;
+  for (let k = 1; k <= blocos2.length; k++) if (k === blocos2.length || takeDaPeca[k] !== takeDaPeca[k - 1]) { ranges.push([a0, k - 1]); a0 = k; }
+  return ranges.map(([i, j], k) => makeSlot(k, i, j, blocos2, S, cats, H));
 }
 
 function makeSlot(k, i, j, blocks, S, cats, H) {
