@@ -3,7 +3,7 @@
 // Regras tiradas dos criativos de referência (ver "Padrão"): take ~1–1,6 s, corte em início de palavra,
 // o take que ilustra uma palavra-chave entra no começo do bloco que a contém (0–0,35 s antes dela),
 // gancho com o plano mais forte, CTA com o produto de frente.
-import { categoriasDaFala } from './text.js?v=34';
+import { categoriasDaFala } from './text.js?v=35';
 
 export const TAGS = {
   corpo_inteiro: 'corpo inteiro', meio_corpo: 'meio corpo', close_tecido: 'close no tecido', mao_no_tecido: 'mão no tecido',
@@ -555,7 +555,7 @@ const zc = (v, lo = -1.5, hi = 2.5) => Math.max(lo, Math.min(hi, v || 0));
 function literalLocal(shot, P) {
   const z = shot.vis || {}; let s = 0;
   // quantidade: o que separa "várias peças" de "uma peça na mão" é o kit (pilha, leque de cores); segurar só ajuda
-  if (P.q) s += 2.4 * zc(z.kit_varias, -1.5, 4) + 0.5 * Math.min(zc(z.segurando_peca), zc(z.kit_varias, -1.5, 4)) - (zc(z.kit_varias) < 0.5 ? 1.5 : 0);
+  if (P.q) s += 2.0 * zc(z.kit_varias, -1.5, 4) + 1.2 * Math.max(0, zc(z.segurando_peca)) - (zc(z.kit_varias) < 0.5 ? 1.5 : 0) - ((z.segurando_peca || 0) < 0 ? 1 : 0) + (kitLocal(shot) ? 1.5 : 0);
   // parte citada: a parte E a mão/close nela (bolso com a mão dentro, cordão sendo amarrado)
   for (const p of P.partes) s += 2.2 * zc(z[p]) + 0.4 * Math.max(0, Math.min(zc(z[p]), Math.max(zc(z.mao_no_tecido), zc(z.close_tecido))));
   const ex = P.ex;
@@ -977,15 +977,22 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
 // peça vestida em cores diferentes), com cortes dentro do mesmo bloco da legenda — a legenda não muda.
 const RAJADA_MIN = 0.34;
 // quantas peças do produto o take mostra
+// Análise do navegador: "as peças juntas" = nota alta de VÁRIAS PEÇAS e de PEÇA NA MÃO. Só a primeira dá falso com
+// a peça vestida ou o close do cordão; as duas juntas pegam o leque/a pilha de cores na mão. Não dá para contar
+// quantas peças são: um take claro do kit vale como "o kit".
+export function kitLocal(sh) {
+  const z = sh && sh.vis || {}; const k = z.kit_varias || 0, m = Math.max(0, z.segurando_peca || 0);
+  return k >= 1.0 && k + 0.5 * m >= 2.0;
+}
 export function nPecas(sh) {
   if (!sh) return 0;
-  if (sh.vis && !sh.claude) return (sh.vis.kit_varias || 0) >= 2.0 ? 2 : 1;
+  if (sh.vis && !sh.claude) return kitLocal(sh) ? 2 : 1;
   const t = sh.tags || [];
   return Math.max(sh.qtd || 1, t.includes('kit_varias') || t.includes('dobrado_pilha') ? 2 : 1);
 }
 export function multiPecas(sh) {
   if (!sh) return false;
-  if (sh.vis && !sh.claude) return (sh.vis.kit_varias || 0) >= 2.0;   // análise local: só quando o kit é bem claro
+  if (sh.vis && !sh.claude) return kitLocal(sh);
   const t = sh.tags || [];
   return (sh.qtd || 1) >= 2 || t.includes('kit_varias') || t.includes('dobrado_pilha');
 }
@@ -1020,7 +1027,10 @@ function rajadaDeVariantes(plan, slots, shots, byId, { margem = 0.25, excluir = 
     // "seis bermudas" = SEIS na tela: se o take escolhido mostra menos peças do que a fala diz, completa com outros
     // takes de peças juntas (cores diferentes) e, se ainda faltar, com variantes de uma peça
     const sh0 = byId.get(p.shotId); if (!sh0 || nPecas(sh0) >= q) continue;
-    const m = Math.min(q, 4, Math.floor(sl.dur / RAJADA_MIN)); if (m < 2) continue;
+    // análise do navegador não conta peças: o take que mostra o kit fica o tempo todo da fala
+    const kit0 = multiPecas(sh0);
+    if (kit0 && sh0.vis && !sh0.claude) continue;
+    const m = Math.min(q, kit0 ? 3 : 4, Math.floor(sl.dur / (kit0 ? 0.6 : RAJADA_MIN))); if (m < 2) continue;
     const d = sl.dur / m;
     const usedShots = new Set(plan.filter((x, j) => x && !x.faltou && j !== k).map(x => x.shotId));
     const used = {}; plan.forEach((x, j) => { if (x && !x.faltou && j !== k) (used[x.videoId] = used[x.videoId] || []).push([x.in, x.out]); });
@@ -1033,6 +1043,7 @@ function rajadaDeVariantes(plan, slots, shots, byId, { margem = 0.25, excluir = 
     for (const { sh } of cand) {
       if (esc.length >= m || (soma >= q && esc.length >= 2)) break;
       const c = corDe(sh); if (cores.has(c) || vids.has(sh.videoId)) continue;
+      if (kit0 && !multiPecas(sh)) continue;                  // o take do kit só divide a fala com OUTRO take de peças juntas
       if (!freeWindows(sh, used, d - 0.01, margem).length) continue;
       esc.push(sh); cores.add(c); vids.add(sh.videoId); soma += nPecas(sh);
     }
@@ -1206,7 +1217,10 @@ function refinarFluxo(plan, slots, shots, byId, F, { margem = 0.25, excluir = {}
 function explain(shot, slot, k, n) {
   const what = (shot.tags || []).slice(0, 3).map(t => TAGS[t] || t).join(', ');
   const lit = [];
-  const q = quantidadeDaFala(slot.fala); if (q && shot.qtd === q) lit.push(`mostra as ${q} peças citadas`);
+  const q = quantidadeDaFala(slot.fala), pq = pedidoDe(falaVisual(slot)).q;
+  if (q && shot.qtd === q) lit.push(`mostra as ${q} peças citadas`);
+  else if (pq && multiPecas(shot)) lit.push('mostra as peças do kit juntas');
+  else if (pq && !slot.rajada) lit.push('não sobrou take com as peças juntas, entrou o mais próximo');
   for (const [c, re] of CORES) if (re.test(sa(slot.fala)) && (shot.cores || [shot.cor]).map(sa).join(' ').includes(c)) lit.push(`peça ${c} citada`);
   for (const [p, re] of Object.entries(PARTE_RE)) if (re.test(sa(slot.fala)) && (shot.partes || []).includes(p)) lit.push(`close de ${PARTES[p]}`);
   const why = lit.length ? `A fala diz "${slot.fala}": ${lit.join(', ')}` : k === 0 ? 'Abertura: plano mais forte disponível' : k === n - 1 ? 'Fechamento/CTA: produto em destaque' : (slot.catsInicio[0] ? `Fala sobre ${slot.catsInicio.join(', ')}` : 'Variação de plano');
