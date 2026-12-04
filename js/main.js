@@ -1,22 +1,22 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=36';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=36';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=36';
-import { Montagem, ligarFora } from './podcast-ui.js?v=36';
-import * as asr from './asr.js?v=36';
-import * as ui from './ui.js?v=36';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=36';
-import { marcarTextos } from './textos.js?v=36';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=36';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=36';
-import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=36';
-import * as el from './eleven.js?v=36';
-import * as gem from './gemini.js?v=36';
-import { renderVideo, stickerTimeline, framingFor } from './render.js?v=36';
-import { valorPorMenos } from './mov.js?v=36';
-import { Preview } from './preview.js?v=36';
-import { renderTimeline, setPlayhead } from './timeline.js?v=36';
-import { makeZip } from './zip.js?v=36';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=37';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=37';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=37';
+import { Montagem, ligarFora } from './podcast-ui.js?v=37';
+import * as asr from './asr.js?v=37';
+import * as ui from './ui.js?v=37';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=37';
+import { marcarTextos } from './textos.js?v=37';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=37';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=37';
+import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=37';
+import * as el from './eleven.js?v=37';
+import * as gem from './gemini.js?v=37';
+import { renderVideo, stickerTimeline, framingFor } from './render.js?v=37';
+import { valorPorMenos } from './mov.js?v=37';
+import { Preview } from './preview.js?v=37';
+import { renderTimeline, setPlayhead } from './timeline.js?v=37';
+import { makeZip } from './zip.js?v=37';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -794,7 +794,7 @@ async function visaoNow() {
         status('stVid', 'A internet falhou ao baixar o modelo de visão. Tentando de novo…'); await new Promise(ok => setTimeout(ok, 3000)); r = await rodar();
       }
       aplicarPublicoAuto(); marcarPessoaOposta(); renderVideos(); prog('pVid', 1); stepState('s3', 'done');
-      status('stVid', `Analisei ${r.n} takes no navegador: quantas peças, de costas, close do tecido, cós, cordão, bolso, fenda, quem aparece.`, 'ok');
+      status('stVid', `Analisei ${r.n} takes no navegador: quantas peças, de costas, close do tecido, cós, cordão, bolso, fenda, quem aparece.${r.longos ? ` Nos ${r.longos} takes mais longos olhei ${r.momentos} momentos, para usar o segundo em que cada coisa aparece.` : ''}`, 'ok');
       toast(`${r.n} takes analisados no navegador.`, 'ok');
     } catch (e) {
       const rede = /failed to fetch|networkerror|load failed|network/i.test(String(e && e.message || e));
@@ -848,7 +848,9 @@ function mostraOItem(k) {
   const sl = S.slots[k], p = S.plan[k]; const sv = p && !p.faltou ? shotById(p.shotId) : null; if (!sv) return false;
   if (sl.rajada) return true;                                 // sequência de variantes do kit: é assim que a quantidade aparece
   if (!sv.s.claude && !sv.s.vis) return false;
-  return literalScore(sv.s, sl) >= (sv.s.claude ? 3 : 1.5);
+  // com a análise por momentos, conta o TRECHO que entrou no vídeo (não o melhor momento do take inteiro)
+  const noTrecho = literalNoTrecho(sv.s, sl, p.in);
+  return (noTrecho == null ? literalScore(sv.s, sl) : noTrecho) >= (sv.s.claude ? 3 : 1.5);
 }
 const semAnaliseVisual = () => S.videos.length > 0 && !S.videos.some(v => v.shots.some(x => x.vis || x.claude));
 function resumoItens(porClaude) {

@@ -4,7 +4,7 @@
 // que junta a comparação com frases-modelo (zero-shot) e uma sonda linear calibrada em criativos de moda.
 // A nota é relativa ao projeto (z): "este take mostra o bolso mais que os outros". O planner usa essa nota
 // contínua para dar a cada fala o take que mais mostra o que ela cita.
-import { thumbAt } from './video.js?v=36';
+import { thumbAt } from './video.js?v=37';
 
 const PARTES = new Set(['bolso', 'cordao', 'cos', 'fenda', 'tecido']);
 const NOME = { close_tecido: 'close no tecido', corpo_inteiro: 'corpo inteiro', meio_corpo: 'meio corpo', costas: 'de costas', lateral: 'de lado',
@@ -17,7 +17,7 @@ const config = () => cfgP || (cfgP = fetch(new URL('../data/visao.json', import.
 let W = null, seq = 0; const pend = new Map(); let onProg = () => {};
 function worker() {
   if (W) return W;
-  W = new Worker(new URL('./visao-worker.js?v=36', import.meta.url), { type: 'module' });
+  W = new Worker(new URL('./visao-worker.js?v=37', import.meta.url), { type: 'module' });
   W.onmessage = (e) => {
     const m = e.data;
     if (m.type === 'progress') { onProg(m); return; }
@@ -93,12 +93,24 @@ export async function analisarNoNavegador(videos, { publico = 'M', peca = 'short
     // 1º quadro (início do take): é onde o kit/pilha de peças costuma aparecer
     const urlA = C.quadroA && thumbAt(v, s.start + 0.15);
     if (urlA && urlA !== url) { const ra = await call({ cmd: 'embed', modelo: C.modelo, host, url: urlA, crops: [C.crops.full, C.crops.mid] }); e.A = ra.vecs[0]; e.Amid = ra.vecs[1]; }
+    // MOMENTOS: num take longo a imagem muda (a mão só estica o tecido no fim, as peças juntas só aparecem no
+    // começo). Um quadro a cada ~1,5 s diz EM QUE SEGUNDO do take cada coisa aparece; o do meio já está feito.
+    const dur = s.end - s.start, nM = Math.max(1, Math.min(6, Math.round(dur / 1.5)));
+    e.mom = [];
+    for (let j = 0; j < nM; j++) {
+      const t = s.start + dur * (j + 0.5) / nM; const um = thumbAt(v, t);
+      if (!um || um === url) { e.mom.push({ t, e }); continue; }
+      if (signal && signal.aborted) throw new DOMException('cancelado', 'AbortError');
+      const rm = await call({ cmd: 'embed', modelo: C.modelo, host, url: um, crops });
+      e.mom.push({ t, e: Object.fromEntries(nomesCrop.map((k, q) => [k, rm.vecs[q]])) });
+    }
     emb.push(e);
     onStep(`Olhando os takes no navegador: ${i + 1} de ${lista.length}…`); onProgress(0.25 + 0.75 * (i + 1) / lista.length);
   }
   const ok = lista.map((x, i) => i).filter(i => emb[i]);
   // nota de cada atributo: frases-modelo (zero-shot) + sonda, as duas em z dentro do projeto
-  const Z = {}, homem = {}, kitNoInicio = {};
+  const Z = {}, homem = {}, kitNoInicio = {}, ZM = {};
+  const est = (xs) => { const n = xs.length || 1; const m = xs.reduce((a, b) => a + b, 0) / n; return [m, Math.sqrt(xs.reduce((a, b) => a + (b - m) * (b - m), 0) / n) || 1]; };
   for (const [a, cfg] of Object.entries(C.atributos)) {
     const comA = (C.quadroA || []).includes(a);
     const marg = (vs) => { let p = -9, n = -9; for (const v of vs) { for (const k of cfg.pos) p = Math.max(p, dot(v, P[k])); for (const k of cfg.neg) n = Math.max(n, dot(v, P[k])); } return p - n; };
@@ -110,8 +122,15 @@ export async function analisarNoNavegador(videos, { publico = 'M', peca = 'short
     if (a === 'homem') { ok.forEach((i, j) => { homem[i] = { sonda: son ? son[j] : 0, zero: zero[j] }; }); continue; }
     const [wz, wp] = cfg.peso || [1, 0];
     const zz = zs(zero), zp = son && wp ? zs(son) : null;
-    const comb = zs(ok.map((i, j) => wz * zz[j] + (zp ? wp * zp[j] : 0)));
+    const bruto = ok.map((i, j) => wz * zz[j] + (zp ? wp * zp[j] : 0));
+    const comb = zs(bruto);
     ok.forEach((i, j) => { (Z[i] = Z[i] || {})[a] = +comb[j].toFixed(3); });
+    // a mesma nota em cada momento do take, na mesma régua dos takes inteiros (mesma média e desvio)
+    const [m0, d0] = est(zero), [mp, dp] = son && wp ? est(son) : [0, 1], [mc, dc] = est(bruto);
+    ok.forEach((i) => { const e = emb[i]; if (!e.mom || e.mom.length < 2) return;
+      e.mom.forEach((mo, q) => { const x = mo.e; const z0 = (marg(cfg.crops.map(c => x[c])) - m0) / d0;
+        let zs1 = 0; if (son && wp) { let sv = cfg.sonda.b, o = 0; for (const c of nomesCrop) { const vv = x[c]; for (let k = 0; k < vv.length; k++) sv += cfg.sonda.w[o + k] * vv[k]; o += vv.length; } zs1 = (sv - mp) / dp; }
+        ((ZM[i] = ZM[i] || [])[q] = ZM[i][q] || { t: +mo.t.toFixed(2), z: {} }).z[a] = +(((wz * z0 + wp * zs1) - mc) / dc).toFixed(2); }); });
   }
   // brindes: margem = a frase do brinde contra as de roupa E as dos outros brindes (relógio ≠ pulseira), no melhor recorte
   const BR = await brindesCfg(), BRI = {};
@@ -171,11 +190,13 @@ export async function analisarNoNavegador(videos, { publico = 'M', peca = 'short
     if (bOk.length && semPeca) { tags.length = 0; partes.length = 0; }
     Object.assign(s, { vis: z, tags, partes, qtd: bOk.length && semPeca ? 0 : tags.includes('kit_varias') ? 2 : 1, genero, problemas: oposto ? ['pessoa_oposta'] : [], desc: `${desc} (análise no navegador)`, quadro: 0, local: true,
       kitT: +(kitNoInicio[i] ? s.start + 0.15 : (s.start + s.end) / 2).toFixed(2) });
+    if (ZM[i] && ZM[i].length > 1 && !(bOk.length && semPeca)) s.mom = ZM[i]; else delete s.mom;
     if (Object.keys(b).length) s.brinde = b; else delete s.brinde;
     const dm = DEM[i] || {}; if (Object.keys(dm).length) s.demo = dm; else delete s.demo;
     if (Object.keys(dm).length) s.desc = s.desc.replace(' (análise no navegador)', `, ${Object.keys(dm).map(k => ({ vapor: 'vapor/fumaça no tecido', agua: 'água no tecido', escova: 'escova no tecido' })[k]).join(', ')} (análise no navegador)`);
     if (bOk.length && semPeca) s.soBrinde = true; else delete s.soBrinde;
     delete s.semDesc; delete s.claude; n++;
   });
-  return { n, total: lista.length };
+  const comMom = lista.filter(({ s }) => s.mom);
+  return { n, total: lista.length, longos: comMom.length, momentos: comMom.reduce((t, { s }) => t + s.mom.length, 0) };
 }

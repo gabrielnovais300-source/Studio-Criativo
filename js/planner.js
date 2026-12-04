@@ -3,7 +3,7 @@
 // Regras tiradas dos criativos de referência (ver "Padrão"): take ~1–1,6 s, corte em início de palavra,
 // o take que ilustra uma palavra-chave entra no começo do bloco que a contém (0–0,35 s antes dela),
 // gancho com o plano mais forte, CTA com o produto de frente.
-import { categoriasDaFala } from './text.js?v=36';
+import { categoriasDaFala } from './text.js?v=37';
 
 export const TAGS = {
   corpo_inteiro: 'corpo inteiro', meio_corpo: 'meio corpo', close_tecido: 'close no tecido', mao_no_tecido: 'mão no tecido',
@@ -546,7 +546,7 @@ function mostraCaimento(sh) {
 
 // o que a fala pede, calculado uma vez por texto (a mesma fala é comparada com centenas de takes)
 const _pedCache = new Map();
-function pedidoDe(texto) {
+export function pedidoDe(texto) {
   let r = _pedCache.get(texto); if (r) return r;
   const f = sa(texto);
   r = { q: quantidadeDaFala(f) || (KIT_SEM_N.test(f) ? 2 : null), cores: CORES.filter(([, re]) => re.test(f)).map(([c]) => c),
@@ -580,14 +580,71 @@ function literalLocal(shot, P) {
   for (const it of ex.itens) if (it.tipo === 'brinde') s += mostraBrinde(shot, it.chave) ? 6 + Math.min(2, Math.max(0, zc(z['b_' + it.chave]))) : shot.brinde && shot.brinde[it.chave] ? 1.5 : -2;
   for (const it of ex.itens) if (it.tipo === 'prova') s += it.chave === 'estica' ? 1.8 * zc(z.esticando) + 0.4 * zc(z.mao_no_tecido) - 0.6 * Math.max(0, zc(z.corpo_inteiro))
     : 1.2 * Math.max(zc(z.mao_no_tecido), 0.8 * zc(z.close_tecido)) + 0.5 * zc(z.esticando) - 0.6 * Math.max(0, zc(z.corpo_inteiro));
-  for (const it of ex.itens) if (it.tipo === 'look') s += CALCADOS.has(it.chave) ? 1.4 * Math.max(zc(z.calcado), 0.8 * zc(z.corpo_inteiro)) : 1.0 * Math.max(zc(z.corpo_inteiro), 0.6 * zc(z.meio_corpo));
+  for (const it of ex.itens) if (it.tipo === 'look') s += CALCADOS.has(it.chave) ? 1.4 * Math.max(zc(z.calcado), 0.8 * zc(z.corpo_inteiro)) - 0.8 * Math.max(0, zc(z.segurando_peca) - 0.5) : 1.0 * Math.max(zc(z.corpo_inteiro), 0.6 * zc(z.meio_corpo));
   return s;
+}
+// Nota do item da fala NUM TRECHO do take (análise do navegador por momentos): o momento mais perto do meio do trecho.
+export function literalNoTrecho(shot, slot, x) {
+  const P = pedidoDe(falaVisual(slot));
+  if (!shot.mom || !shot.vis || shot.claude) return null;
+  // o que fica na tela durante o trecho: três instantes dele (25%, 50%, 75%), cada um entre os dois momentos vizinhos
+  let s = 0; for (const f of [0.25, 0.5, 0.75]) s += literalLocal({ ...shot, vis: { ...shot.vis, ...visNoInstante(shot, x + slot.dur * f) } }, P);
+  return s / 3;
+}
+// A análise num instante do take: interpolada entre o momento de antes e o de depois (nas pontas, o mais perto).
+export function visNoInstante(shot, t) {
+  const M = shot.mom; if (!M || !M.length) return shot.vis || {};
+  if (t <= M[0].t) return M[0].z; if (t >= M[M.length - 1].t) return M[M.length - 1].z;
+  let i = 1; while (M[i].t < t) i++;
+  const a = M[i - 1], b = M[i], f = (t - a.t) / ((b.t - a.t) || 1); const z = {};
+  for (const k of Object.keys(b.z)) z[k] = (a.z[k] ?? 0) * (1 - f) + b.z[k] * f;
+  return z;
+}
+// De onde a imagem sai quando a fala cita um item: o trecho livre cujo momento mais mostra o item; no empate, o
+// mais perto do que o movimento e o corte casado escolheram. Sem momentos: o quadro em que o kit apareceu.
+export function entradaNoMomento(shot, wins, slot, x) {
+  const P = pedidoDe(falaVisual(slot));
+  if (!(P.q || P.partes.length || P.ex.itens.length || P.ex.textura) || wins.length < 2) return x;
+  if (!shot.mom || !shot.vis || shot.claude) {
+    if (shot.kitT != null && P.q && multiPecas(shot)) { const alvo = shot.kitT - slot.dur / 2; return wins.reduce((a, b) => Math.abs(b - alvo) < Math.abs(a - alvo) ? b : a); }
+    return x;
+  }
+  let best = x, bs = -Infinity;
+  for (const w of wins) { const sc = literalNoTrecho(shot, slot, w) - 0.15 * Math.abs(w - x); if (sc > bs + 1e-9) { bs = sc; best = w; } }
+  return best;
+}
+// A nota do take vale pelo melhor momento dele; se o trecho que sobrou livre não é esse momento, a diferença sai
+// da nota (o take não ganha a fala por um momento que não vai para a tela).
+function ajusteDoTrecho(shot, slot, x) {
+  const lt = literalNoTrecho(shot, slot, x); if (lt == null) return 0;
+  const P = pedidoDe(falaVisual(slot)); if (!(P.q || P.partes.length || P.ex.itens.length || P.ex.textura)) return 0;
+  return 1.3 * Math.max(-6, Math.min(1, lt - literalScore(shot, slot)));
+}
+// Última passada: qualquer que tenha sido a etapa que pôs o take na fala (troca, borda, corte casado), o trecho
+// usado volta para o momento em que o item aparece, se houver trecho livre que mostre claramente melhor.
+function ajustarMomentos(plan, slots, byId, { margem = 0.25 } = {}) {
+  for (let k = 0; k < slots.length; k++) {
+    const p = plan[k], slot = slots[k]; if (!p || p.faltou || p.fonte !== 'regras' || p.travado || slot.rajada) continue;
+    const shot = byId.get(p.shotId); if (!shot || !shot.mom) continue;
+    const atual = literalNoTrecho(shot, slot, p.in); if (atual == null) continue;
+    const used = {}; plan.forEach((q, j) => { if (q && !q.faltou && j !== k) (used[q.videoId] = used[q.videoId] || []).push([q.in, q.out]); });
+    const wins = freeWindows(shot, used, slot.dur, margem); if (!wins.length) continue;
+    const x = entradaNoMomento(shot, wins.concat([p.in]), slot, p.in);
+    if (Math.abs(x - p.in) > 1e-3 && literalNoTrecho(shot, slot, x) > atual + 0.5) plan[k] = { ...p, in: x, out: +(x + slot.dur).toFixed(3) };
+  }
 }
 export function literalScore(shot, slot) {
   const P = pedidoDe(falaVisual(slot));
   // take só do brinde não mostra nada do produto (tecido, bolso, kit…)
   if (soBrinde(shot) && !P.ex.itens.some(i => i.tipo === 'brinde')) return -4;
-  if (shot.vis && !shot.claude) return literalLocal(shot, P);
+  if (shot.vis && !shot.claude) {
+    const base = literalLocal(shot, P);
+    // take longo: vale o MOMENTO em que o item aparece (um pouco menos que o take inteiro, para o take comprido
+    // não ganhar só por ter mais quadros)
+    if (!shot.mom || !(P.q || P.partes.length || P.ex.itens.length || P.ex.textura)) return base;
+    let melhor = -Infinity; for (const mo of shot.mom) melhor = Math.max(melhor, literalLocal({ ...shot, vis: { ...shot.vis, ...mo.z } }, P));
+    return Math.max(base, 0.9 * melhor);
+  }
   let s = 0;
   const t = shot.tags || [], pt = shot.partes || [];
   const q = P.q;
@@ -949,8 +1006,8 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
         const nv = plan[k + 1] && !plan[k + 1].faltou ? { shot: byId.get(plan[k + 1].shotId), in: plan[k + 1].in } : null;
         let x = escolherEntradaFluxo(shot, wins, slot, F, pv && pv.shot ? pv : null, nv && nv.shot ? nv : null);
         // fala de kit/quantidade: o trecho usado é o do momento em que as peças juntas aparecem no take
-        if (shot.kitT != null && multiPecas(shot) && pedidoDe(falaVisual(slot)).q) { const alvo = shot.kitT - slot.dur / 2; x = wins.reduce((a, b) => Math.abs(b - alvo) < Math.abs(a - alvo) ? b : a); }
-        let sc = scoreShot(shot, slot, ctx) + (F ? fluxoTotal(F, plan, k, shot, x, slot.dur, byId) : 0) - (outroTrecho ? 4 : 0);
+        x = entradaNoMomento(shot, wins, slot, x);
+        let sc = scoreShot(shot, slot, ctx) + ajusteDoTrecho(shot, slot, x) + (F ? fluxoTotal(F, plan, k, shot, x, slot.dur, byId) : 0) - (outroTrecho ? 4 : 0);
         // reserva da divisão ótima: o take que mostra o item desta fala ganha; o reservado para OUTRA fala perde
         const rk = reserva.get(shot.id);
         if (rk === k) sc += 3; else if (rk !== undefined && !plan[rk]) sc -= 6;
@@ -974,6 +1031,7 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
   trocarPorConteudo(plan, slots, shots, byId, F, { margem, excluir, cortes });
   ajustarBordas(plan, slots, shots, byId, { margem });
   rajadaDeVariantes(plan, slots, shots, byId, { margem, excluir, cortes });
+  ajustarMomentos(plan, slots, byId, { margem });
   return plan;
 }
 
@@ -1207,8 +1265,8 @@ function refinarFluxo(plan, slots, shots, byId, F, { margem = 0.25, excluir = {}
       const avalia = (shot) => {
         const wins = shot.id === p.shotId ? freeWindows(shot, used, slot.dur, margem).concat([p.in]) : freeWindows(shot, used, slot.dur, margem);
         if (!wins.length) return null;
-        const x = escolherEntradaFluxo(shot, wins, slot, F, pv, nv);
-        return { shot, x, sc: scoreShot(shot, slot, ctx) + fluxoTotal(F, plan, k, shot, x, slot.dur, byId) };
+        const x = entradaNoMomento(shot, wins, slot, escolherEntradaFluxo(shot, wins, slot, F, pv, nv));
+        return { shot, x, sc: scoreShot(shot, slot, ctx) + ajusteDoTrecho(shot, slot, x) + fluxoTotal(F, plan, k, shot, x, slot.dur, byId) };
       };
       const atual = avalia(byId.get(p.shotId)); if (!atual) continue;
       const cands = shots.filter(s => s.id !== p.shotId && !usedShots.has(s.id) && !(excluir[k] || []).includes(s.id))
@@ -1231,6 +1289,7 @@ function explain(shot, slot, k, n) {
   else if (pq && !slot.rajada) lit.push('não sobrou take com as peças juntas, entrou o mais próximo');
   for (const [c, re] of CORES) if (re.test(sa(slot.fala)) && (shot.cores || [shot.cor]).map(sa).join(' ').includes(c)) lit.push(`peça ${c} citada`);
   for (const [p, re] of Object.entries(PARTE_RE)) if (re.test(sa(slot.fala)) && (shot.partes || []).includes(p)) lit.push(`close de ${PARTES[p]}`);
+  { const P = pedidoDe(falaVisual(slot)); if (shot.mom && !shot.claude && !lit.length && (P.q || P.partes.length || P.ex.itens.length || P.ex.textura) && literalScore(shot, slot) >= 1.5) lit.push('entra o momento do take em que isso aparece'); }
   const why = lit.length ? `A fala diz "${slot.fala}": ${lit.join(', ')}` : k === 0 ? 'Abertura: plano mais forte disponível' : k === n - 1 ? 'Fechamento/CTA: produto em destaque' : (slot.catsInicio[0] ? `Fala sobre ${slot.catsInicio.join(', ')}` : 'Variação de plano');
   return what ? `${why} → ${what}${shot.desc ? ' (' + shot.desc + ')' : ''}` : why;
 }
