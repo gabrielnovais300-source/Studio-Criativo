@@ -3,7 +3,7 @@
 // Regras tiradas dos criativos de referência (ver "Padrão"): take ~1–1,6 s, corte em início de palavra,
 // o take que ilustra uma palavra-chave entra no começo do bloco que a contém (0–0,35 s antes dela),
 // gancho com o plano mais forte, CTA com o produto de frente.
-import { categoriasDaFala } from './text.js?v=32';
+import { categoriasDaFala } from './text.js?v=33';
 
 export const TAGS = {
   corpo_inteiro: 'corpo inteiro', meio_corpo: 'meio corpo', close_tecido: 'close no tecido', mao_no_tecido: 'mão no tecido',
@@ -20,7 +20,8 @@ export const PROBLEMAS = {
 };
 
 const NEED = {
-  gancho: { corpo_inteiro: 2, movimento: 2, andando: 1.5, kit_varias: 1.5, segurando_peca: 1 },
+  // abertura dos 22 criativos: a peça vestida de frente (13) ou as peças na mão (9); nenhum abre com detalhe de perto
+  gancho: { corpo_inteiro: 2, meio_corpo: 1.5, movimento: 2, andando: 1.5, kit_varias: 1.5, segurando_peca: 1.5 },
   kit: { kit_varias: 3, dobrado_pilha: 2.5, segurando_peca: 2, cabide: 1.5 },
   preco: { corpo_inteiro: 2, meio_corpo: 1.5, segurando_peca: 1, kit_varias: 1 },
   tecido: { close_tecido: 2.5, mao_no_tecido: 1.5, esticando: 1.5 },
@@ -28,10 +29,12 @@ const NEED = {
   resistencia: { esticando: 4, mao_no_tecido: 1.5, movimento: 1 },
   amassar: { amassando: 4, mao_no_tecido: 2, close_tecido: 1 },
   cintura: { cintura_cos: 3, mao_no_tecido: 1, meio_corpo: 1 },
-  caimento: { costas: 2.5, lateral: 2.5, andando: 2, corpo_inteiro: 1.5 },
+  // "valoriza", "modela a silhueta", "caimento": nos criativos é a peça vestida de frente (2 em cada 3), de lado ou de costas
+  caimento: { meio_corpo: 2, corpo_inteiro: 2, lateral: 2, costas: 1.5, andando: 1.5 },
   detalhe: { detalhe: 3, close_tecido: 1.5, cintura_cos: 1 },
   cor: { corpo_inteiro: 2, meio_corpo: 1.5 },
-  frescor: { externo: 2.5, andando: 2, movimento: 1, close_tecido: 1 },
+  // "regulação térmica", "fresca", "dias quentes": 33 de 35 takes são a peça vestida ou na mão; vapor só quando o vídeo cru tem
+  frescor: { corpo_inteiro: 2, meio_corpo: 1.5, segurando_peca: 1, movimento: 1 },
   forro: { forro: 3, detalhe: 1.5, close_tecido: 1 },
   brinde: { brinde: 4 },
   acao: { movimento: 3, andando: 2, esticando: 1 },
@@ -398,14 +401,16 @@ function exigencia0(fala) {
   const f = sa(fala), itens = [];
   const q = quantidadeDaFala(f); if (q) itens.push({ tipo: 'qtd', chave: 'qtd' + q, rotulo: `as ${q} peças juntas` });
   else if (KIT_SEM_N.test(f)) itens.push({ tipo: 'qtd', chave: 'qtdN', rotulo: 'as peças do kit juntas' });
-  for (const [k, re] of Object.entries(MATERIAIS)) if (re.test(f)) itens.push({ tipo: 'material', chave: k, rotulo: `close no tecido · ${NOME_MAT[k] || k}` });
+  // "bolsa de couro", "cinto de couro": o couro é do BRINDE (o take mostra o brinde, não um close de tecido)
+  const couroDoBrinde = /\b(bolsas?|cintos?|carteiras?|pulseiras?|relogios?|mochilas?|necessaires?) (em|de) couro\b/.test(f);
+  for (const [k, re] of Object.entries(MATERIAIS)) if (re.test(f) && !(k === 'couro' && couroDoBrinde)) itens.push({ tipo: 'material', chave: k, rotulo: `close no tecido · ${NOME_MAT[k] || k}` });
   for (const [k, re] of Object.entries(PARTE_RE)) if (k !== 'tecido' && re.test(f)) itens.push({ tipo: 'parte', chave: k, rotulo: `close ${NOME_PARTE[k]}` });
   for (const [c, re] of CORES) if (re.test(f)) itens.push({ tipo: 'cor', chave: c, rotulo: `peça ${c}` });
   for (const [k, re] of Object.entries(LOOK)) if (re.test(f)) itens.push({ tipo: 'look', chave: k, rotulo: CALCADOS.has(k) ? `look com ${NOME_LOOK[k] || k} (pés na tela)` : `look com ${k}` });
   const textura = TEXTURA.test(f);
   // textura/toque e caimento também são "itens": cada um ganha o seu take ("toque macio" | "e caimento soltinho")
   if (textura && !itens.some(i => i.tipo === 'material')) itens.push({ tipo: 'textura', chave: 'textura', rotulo: 'close no tecido · mão tocando' });
-  if (CAIMENTO.test(f)) itens.push({ tipo: 'caimento', chave: 'caimento', rotulo: 'peça vestida em movimento · de lado/costas' });
+  if (CAIMENTO.test(f)) itens.push({ tipo: 'caimento', chave: 'caimento', rotulo: 'peça vestida · de frente, de lado ou de costas' });
   if (APERTA.test(f)) itens.push({ tipo: 'caimento', chave: 'aperta', rotulo: 'peça vestida de lado/costas · mãos no quadril' });
   if (TAMANHO.test(f)) itens.push({ tipo: 'tamanho', chave: 'tamanho', rotulo: 'corpo inteiro · peça vestida' });
   // prova na tela (o "teste do puxão" dos seus criativos): estica/não rasga/não laceia = mãos puxando o tecido
@@ -516,6 +521,7 @@ function mostraTecido(sh) {
 function mostraCaimento(sh) {
   const t = sh.tags || []; let s = 0;
   if (t.includes('costas') || t.includes('lateral')) s += 2;
+  else if (t.includes('meio_corpo') || t.includes('corpo_inteiro')) s += 1.6;   // vestida de frente: o mais comum nos criativos
   if (t.includes('andando') || t.includes('movimento')) s += 1.5;
   if (t.includes('corpo_inteiro')) s += 1;
   if (t.includes('close_tecido') || t.includes('segurando_peca')) s -= 2;
@@ -549,10 +555,10 @@ function literalLocal(shot, P) {
       - 0.8 * Math.max(0, zc(z.corpo_inteiro)) - 0.9 * Math.max(0, zc(z.bolso) - 0.5) - 0.5 * Math.max(0, zc(z.cordao) - 0.5);
   }
   if (ex.itens.some(i => i.chave === 'lycra')) s += 0.8 * zc(z.esticando);
-  if (ex.itens.some(i => i.tipo === 'caimento')) s += 1.4 * Math.max(zc(z.costas), zc(z.lateral)) - 0.6 * Math.max(0, zc(z.close_tecido)) - 0.4 * Math.max(0, zc(z.segurando_peca));
+  if (ex.itens.some(i => i.tipo === 'caimento')) s += 1.4 * Math.max(zc(z.costas), zc(z.lateral), 0.8 * zc(z.meio_corpo), 0.8 * zc(z.corpo_inteiro)) - 0.6 * Math.max(0, zc(z.close_tecido)) - 0.4 * Math.max(0, zc(z.segurando_peca));
   if (ex.itens.some(i => i.chave === 'aperta')) s += 0.6 * Math.max(0, zc(z.cos));
   if (ex.itens.some(i => i.tipo === 'tamanho')) s += 1.4 * zc(z.corpo_inteiro) - 0.6 * Math.max(0, zc(z.close_tecido));
-  for (const it of ex.itens) if (it.tipo === 'termico') s += mostraDemo(shot, 'vapor') ? 6 : 0.8 * Math.max(zc(z.andando), zc(z.movimento), 0) + 0.4 * Math.max(zc(z.corpo_inteiro), zc(z.lateral), 0);
+  for (const it of ex.itens) if (it.tipo === 'termico') s += mostraDemo(shot, 'vapor') ? 6 : 0.5 * Math.max(zc(z.corpo_inteiro), zc(z.meio_corpo), 0) - 0.4 * Math.max(0, zc(z.close_tecido));
   for (const it of ex.itens) if (it.tipo === 'agua') s += mostraDemo(shot, 'agua') ? 6 : 0.6 * Math.max(0, zc(z.close_tecido));
   if (ex.itens.some(i => i.tipo === 'prova' && i.chave === 'estica') && mostraDemo(shot, 'escova')) s += 5;
   // brinde: acima do limiar = mostra; perto do limiar (quase) ainda vale se nenhum outro take mostrar
@@ -602,7 +608,7 @@ export function literalScore(shot, slot) {
   if (ex.itens.some(i => i.chave === 'aperta')) s += (t.includes('cintura_cos') || pt.includes('cos') || /quadril|cintura/.test(sa(shot.desc))) && !t.includes('close_tecido') && !t.includes('detalhe') ? 2.5 : 0;
   if (ex.itens.some(i => i.tipo === 'tamanho')) s += t.includes('corpo_inteiro') ? 2.5 : t.includes('meio_corpo') ? 0.5 : ehClose(shot) ? -2 : 0;
   for (const it of ex.itens) if (it.tipo === 'brinde') s += mostraBrinde(shot, it.chave) ? 8 + (ehClose(shot) || t.includes('segurando_peca') ? 0.5 : 0) : -3;
-  for (const it of ex.itens) if (it.tipo === 'termico') s += mostraDemo(shot, 'vapor') ? 8 : (t.includes('andando') || t.includes('movimento')) && (t.includes('corpo_inteiro') || t.includes('meio_corpo') || t.includes('lateral')) ? 3 : t.includes('close_tecido') ? 1.5 : 0.5;
+  for (const it of ex.itens) if (it.tipo === 'termico') s += mostraDemo(shot, 'vapor') ? 8 : t.includes('corpo_inteiro') || t.includes('meio_corpo') ? 2.5 : t.includes('segurando_peca') ? 1.5 : t.includes('close_tecido') ? 0 : 0.5;
   for (const it of ex.itens) if (it.tipo === 'agua') s += mostraDemo(shot, 'agua') ? 8 : t.includes('close_tecido') ? 1.5 : -0.5;
   // resistência com a escova/lixa passando no tecido (teste de resistência dos seus criativos)
   if (ex.itens.some(i => i.tipo === 'prova' && i.chave === 'estica') && mostraDemo(shot, 'escova')) s += 6;
@@ -692,8 +698,8 @@ export function scoreParts(shot, slot, ctx) {
     // abertura limpa: letreiro que o enquadramento corta não conta; o que precisa ser coberto conta
     visual += (nota - 3) * 1.2; if ((shot.problemas || []).filter(p => !(TEXTO.has(p) && shot.letreiro && shot.letreiro.tipo !== 'cobre')).length) visual -= 3;
     if (shot.letreiro && shot.letreiro.tipo === 'cobre') visual -= 1.5;
-    // isca: um detalhe de perto MUITO bonito também prende (como nos seus criativos), desde que seja do produto
-    if (nota >= 4.5 && (tags.includes('close_tecido') || tags.includes('detalhe')) && !soBrinde(shot)) visual += 1.5;
+    // nenhum dos 22 criativos abre com detalhe de perto: a abertura é a peça inteira (vestida ou na mão)
+    if ((tags.includes('close_tecido') || tags.includes('detalhe')) && !tags.includes('corpo_inteiro') && !tags.includes('meio_corpo') && !tags.includes('kit_varias')) visual -= 2.5;
   }
   const mv = Math.min(1, (shot.motion || 0) / 0.1);
   let vida = (ctx.isFirst ? 0.8 : 0.25) * mv;
@@ -712,7 +718,7 @@ export function scoreParts(shot, slot, ctx) {
   // o MESMO MOVIMENTO: outro pedaço da MESMA tomada contínua (sem corte de câmera no meio) que já entrou em outra
   // parte do roteiro — ex.: o mesmo gesto mostrando a bermuda nos materiais e de novo na regulação térmica
   if (mesmaTomada(shot, ctx.usadosVideo, ctx.cortes)) variedade -= 4;
-  const QUADRO = ['close_tecido', 'meio_corpo', 'corpo_inteiro', 'costas', 'lateral'];
+  const QUADRO = ['meio_corpo', 'corpo_inteiro', 'costas', 'lateral'];   // closes seguidos são normais nos criativos (lista de materiais, provas)
   if (ctx.prev && QUADRO.some(q => (shot.tags || []).includes(q) && (ctx.prev.tags || []).includes(q))) variedade -= 0.6; // mesmo enquadramento seguido
   if (ctx.usedShots && ctx.usedShots.has(shot.id)) variedade -= 1.2;
   const uso = ctx.videoUse ? (ctx.videoUse[shot.videoId] || 0) : 0;               // espalha o uso entre os vídeos

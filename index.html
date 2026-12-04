@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estúdio de Criativos</title>
-<link rel="stylesheet" href="css/app.css?v=32">
-<link rel="stylesheet" href="css/hud.css?v=32">
+<link rel="stylesheet" href="css/app.css?v=33">
+<link rel="stylesheet" href="css/hud.css?v=33">
 <script>{let t=null;try{t=localStorage.getItem('estudio-tema')}catch{}document.documentElement.dataset.theme=t==='dark'?'dark':'light'}</script>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -216,6 +216,7 @@
   <div class="row between mb10" id="selBar" hidden><div class="seg sm" id="selFiltro" role="group" aria-label="Mostrar"><button data-v="todos" aria-pressed="true">Todos os takes</button><button data-v="revisar" aria-pressed="false">Para revisar</button></div><span class="mute sm">Clique num take para ver a nota, o motivo e as alternativas.</span></div>
   <div id="selBoard" class="board" role="list" aria-label="Takes do criativo"></div>
   <details class="card"><summary>Plano detalhado (de 5 em 5 blocos, com vídeo e segundos exatos)</summary>
+    <div class="row mt10"><button class="btn sm" id="btnPlanTxt">Baixar o plano (TXT)</button><button class="btn sm" id="btnPlanCsv">Baixar o plano (planilha CSV)</button><span class="mute sm">Cada bloco da legenda com a parte do roteiro, o vídeo, os segundos exatos e o motivo.</span></div>
     <div class="scroll mt10"><table class="stack" id="tblPlan"><thead><tr><th>Take</th><th>Tempo</th><th>Blocos</th><th>Fala</th><th>Vídeo</th><th>Trecho usado</th><th>Quadro</th><th>Por quê</th><th>Trocar</th></tr></thead><tbody></tbody></table></div>
   </details>
   <footer class="sf"><button class="btn ghost" data-go="s3">← Vídeos e takes</button><button class="btn" data-go="s5" data-next>Próxima: Sincronia</button></footer>
@@ -426,7 +427,7 @@
   </tbody></table></dialog>
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="anuncio" class="sr" aria-live="polite"></div>
-<script src="js/web.js?v=32"></script>
-<script type="module" src="js/main.js?v=32"></script>
+<script src="js/web.js?v=33"></script>
+<script type="module" src="js/main.js?v=33"></script>
 </body>
 </html>

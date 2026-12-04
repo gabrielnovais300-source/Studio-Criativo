@@ -1,22 +1,22 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer } from './text.js?v=32';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=32';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=32';
-import { Montagem, ligarFora } from './podcast-ui.js?v=32';
-import * as asr from './asr.js?v=32';
-import * as ui from './ui.js?v=32';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=32';
-import { marcarTextos } from './textos.js?v=32';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=32';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=32';
-import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=32';
-import * as el from './eleven.js?v=32';
-import * as gem from './gemini.js?v=32';
-import { renderVideo, stickerTimeline, framingFor } from './render.js?v=32';
-import { valorPorMenos } from './mov.js?v=32';
-import { Preview } from './preview.js?v=32';
-import { renderTimeline, setPlayhead } from './timeline.js?v=32';
-import { makeZip } from './zip.js?v=32';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer } from './text.js?v=33';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=33';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=33';
+import { Montagem, ligarFora } from './podcast-ui.js?v=33';
+import * as asr from './asr.js?v=33';
+import * as ui from './ui.js?v=33';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=33';
+import { marcarTextos } from './textos.js?v=33';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=33';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=33';
+import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=33';
+import * as el from './eleven.js?v=33';
+import * as gem from './gemini.js?v=33';
+import { renderVideo, stickerTimeline, framingFor } from './render.js?v=33';
+import { valorPorMenos } from './mov.js?v=33';
+import { Preview } from './preview.js?v=33';
+import { renderTimeline, setPlayhead } from './timeline.js?v=33';
+import { makeZip } from './zip.js?v=33';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -970,6 +970,8 @@ function guiaEdicao() {
   return L.join('\n');
 }
 window.__guia = () => guiaEdicao(); // ajuda a testar
+$('btnPlanTxt').addEventListener('click', () => { if (S.plan.length) saveFile(`${slug()}_plano_de_takes.txt`, new Blob([planTxt()], { type: 'text/plain;charset=utf-8' }), 'stPlan'); });
+$('btnPlanCsv').addEventListener('click', () => { if (S.plan.length) saveFile(`${slug()}_plano_de_takes.csv`, new Blob([planCsv()], { type: 'text/csv;charset=utf-8' }), 'stPlan'); });
 $('btnGuia').addEventListener('click', () => { if (!S.plan.length) return; saveFile(`${slug()}_guia_de_edicao.txt`, new Blob([guiaEdicao()], { type: 'text/plain;charset=utf-8' }), 'stPlan'); });
 function shotById(id) { for (const v of S.videos) for (const s of v.shots) if (s.id === id) return { s, v }; return null; }
 function renderPlanTable() {
@@ -980,7 +982,7 @@ function renderPlanTable() {
     const p = S.plan[k]; const sv = p && !p.faltou ? shotById(p.shotId) : null; const img = sv ? thumbAt(sv.v, p.in + sl.dur / 2) : '';
     rows.push(`<tr class="${!sv ? 'warn' : ''}${k === S.selK ? ' cur' : ''}" data-row="${k}"><td class="num">${k + 1}</td><td class="num">${num(sl.t0)}–${num(sl.t1)} s<br><small class="mute">${num(sl.dur)} s</small></td><td class="num">${sl.b0 + 1}${sl.b1 > sl.b0 ? '–' + (sl.b1 + 1) : ''}</td><td>${esc(sl.fala)}</td>
       <td>${sv ? esc(sv.v.name) + `<br><small class="mute">${esc(p.shotId)}</small>` : '<b>faltou</b>'}</td><td class="num">${sv ? `${num(p.in)}–${num(p.out)} s` : '—'}</td>
-      <td>${img ? `<img class="thumb" src="${img}" alt="">` : ''}</td><td>${p ? esc(p.motivo || '') : ''}${p && p.fonte ? `<br><small class="mute">${esc(p.fonte)}</small>` : ''}</td><td><button class="btn sm" data-swap="${k}" aria-label="Trocar o take ${k + 1}">Trocar</button></td></tr>`);
+      <td>${img ? `<img class="thumb" src="${img}" alt="">` : ''}</td><td><small class="mute">${esc(parteDoTake(k))}</small><br>${p ? esc(p.motivo || '') : ''}${p && p.fonte ? `<br><small class="mute">${esc(p.fonte)}</small>` : ''}</td><td><button class="btn sm" data-swap="${k}" aria-label="Trocar o take ${k + 1}">Trocar</button></td></tr>`);
   });
   $('tblPlan').querySelector('tbody').innerHTML = rows.join('');
 }
@@ -1765,6 +1767,14 @@ $('btnCancel').addEventListener('click', () => abort && abort.abort());
 $('btnDlMp4').addEventListener('click', () => S.render && saveFile(`${slug()}.mp4`, S.render.blob, 'stRender'));
 $('btnDlPack').addEventListener('click', async () => saveFile(`${slug()}_pacote.zip`, await packFiles(), 'stRender'));
 
+// parte do roteiro em que o take está: é ela que decide o que a imagem precisa mostrar
+function parteDoTake(k) {
+  const sl = S.slots[k]; if (!sl) return '';
+  const cs = (sl.catsInicio && sl.catsInicio.length ? sl.catsInicio : sl.cats || []).filter(c => CATEGORIAS[c]).map(c => CATEGORIAS[c].nome);
+  if (k === 0 && !cs.some(n => /Gancho/.test(n))) cs.unshift('Abertura');
+  if (k === S.slots.length - 1 && !cs.some(n => /CTA/.test(n))) cs.push('Fechamento');
+  return cs.length ? cs.join(' + ') : 'Passagem (variação de plano)';
+}
 // plano em texto: grupos de 5 blocos, vídeo + segundos exatos por bloco
 function planRows() {
   // um bloco pode ser dividido entre dois takes (ex.: "algodão e lycra"): uma linha por pedaço
@@ -1775,7 +1785,7 @@ function planRows() {
       const sl = S.slots[k], p = S.plan[k]; const ok = p && !p.faltou;
       const a = Math.max(b.start, sl.t0), z = ks.length > 1 ? Math.min(b.end, sl.t1) : b.end, off = a - sl.t0;
       const fala = ks.length > 1 ? (b.words || []).filter(w => w && w.start != null && w.start >= a - 0.1 && w.start < z - 0.02).map(w => w.w).join(' ') || b.text : b.text;
-      return { bloco: i + 1, inicio: a, fim: z, fala, take: k + 1, video: ok ? p.videoName : '', vIn: ok ? p.in + off : null, vOut: ok ? p.in + off + (z - a) : null, motivo: p ? p.motivo || '' : '', fonte: p ? p.fonte || '' : '' };
+      return { bloco: i + 1, inicio: a, fim: z, fala, parte: parteDoTake(k), take: k + 1, video: ok ? p.videoName : '', vIn: ok ? p.in + off : null, vOut: ok ? p.in + off + (z - a) : null, motivo: p ? p.motivo || '' : '', fonte: p ? p.fonte || '' : '' };
     });
   });
 }
@@ -1786,6 +1796,7 @@ function planTxt() {
     for (const x of r.slice(i, i + 5)) {
       L.push(`[${x.bloco}] ${fmtSrtTime(x.inicio)} --> ${fmtSrtTime(x.fim)}  "${x.fala}"`);
       L.push(x.video ? `     Take ${x.take} · ${x.video} · ${num(x.vIn)}s → ${num(x.vOut)}s` : `     Take ${x.take} · (sem vídeo)`);
+      L.push(`     Parte do roteiro: ${x.parte}`);
       if (x.motivo) L.push(`     Motivo: ${x.motivo}`);
     }
     L.push('');
@@ -1794,8 +1805,8 @@ function planTxt() {
 }
 function planCsv() {
   const q = s => `"${String(s).replace(/"/g, '""')}"`;
-  const head = ['bloco', 'inicio_srt', 'fim_srt', 'fala', 'take', 'video', 'video_inicio_s', 'video_fim_s', 'motivo', 'fonte'];
-  return '﻿' + [head.join(';')].concat(planRows().map(x => [x.bloco, fmtSrtTime(x.inicio), fmtSrtTime(x.fim), q(x.fala), x.take, q(x.video), x.vIn === null ? '' : x.vIn.toFixed(3).replace('.', ','), x.vOut === null ? '' : x.vOut.toFixed(3).replace('.', ','), q(x.motivo), q(x.fonte)].join(';'))).join('\r\n');
+  const head = ['bloco', 'inicio_srt', 'fim_srt', 'fala', 'parte_do_roteiro', 'take', 'video', 'video_inicio_s', 'video_fim_s', 'motivo', 'fonte'];
+  return '﻿' + [head.join(';')].concat(planRows().map(x => [x.bloco, fmtSrtTime(x.inicio), fmtSrtTime(x.fim), q(x.fala), q(x.parte), x.take, q(x.video), x.vIn === null ? '' : x.vIn.toFixed(3).replace('.', ','), x.vOut === null ? '' : x.vOut.toFixed(3).replace('.', ','), q(x.motivo), q(x.fonte)].join(';'))).join('\r\n');
 }
 function projectJson() {
   return JSON.stringify({ app: 'estudio-de-criativos', versao: 3, produto: $('produto').value, versaoCriativo: S.versao, publico: S.publico, roteiro: $('roteiro').value, transcricao: S.transcript, narracao: S.narrOrigem, selos: stickerCfg(), legenda: segVal('legenda'),
@@ -1857,7 +1868,8 @@ async function renderPadrao() {
   const M = P.medicao;
   const med = M ? `<div class="card"><h3>Como os seus criativos dividem os takes pela fala</h3><ul class="list">${M.resumo.map(r => `<li>${esc(r)}</li>`).join('')}</ul>
     <div class="scroll" style="margin-top:10px"><table class="stack"><thead><tr><th>Criativo</th><th>Peça</th><th>Versão</th><th>Duração</th><th>Takes</th><th>Segundos por take</th><th>Palavras por take</th></tr></thead><tbody>${M.criativos.map(c => `<tr><td>${esc(c.arquivo)}</td><td>${esc(c.peca)}</td><td>${esc(c.versao)}</td><td class="num">${num(c.dur, 1)} s</td><td class="num">${c.takes}</td><td class="num">${num(c.segTake, 2)}</td><td class="num">${num(c.palTake, 1)}</td></tr>`).join('')}</tbody></table></div></div>` : '';
-  $('padrao').innerHTML = `${med}
+  const mos = M && M.mostrado ? `<div class="card"><h3>O que a narração diz e o que os seus criativos mostram</h3><ul class="list">${M.mostrado.map(r => `<li>${esc(r)}</li>`).join('')}</ul></div>` : '';
+  $('padrao').innerHTML = `${med}${mos}
   <div class="card"><h3>O que eles têm em comum</h3><ul class="list">${P.resumo.map(r => `<li>${esc(r)}</li>`).join('')}</ul><p class="mute">${esc(P.anteriores)}</p></div>
   <div class="grid"><div class="card c6"><h3>Estrutura da fala</h3><table class="stack"><thead><tr><th>Quando</th><th>Bloco</th><th>Como é</th></tr></thead><tbody>${P.roteiro.map(r => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td></tr>`).join('')}</tbody></table></div>
   <div class="card c6"><h3>Fala → o que mostrar</h3><table class="stack"><thead><tr><th>Quando a fala é sobre</th><th>Mostrar</th></tr></thead><tbody>${cats}</tbody></table></div></div>

@@ -1,7 +1,7 @@
 // Editor da montagem em estilo podcast: takes em duas faixas (A/B, como numa ilha de edição), atropelamento
 // preciso, aparar as bordas, mover, ouvir, desfazer; transcrição de cada take (Whisper) e ordem pelo roteiro.
-import * as P from './podcast.js?v=32';
-import { decodeFile, toMono, resample } from './audio.js?v=32';
+import * as P from './podcast.js?v=33';
+import { decodeFile, toMono, resample } from './audio.js?v=33';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
