@@ -167,8 +167,10 @@ export async function buildNarration(files, opts, onStep = () => {}) {
   const SR = 48000; const parts = [];
   for (const f of sorted) { onStep(`Lendo ${f.name}…`); const ab = await decodeFile(f); parts.push(await resample(toMono(ab), ab.sampleRate, SR)); }
   let x = parts.length === 1 ? parts[0] : crossfadeJoin(parts, Math.round(SR * 0.01));
-  if (opts.compactar) { onStep('Compactando pausas longas…'); x = compactPauses(x, SR, { minSilenceMs: opts.pausaMinMs ?? 160, keepMs: opts.respiroMs ?? 70 }); }
+  let pausas = null;
+  if (opts.compactar) { onStep('Tirando as pausas entre as frases…'); const antes = x.length; const nReg = speechRegions(x, SR, { minSilMs: opts.pausaMinMs ?? 200 }).length;
+    x = compactPauses(x, SR, { minSilenceMs: opts.pausaMinMs ?? 200, keepMs: opts.respiroMs ?? 90 }); pausas = { n: Math.max(0, nReg - 1), seg: +((antes - x.length) / SR).toFixed(2) }; }
   if (opts.velocidade && Math.abs(opts.velocidade - 1) > 0.005) { onStep('Ajustando velocidade sem mudar o tom…'); await new Promise(r => setTimeout(r, 0)); x = timeStretch(x, SR, opts.velocidade); }
   if (opts.normalizar !== false) x = normalizeVoice(x, SR, -16);
-  return { samples: x, sampleRate: SR, duration: x.length / SR };
+  return { samples: x, sampleRate: SR, duration: x.length / SR, pausas };
 }

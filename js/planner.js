@@ -3,7 +3,7 @@
 // Regras tiradas dos criativos de referência (ver "Padrão"): take ~1–1,6 s, corte em início de palavra,
 // o take que ilustra uma palavra-chave entra no começo do bloco que a contém (0–0,35 s antes dela),
 // gancho com o plano mais forte, CTA com o produto de frente.
-import { categoriasDaFala } from './text.js?v=35';
+import { categoriasDaFala } from './text.js?v=36';
 
 export const TAGS = {
   corpo_inteiro: 'corpo inteiro', meio_corpo: 'meio corpo', close_tecido: 'close no tecido', mao_no_tecido: 'mão no tecido',
@@ -360,9 +360,14 @@ function needWeights(slot, isFirst, isLast) {
   return w;
 }
 
+// DOIS CRIATIVOS DO MESMO PRODUTO (C1 e C2): os trechos que já entraram no outro criativo ficam fora deste, e o
+// take que já apareceu lá perde pontos (só volta, em outro pedaço, quando é o único que mostra o item da fala).
+let EVITAR = {}, EVITAR_SHOTS = new Set();
+export function evitarTrechos(porVideo = null, shots = null) { EVITAR = porVideo || {}; EVITAR_SHOTS = new Set(shots || []); }
+export const trechosEvitados = () => ({ porVideo: EVITAR, shots: EVITAR_SHOTS });
 export function freeWindows(shot, used, D, margin = 0.25) {
   const out = [];
-  const iv = (used[shot.videoId] || []).slice().sort((a, b) => a[0] - b[0]);
+  const iv = (used[shot.videoId] || []).concat(EVITAR[shot.videoId] || []).sort((a, b) => a[0] - b[0]);
   for (let x = shot.start; x + D <= shot.end + 1e-6; x += 0.1) {
     const a = x - margin, b = x + D + margin;
     if (!iv.some(([u0, u1]) => a < u1 && b > u0)) out.push(+x.toFixed(3));
@@ -731,6 +736,7 @@ export function scoreParts(shot, slot, ctx) {
   const QUADRO = ['meio_corpo', 'corpo_inteiro', 'costas', 'lateral'];   // closes seguidos são normais nos criativos (lista de materiais, provas)
   if (ctx.prev && QUADRO.some(q => (shot.tags || []).includes(q) && (ctx.prev.tags || []).includes(q))) variedade -= 0.6; // mesmo enquadramento seguido
   if (ctx.usedShots && ctx.usedShots.has(shot.id)) variedade -= 1.2;
+  if (EVITAR_SHOTS.has(shot.id)) variedade -= 6;                                   // já apareceu no outro criativo: takes separados
   const uso = ctx.videoUse ? (ctx.videoUse[shot.videoId] || 0) : 0;               // espalha o uso entre os vídeos
   variedade -= 0.7 * uso; if (ctx.videoUse && !uso) variedade += 0.4;
   return { fala, visual, vida, variedade };
@@ -941,7 +947,9 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
         const ctx = { usadosVideo: used, cortes, isFirst: k === 0, isLast: k === slots.length - 1, prev: plan[k - 1] && shots.find(s => s.id === plan[k - 1].shotId), prev2: plan[k - 2] && !plan[k - 2].faltou && byId.get(plan[k - 2].shotId), next: plan[k + 1] && shots.find(s => s.id === plan[k + 1].shotId), usedShots, near, videoUse };
         const pv = plan[k - 1] && !plan[k - 1].faltou ? { shot: byId.get(plan[k - 1].shotId), out: plan[k - 1].out } : null;
         const nv = plan[k + 1] && !plan[k + 1].faltou ? { shot: byId.get(plan[k + 1].shotId), in: plan[k + 1].in } : null;
-        const x = escolherEntradaFluxo(shot, wins, slot, F, pv && pv.shot ? pv : null, nv && nv.shot ? nv : null);
+        let x = escolherEntradaFluxo(shot, wins, slot, F, pv && pv.shot ? pv : null, nv && nv.shot ? nv : null);
+        // fala de kit/quantidade: o trecho usado é o do momento em que as peças juntas aparecem no take
+        if (shot.kitT != null && multiPecas(shot) && pedidoDe(falaVisual(slot)).q) { const alvo = shot.kitT - slot.dur / 2; x = wins.reduce((a, b) => Math.abs(b - alvo) < Math.abs(a - alvo) ? b : a); }
         let sc = scoreShot(shot, slot, ctx) + (F ? fluxoTotal(F, plan, k, shot, x, slot.dur, byId) : 0) - (outroTrecho ? 4 : 0);
         // reserva da divisão ótima: o take que mostra o item desta fala ganha; o reservado para OUTRA fala perde
         const rk = reserva.get(shot.id);

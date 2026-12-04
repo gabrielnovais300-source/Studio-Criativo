@@ -1,28 +1,28 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=35';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=35';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=35';
-import { Montagem, ligarFora } from './podcast-ui.js?v=35';
-import * as asr from './asr.js?v=35';
-import * as ui from './ui.js?v=35';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=35';
-import { marcarTextos } from './textos.js?v=35';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=35';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=35';
-import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=35';
-import * as el from './eleven.js?v=35';
-import * as gem from './gemini.js?v=35';
-import { renderVideo, stickerTimeline, framingFor } from './render.js?v=35';
-import { valorPorMenos } from './mov.js?v=35';
-import { Preview } from './preview.js?v=35';
-import { renderTimeline, setPlayhead } from './timeline.js?v=35';
-import { makeZip } from './zip.js?v=35';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=36';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=36';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=36';
+import { Montagem, ligarFora } from './podcast-ui.js?v=36';
+import * as asr from './asr.js?v=36';
+import * as ui from './ui.js?v=36';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=36';
+import { marcarTextos } from './textos.js?v=36';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=36';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=36';
+import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=36';
+import * as el from './eleven.js?v=36';
+import * as gem from './gemini.js?v=36';
+import { renderVideo, stickerTimeline, framingFor } from './render.js?v=36';
+import { valorPorMenos } from './mov.js?v=36';
+import { Preview } from './preview.js?v=36';
+import { renderTimeline, setPlayhead } from './timeline.js?v=36';
+import { makeZip } from './zip.js?v=36';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const num = (t, d = 2) => (Math.round(t * 10 ** d) / 10 ** d).toFixed(d).replace('.', ',');
 const S = { publico: 'M', versao: 'C1', narrFiles: null, narrOrigem: '', narrGerada: false, narration: null, words: null, transcript: '', legSrc: '', blocksManual: false,
-  blocks: [], videos: [], slots: [], plan: [], render: null, offer: null, selK: -1, selB: -1, music: null, lastGen: null };
+  blocks: [], videos: [], slots: [], plan: [], render: null, offer: null, selK: -1, selB: -1, music: null, lastGen: null, narr2Files: null, prontos: [] };
 window.__estudio = S; // ajuda a testar/depurar
 
 // ---------- interface: avisos, progresso, etapas ----------
@@ -86,7 +86,7 @@ const FIELDS = ['produto', 'roteiro', 'maxChars', 'advMs', 'preMs', 'postMs', 'm
 const manual = new Set(); // ajustes que a pessoa fez à mão (não sobrescrevo)
 function save() {
   try {
-    const o = { migr10: true, migr31: true, legModo: S.legModo, blocosColados: S.legModo === 'colar' ? $('blocos').value : '', publico: S.publico, versao: S.versao, legenda: segVal('legenda'), paleta: segVal('paleta'), quemAnalisa: segVal('quemAnalisa'), enquadrar: segVal('enquadrar'), cortarSil: $('cortarSil').checked, modeloAsr: $('modeloAsr').value, motorVoz: S.motorVoz || 'gemini', gVoz: $('gVoz') ? $('gVoz').value : '', gModelo: $('gModelo') ? $('gModelo').value : '', gEstilo: $('gEstilo') ? $('gEstilo').value : '', compactar: $('compactar').checked, cta: $('cta').checked, descOn: $('descOn').checked, moldura: $('moldura').checked, autoTag: $('autoTag').checked, voz: $('voz').value, tab: narrTab, manual: [...manual], lastGen: S.lastGen };
+    const o = { migr10: true, migr31: true, migr36: true, tirarPausas: $('tirarPausas').checked, legModo: S.legModo, blocosColados: S.legModo === 'colar' ? $('blocos').value : '', publico: S.publico, versao: S.versao, legenda: segVal('legenda'), paleta: segVal('paleta'), quemAnalisa: segVal('quemAnalisa'), enquadrar: segVal('enquadrar'), cortarSil: $('cortarSil').checked, modeloAsr: $('modeloAsr').value, motorVoz: S.motorVoz || 'gemini', gVoz: $('gVoz') ? $('gVoz').value : '', gModelo: $('gModelo') ? $('gModelo').value : '', gEstilo: $('gEstilo') ? $('gEstilo').value : '', compactar: $('compactar').checked, cta: $('cta').checked, descOn: $('descOn').checked, moldura: $('moldura').checked, autoTag: $('autoTag').checked, voz: $('voz').value, tab: narrTab, manual: [...manual], lastGen: S.lastGen };
     for (const f of FIELDS) o[f] = $(f).value;
     localStorage.setItem('estudio-v3', JSON.stringify(o));
   } catch {}
@@ -96,7 +96,8 @@ function load() {
   if (!o) return null;
   for (const f of FIELDS) if (o[f] !== undefined && $(f)) $(f).value = o[f];
   if (!o.migr31) $('ritmo').value = 'auto'; // versão 31: corte por palavra, no ritmo medido nos 22 criativos (pelo tipo de peça)
-  $('compactar').checked = !!o.compactar; $('cta').checked = o.cta !== false; if (o.descOn !== undefined) $('descOn').checked = !!o.descOn; descTxt(); $('moldura').checked = !!o.moldura; $('autoTag').checked = o.autoTag !== false;
+  $('tirarPausas').checked = o.migr36 ? o.tirarPausas !== false : true; $('compactar').checked = $('tirarPausas').checked; if (!o.migr36) { $('pausaMin').value = 200; $('respiro').value = 90; }
+  $('cta').checked = o.cta !== false; if (o.descOn !== undefined) $('descOn').checked = !!o.descOn; descTxt(); $('moldura').checked = !!o.moldura; $('autoTag').checked = o.autoTag !== false;
   (o.manual || []).forEach(m => manual.add(m));
   S.lastGen = o.lastGen || null;
   if (o.legModo === 'colar') { $('blocos').value = o.blocosColados || ''; }
@@ -297,14 +298,86 @@ dropZone('dropNarr', $('narrFiles'), async files => {
   if (cortarSil()) { S.narrFiles = files; S.narrOrigem = files.length > 1 ? `${files.length} arquivos` : files[0].name; mt.adicionar(files).catch(e => toast('Não consegui recortar os silêncios: ' + e.message, 'err')); return; }
   // trocar a narração refaz a legenda e a seleção: confirma antes (não dá para desfazer)
   if ((S.plan.length || (S.blocks.length && S.blocksManual === false)) && !(await ui.confirmar({ titulo: 'Trocar a narração?', texto: `A legenda encaixada${S.plan.length ? ' e a seleção dos takes' : ''} deste áudio ${S.plan.length ? 'serão refeitas' : 'será refeita'} para o novo áudio. Os vídeos e os blocos colados ficam.`, ok: 'Trocar a narração' }))) return;
+  reiniciarCriativos();
   useNarrationFiles(files, files.length > 1 ? `${files.length} arquivos` : files[0].name, false).catch(() => {});
+});
+// ---------- dois criativos do mesmo produto (C1 e C2) ----------
+// O 2º roteiro fica guardado; depois que o C1 é gravado, o estúdio guarda o vídeo dele, troca a narração pela do
+// 2º roteiro, transcreve, escolhe os takes SEM os trechos que o C1 usou e grava o C2.
+function reiniciarCriativos() { if (!S.prontos.length && S.versao === 'C1') return; S.prontos = []; evitarTrechos(null); setVersao('C1'); renderProntos(); }
+dropZone('dropNarr2', $('narrFiles2'), files => {
+  S.narr2Files = files; const nome = files.length > 1 ? `${files.length} arquivos` : files[0].name;
+  $('narr2Txt').textContent = `2º roteiro (C2): ${nome} · trocar arquivo`; $('dropNarr2').classList.add('has');
+  status('stNarr2', 'Segundo roteiro guardado. O "Fazer tudo" grava o C1 e depois o C2, cada um com os seus takes.', 'ok'); renderProntos();
+});
+function trechosDoPlano() {
+  const porVideo = {}, shots = [];
+  for (const p of S.plan) if (p && !p.faltou) { (porVideo[p.videoId] = porVideo[p.videoId] || []).push([p.in, p.out]); shots.push(p.shotId); }
+  return { porVideo, shots };
+}
+async function guardarCriativo() {
+  if (!S.render) throw new Error('grave o vídeo primeiro');
+  const item = { versao: S.versao, nome: slug(), mp4: S.render.blob, pacote: await packFiles(), dur: S.narration.duration, takes: S.slots.length, origem: S.narrOrigem, ...trechosDoPlano() };
+  S.prontos = S.prontos.filter(x => x.versao !== item.versao).concat([item]).sort((a, b) => a.versao.localeCompare(b.versao)); renderProntos();
+  return item;
+}
+// quantos takes deste plano encostam num trecho do outro criativo (o esperado é zero)
+function repetidosEntreCriativos(outro) {
+  let n = 0; for (const p of S.plan) if (p && !p.faltou && (outro.porVideo[p.videoId] || []).some(([a, b]) => p.in < b - 0.02 && p.out > a + 0.02)) n++; return n;
+}
+async function abrirSegundo() {
+  const c1 = S.prontos.find(x => x.versao === 'C1'); if (!c1) throw new Error('grave o C1 primeiro');
+  if (!S.narr2Files) throw new Error('envie o áudio do 2º roteiro na etapa 1');
+  evitarTrechos(c1.porVideo, c1.shots); hist.limpar(); setVersao('C2');
+  if (S.legModo === 'colar') setLegModo('transcrever'); $('blocos').value = ''; S.blocksManual = false;
+  const f = S.narr2Files; await useNarrationFiles(f, f.length > 1 ? `${f.length} arquivos` : f[0].name, false);
+}
+async function planSegundo() {
+  await planBest();
+  const c1 = S.prontos.find(x => x.versao === 'C1'); S.c2Repetiu = 0; if (!c1) return;
+  const falt = S.plan.filter(p => !p || p.faltou).length;
+  if (falt) { // faltou imagem sem os trechos do C1: libera os trechos (o take do C1 continua perdendo pontos)
+    evitarTrechos(null, c1.shots); await planBest(); S.c2Repetiu = repetidosEntreCriativos(c1);
+  }
+}
+function renderProntos() {
+  const box = $('prontos'); if (!box) return;
+  box.hidden = !S.prontos.length;
+  box.innerHTML = S.prontos.map((x, i) => `<div class="pr"><b>${esc(x.versao)} · ${num(x.dur, 1)} s · ${x.takes} takes</b><small class="mute">${esc(x.origem || '')}</small><button class="btn sm pri" data-pr="${i}" data-q="mp4">Baixar MP4</button><button class="btn sm" data-pr="${i}" data-q="pacote">Pacote (.zip)</button></div>`).join('');
+  $('c2Box').hidden = !(S.narr2Files && S.versao === 'C1' && S.render && !pipeRunning);
+}
+$('prontos').addEventListener('click', e => { const b = e.target.closest('[data-pr]'); if (!b) return; const x = S.prontos[+b.dataset.pr]; if (!x) return;
+  saveFile(b.dataset.q === 'mp4' ? `${x.nome}.mp4` : `${x.nome}_pacote.zip`, b.dataset.q === 'mp4' ? x.mp4 : x.pacote, 'stRender'); });
+// o 2º criativo inteiro, a partir do C1 já gravado (usado pelo "Fazer tudo" e pelo botão da etapa Exportar)
+async function fazerSegundo(passo = () => {}) {
+  passo('guardar'); await guardarCriativo();
+  passo('voz'); await abrirSegundo();
+  passo('srt'); await alignNow();
+  passo('plano'); await planSegundo();
+  passo('grav'); await renderNow(); await guardarCriativo();
+  const c1 = S.prontos.find(x => x.versao === 'C1'); const rep = c1 ? repetidosEntreCriativos(c1) : 0;
+  return rep ? `Dois criativos prontos (C1 e C2). ${rep} take${rep > 1 ? 's' : ''} do C2 ${rep > 1 ? 'usam' : 'usa'} um trecho que também está no C1, porque faltou imagem diferente.` : 'Dois criativos prontos (C1 e C2), sem nenhum trecho de vídeo repetido entre eles.';
+}
+$('btnC2').addEventListener('click', async () => {
+  if (pipeRunning) return; const b = $('btnC2'); b.disabled = true;
+  const nomes = { guardar: 'Guardando o C1…', voz: 'Lendo o 2º roteiro…', srt: 'Transcrevendo o 2º roteiro…', plano: 'Escolhendo os takes do C2 (sem os do C1)…', grav: 'Gravando o C2…' };
+  try { const m = await fazerSegundo(p => status('stRender', nomes[p])); status('stRender', m, 'ok'); toast(m, 'ok'); go('s6', true); }
+  catch (e) { status('stRender', 'Não consegui fazer o C2: ' + (e && e.message || e), 'err'); }
+  finally { b.disabled = false; renderProntos(); }
+});
+$('tirarPausas').addEventListener('change', () => {
+  $('compactar').checked = $('tirarPausas').checked; save();
+  if (!S.narrFiles || pipeRunning) return;
+  if (S.plan.length) toast('Vale para a próxima narração. Para aplicar nesta, clique em "Processar de novo" (a legenda e a seleção são refeitas).', '');
+  else useNarrationFiles(S.narrFiles, S.narrOrigem, S.narrGerada, true).catch(() => {});
 });
 $('btnReprocess').addEventListener('click', () => S.narrFiles && useNarrationFiles(S.narrFiles, S.narrOrigem, S.narrGerada, true).catch(() => {}));
 
 async function useNarrationFiles(files, origem, gerada, sameAudio = false) {
   S.narrFiles = files; S.narrOrigem = origem; S.narrGerada = gerada; stepState('s1', 'work'); prog('pNarr', 0.92);
   try {
-    S.narration = await buildNarration(files, { compactar: $('compactar').checked, pausaMinMs: +$('pausaMin').value, respiroMs: +$('respiro').value, velocidade: +$('velocidade').value }, m => status('stNarr', m));
+    S.narration = await buildNarration(files, { compactar: $('tirarPausas').checked, pausaMinMs: +$('pausaMin').value || 200, respiroMs: +$('respiro').value || 90, velocidade: +$('velocidade').value }, m => status('stNarr', m));
+    S.pausasTiradas = S.narration.pausas || null;
   } catch (e) { stepState('s1', 'err'); status('stNarr', 'Não consegui ler o áudio: ' + e.message, 'err'); throw e; }
   narracaoPronta(origem, gerada, sameAudio); updateProj();
   if (sameAudio || pipeRunning) { if (sameAudio && !pipeRunning) { go('s2', true); alignNow().catch(() => {}); } return; }
@@ -314,7 +387,8 @@ async function useNarrationFiles(files, origem, gerada, sameAudio = false) {
 function narracaoPronta(origem, gerada, sameAudio, rotulo = '') {
   $('narrPlayer').src = URL.createObjectURL(encodeWav(S.narration.samples, S.narration.sampleRate)); $('narrPlayer').hidden = false;
   if (!rotulo) { $('narrDropTxt').textContent = gerada ? 'Narração gerada no ElevenLabs' : `${origem} · trocar arquivo`; $('dropNarr').classList.add('has'); }
-  prog('pNarr', 1); status('stNarr', `Narração pronta: ${num(S.narration.duration)} s · ${rotulo || origem}.`, 'ok');
+  const pz = S.pausasTiradas && !rotulo ? (S.pausasTiradas.seg >= 0.05 ? ` Tirei ${num(S.pausasTiradas.seg, 1)} s de pausa entre as frases.` : ' Não havia pausa longa para tirar.') : '';
+  prog('pNarr', 1); status('stNarr', `Narração pronta: ${num(S.narration.duration)} s · ${rotulo || origem}.${pz}`, 'ok');
   { const pk = picoDb(S.narration.samples); const regs = speechRegions(S.narration.samples, S.narration.sampleRate, { minSilMs: 150 }); const voz = regs.reduce((a, [x, y]) => a + y - x, 0);
     $('narrInfo').innerHTML = `<dt>Duração</dt><dd>${num(S.narration.duration, 2)} s</dd><dt>Fala</dt><dd>${num(voz, 1)} s de voz · ${regs.length} trechos</dd><dt>Pico</dt><dd>${num(pk, 1)} dBFS</dd><dt>Origem</dt><dd>${esc(gerada ? 'ElevenLabs' : origem)}</dd>${S.narrFiles ? `<dt>Arquivos</dt><dd>${S.narrFiles.length}</dd>` : ""}`;
     $('narrResumo').textContent = `${num(S.narration.duration, 2)} s · ${regs.length} trechos de fala`; }
@@ -572,6 +646,7 @@ async function analyzeNow() {
       await worker();
       out.sort((a, b) => files.indexOf(a.file) - files.indexOf(b.file));
       out.forEach((v, i) => { const id = 'V' + (i + 1); if (v.id !== id) { v.id = id; v.shots = v.shots.map((s, j) => ({ ...s, id: `${id}-S${j + 1}` })); } });
+      if (S.prontos.length || S.versao !== 'C1') { S.prontos = []; evitarTrechos(null); setVersao('C1'); renderProntos(); }
       S.videos = out; marcarParecidos(S.videos); S.plan = []; S.slots = []; S.render = null;
       renderVideos(); stepState('s3', out.length ? 'done' : 'err'); ['s4', 's5', 's6'].forEach(x => stepState(x)); S.sync = []; renderBoard(); refreshButtons();
       const nShots = out.reduce((n, v) => n + v.shots.length, 0), seg = out.reduce((n, v) => n + v.shots.reduce((m, s) => m + s.end - s.start, 0), 0);
@@ -1762,7 +1837,7 @@ async function renderNow() {
       onProgress: (f, m) => { prog('pRender', f); status('stRender', m); if (pipeRunning) prog('pPipe', 5 / 6 + f / 6); },
     });
     if (S.render) URL.revokeObjectURL(S.render.url);
-    S.render = { blob: r.blob, url: URL.createObjectURL(r.blob) };
+    S.render = { blob: r.blob, url: URL.createObjectURL(r.blob) }; setTimeout(renderProntos, 0);
     $('outVideo').src = S.render.url;
     $('outInfo').textContent = `${num(S.narration.duration)} s · 1080×1920 · ${fps} fps · H.264 + ${r.audioCodec === 'aac' ? 'AAC' : 'Opus'} · ${num(r.blob.size / 1048576, 1)} MB · gravado em ${num((performance.now() - t0) / 1000, 0)} s${trocados ? ` · ${trocados} take${trocados > 1 ? 's' : ''} sem vídeo trocado${trocados > 1 ? 's' : ''} pelo melhor disponível` : ''}${r.falhas && r.falhas.length ? ` · ${r.falhas.length} take${r.falhas.length > 1 ? 's' : ''} que não abriu ficou com o quadro anterior` : ''}`;
     status('stRender', 'Vídeo pronto.', 'ok'); stepState('s6', 'done'); refreshButtons(); toast('Vídeo final pronto.', 'ok'); renderReport(); cmpPronto();
@@ -1860,7 +1935,10 @@ $('btnAll').addEventListener('click', async () => {
   if (needGen) { toast('Envie o áudio da narração na etapa 1.', 'err'); go('s1', true); return; }
   if (!S.videos.length && !vidFilesSel.length) { toast('Envie os vídeos crus na etapa 3.', 'err'); go('s3', true); return; }
   pipeRunning = true; pipeStop = false; $('btnAll').disabled = true; $('pipeCancel').textContent = 'Parar';
-  $('pipe').hidden = false; $('pipeList').innerHTML = PIPE.map(([id, n]) => `<li data-p="${id}">${esc(n)}</li>`).join('');
+  const dois = !!S.narr2Files && S.versao === 'C1';
+  const C2P = [['c2voz', 'C2 · 2º roteiro'], ['c2srt', 'C2 · Legenda'], ['c2plano', 'C2 · Takes selecionados (sem os do C1)'], ['c2grav', 'C2 · Vídeo final']];
+  const LISTA = dois ? PIPE.map(([id, n]) => [id, ['srt', 'plano', 'grav'].includes(id) ? 'C1 · ' + n : n]).concat(C2P) : PIPE;
+  $('pipe').hidden = false; $('pipeList').innerHTML = LISTA.map(([id, n]) => `<li data-p="${id}">${esc(n)}</li>`).join('');
   window.scrollTo({ top: 0, behavior: 'smooth' });
   const stages = {
     voz: async () => { if (S.narration) return 'skip'; if (S.narrFiles) await useNarrationFiles(S.narrFiles, S.narrOrigem, S.narrGerada); else { pipeSet('voz', 'work', `Narração no ElevenLabs (≈ ${el.estimateCredits($('roteiro').value)} créditos)`); await generateNarration(); } },
@@ -1873,12 +1951,16 @@ $('btnAll').addEventListener('click', async () => {
     },
     plano: async () => { await planBest(); },
     grav: async () => { if (!encOk) throw new Error('este navegador não grava vídeo'); await renderNow(); },
+    c2voz: async () => { await guardarCriativo(); await abrirSegundo(); },
+    c2srt: async () => { await alignNow(); },
+    c2plano: async () => { await planSegundo(); },
+    c2grav: async () => { await renderNow(); await guardarCriativo(); },
   };
   let i = 0, semAnalise = false;
   try {
-    for (const [id, nome] of PIPE) {
+    for (const [id, nome] of LISTA) {
       if (pipeStop) throw new Error('parado');
-      pipeSet(id, 'work'); status('stPipe', `${nome}…`); prog('pPipe', i / PIPE.length);
+      pipeSet(id, 'work'); status('stPipe', `${nome}…`); prog('pPipe', i / LISTA.length);
       const r = await stages[id]();
       if (r === 'falhou') { semAnalise = true; pipeSet(id, 'err', `${nome}: não deu (segui sem)`); }
       else pipeSet(id, r === 'skip' ? 'done pulou' : 'done', r === 'skip' ? `${nome} (já estava pronto)` : nome);
@@ -1886,13 +1968,16 @@ $('btnAll').addEventListener('click', async () => {
     }
     prog('pPipe', 1);
     if (semAnalise) { const m = `O vídeo saiu, mas os takes não foram analisados: ${S.visaoFalhou || 'a análise visual falhou'}. A escolha foi só por movimento e variedade.`; status('stPipe', m, 'warn'); toast(m, 'warn'); }
+    else if (dois) { const c1 = S.prontos.find(x => x.versao === 'C1'), rep = c1 ? repetidosEntreCriativos(c1) : 0;
+      const m = rep ? `Dois criativos prontos (C1 e C2). ${rep} take${rep > 1 ? 's' : ''} do C2 ${rep > 1 ? 'usam' : 'usa'} um trecho que também está no C1, porque faltou imagem diferente.` : 'Dois criativos prontos (C1 e C2), sem nenhum trecho de vídeo repetido entre eles. Baixe os dois na etapa Exportar.';
+      status('stPipe', m, 'ok'); toast(m, 'ok'); }
     else { status('stPipe', 'Tudo pronto: confira o vídeo final.', 'ok'); toast('Criativo pronto!', 'ok'); }
     go('s6', true);
   } catch (e) {
-    const id = PIPE[i] && PIPE[i][0]; if (id) pipeSet(id, 'err');
-    status('stPipe', e.message === 'parado' ? 'Parado.' : `Parou em "${PIPE[i] ? PIPE[i][1] : ''}": ${e.message}`, 'err');
-    const map = { voz: 's1', srt: 's2', vid: 's3', desc: 's3', plano: 's4', grav: 's6' }; if (id && e.message !== 'parado') go(map[id], false);
-  } finally { pipeRunning = false; $('btnAll').disabled = false; $('pipeCancel').textContent = 'Fechar'; }
+    const id = LISTA[i] && LISTA[i][0]; if (id) pipeSet(id, 'err');
+    status('stPipe', e.message === 'parado' ? 'Parado.' : `Parou em "${LISTA[i] ? LISTA[i][1] : ''}": ${e.message}`, 'err');
+    const map = { voz: 's1', srt: 's2', vid: 's3', desc: 's3', plano: 's4', grav: 's6', c2voz: 's1', c2srt: 's2', c2plano: 's4', c2grav: 's6' }; if (id && e.message !== 'parado') go(map[id], false);
+  } finally { pipeRunning = false; $('btnAll').disabled = false; $('pipeCancel').textContent = 'Fechar'; renderProntos(); }
 });
 $('pipeCancel').addEventListener('click', () => { pipeStop = true; abort && abort.abort(); if (!pipeRunning) $('pipe').hidden = true; });
 

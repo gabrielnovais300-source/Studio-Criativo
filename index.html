@@ -4,8 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estúdio de Criativos</title>
-<link rel="stylesheet" href="css/app.css?v=35">
-<link rel="stylesheet" href="css/hud.css?v=35">
+<link rel="stylesheet" href="css/app.css?v=36">
+<link rel="stylesheet" href="css/hud.css?v=36">
 <script>{let t=null;try{t=localStorage.getItem('estudio-tema')}catch{}document.documentElement.dataset.theme=t==='dark'?'dark':'light'}</script>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -85,6 +85,10 @@
       <label class="drop" id="dropNarr"><input type="file" id="narrFiles" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.webm" multiple>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="#i-mic"/></svg>
         <b id="narrDropTxt">Solte a narração aqui ou clique para escolher</b><small id="narrDropDica">Um arquivo por frase (ex.: os do ElevenLabs). Eu tiro os silêncios, encaixo um no outro com atropelamento e crossfade, e você ajusta na linha do tempo.</small></label>
+      <label class="opt-sil" for="tirarPausas"><input type="checkbox" id="tirarPausas" checked><span><b>Tirar as pausas entre as frases</b> <span class="mute">· automático</span><small>Corto os silêncios de mais de 0,2 s entre uma frase e outra e deixo só um respiro curto. Nenhuma palavra é cortada.</small></span></label>
+      <label class="drop drop2" id="dropNarr2"><input type="file" id="narrFiles2" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.webm" multiple>
+        <b id="narr2Txt">Segundo roteiro (C2) · opcional</b><small id="narr2Dica">Envie aqui o áudio do 2º roteiro do mesmo produto. O "Fazer tudo" monta os dois criativos, cada um com os seus takes, sem repetir trecho entre eles.</small></label>
+      <div class="status" id="stNarr2" role="status"></div>
       <label class="opt-sil" for="cortarSil"><input type="checkbox" id="cortarSil"><span><b>Recortar os silêncios</b> <span class="mute">· opcional</span><small>Como num podcast: tiro as pausas e encaixo uma fala na outra, e você ajusta na linha do tempo. Sem marcar, o áudio vai como está e a legenda é transcrita sozinha na próxima etapa.</small></span></label>
     </div>
     <div id="pGen" role="tabpanel" aria-labelledby="tabGen" hidden>
@@ -345,6 +349,8 @@
         <div><p id="outInfo" class="mute">O vídeo aparece aqui depois de gravado (1080×1920, com legenda e selos).</p>
           <div id="qaReport" class="report"></div>
           <div class="files"><button class="btn pri" id="btnDlMp4" disabled>Baixar MP4</button><button class="btn" id="btnDlPack" disabled>Baixar pacote (.zip)</button></div>
+          <div id="prontos" class="prontos" hidden></div>
+          <div class="files" id="c2Box" hidden><button class="btn" id="btnC2">Fazer o 2º criativo (C2)</button><span class="mute sm">Guarda este C1 e monta o C2 com o 2º roteiro, sem repetir os trechos.</span></div>
           <p class="note">O pacote leva o SRT para o CapCut, o texto da legenda, o plano de takes (TXT e CSV), a narração em WAV e o projeto.</p>
           <details class="mt10" id="cmpBox"><summary>Comparar lado a lado com o seu criativo</summary>
             <label class="drop slim mt8" id="dropRef"><input type="file" id="refFile" accept="video/*,.mov"><b id="refName">Escolher o seu criativo (.mov ou .mp4)</b></label>
@@ -374,7 +380,7 @@
     <div class="card"><h3>Arquivo</h3><dl class="dl" id="narrInfo"><dt>Duração</dt><dd>—</dd><dt>Origem</dt><dd>—</dd></dl></div>
     <div class="card"><h3>Velocidade da voz</h3>
       <label class="inl" hidden><input type="checkbox" id="compactar"> Cortar pausas longas (narração mais corrida)</label>
-      <div class="row" hidden><div class="f1"><label for="pausaMin">Pausa mínima (ms)</label><input type="number" id="pausaMin" value="160" min="80" max="1000" step="10"></div><div class="f1"><label for="respiro">Respiro (ms)</label><input type="number" id="respiro" value="70" min="0" max="400" step="10"></div></div>
+      <div class="row" hidden><div class="f1"><label for="pausaMin">Pausa mínima (ms)</label><input type="number" id="pausaMin" value="200" min="80" max="1000" step="10"></div><div class="f1"><label for="respiro">Respiro (ms)</label><input type="number" id="respiro" value="90" min="0" max="400" step="10"></div></div>
       <label for="velocidade">Velocidade: <b id="velVal">1,00×</b> <span class="mute">(sem mudar o tom)</span></label>
       <input type="range" id="velocidade" min="0.85" max="1.45" step="0.01" value="1">
       <div class="row mt8"><button class="btn sm" id="btnReprocess" disabled>Aplicar</button></div>
@@ -427,7 +433,7 @@
   </tbody></table></dialog>
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="anuncio" class="sr" aria-live="polite"></div>
-<script src="js/web.js?v=35"></script>
-<script type="module" src="js/main.js?v=35"></script>
+<script src="js/web.js?v=36"></script>
+<script type="module" src="js/main.js?v=36"></script>
 </body>
 </html>

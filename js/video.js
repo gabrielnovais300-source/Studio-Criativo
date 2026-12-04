@@ -2,8 +2,8 @@
 // contínuos ("shots") e guarda miniaturas. Equivale ao "detect_dry_cuts" do programa Python,
 // mas sem PySceneDetect/YOLO e marcando os trechos instáveis (transições, borrões) para nunca usar.
 
-import { SW, SH, BW, BH, THUMB_W, THUMB_H, coverRect, blockMeans, amostra } from './quadro.js?v=35';
-import { detectarTextos, PASSO } from './textos.js?v=35';
+import { SW, SH, BW, BH, THUMB_W, THUMB_H, coverRect, blockMeans, amostra } from './quadro.js?v=36';
+import { detectarTextos, PASSO } from './textos.js?v=36';
 // os quadros vão para o detector de texto em segundo plano (não seguram a separação do próximo vídeo)
 function textosDe(ocr) {
   if (!ocr || !ocr.length) return null;
@@ -308,7 +308,7 @@ export async function detectOverlay(thumbs) {
 let QW = null, qseq = 0; const qpend = new Map();
 function quadrosWorker() {
   if (QW) return QW;
-  QW = new Worker(new URL('./quadros-worker.js?v=35', import.meta.url), { type: 'module' });
+  QW = new Worker(new URL('./quadros-worker.js?v=36', import.meta.url), { type: 'module' });
   QW.onmessage = (e) => { const m = e.data, p = qpend.get(m.id); if (!p) return; if ('prog' in m) { p.onProg && p.onProg(m.prog); return; } qpend.delete(m.id); m.ok ? p.res(m.r) : p.rej(Object.assign(new Error(m.err), { naoSuporta: m.naoSuporta })); };
   QW.onerror = (e) => { for (const p of qpend.values()) p.rej(Object.assign(new Error(e.message || 'worker'), { naoSuporta: true })); qpend.clear(); QW = null; };
   return QW;

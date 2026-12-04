@@ -4,7 +4,7 @@
 // que junta a comparação com frases-modelo (zero-shot) e uma sonda linear calibrada em criativos de moda.
 // A nota é relativa ao projeto (z): "este take mostra o bolso mais que os outros". O planner usa essa nota
 // contínua para dar a cada fala o take que mais mostra o que ela cita.
-import { thumbAt } from './video.js?v=35';
+import { thumbAt } from './video.js?v=36';
 
 const PARTES = new Set(['bolso', 'cordao', 'cos', 'fenda', 'tecido']);
 const NOME = { close_tecido: 'close no tecido', corpo_inteiro: 'corpo inteiro', meio_corpo: 'meio corpo', costas: 'de costas', lateral: 'de lado',
@@ -17,7 +17,7 @@ const config = () => cfgP || (cfgP = fetch(new URL('../data/visao.json', import.
 let W = null, seq = 0; const pend = new Map(); let onProg = () => {};
 function worker() {
   if (W) return W;
-  W = new Worker(new URL('./visao-worker.js?v=35', import.meta.url), { type: 'module' });
+  W = new Worker(new URL('./visao-worker.js?v=36', import.meta.url), { type: 'module' });
   W.onmessage = (e) => {
     const m = e.data;
     if (m.type === 'progress') { onProg(m); return; }
@@ -98,12 +98,14 @@ export async function analisarNoNavegador(videos, { publico = 'M', peca = 'short
   }
   const ok = lista.map((x, i) => i).filter(i => emb[i]);
   // nota de cada atributo: frases-modelo (zero-shot) + sonda, as duas em z dentro do projeto
-  const Z = {}, homem = {};
+  const Z = {}, homem = {}, kitNoInicio = {};
   for (const [a, cfg] of Object.entries(C.atributos)) {
     const comA = (C.quadroA || []).includes(a);
     const marg = (vs) => { let p = -9, n = -9; for (const v of vs) { for (const k of cfg.pos) p = Math.max(p, dot(v, P[k])); for (const k of cfg.neg) n = Math.max(n, dot(v, P[k])); } return p - n; };
     // 1º quadro do take: o inteiro e, se o atributo olha o miolo, o miolo também (a pilha de peças costuma estar ali)
-    const zero = ok.map(i => { const e = emb[i]; const m = marg(cfg.crops.map(c => e[c])); if (!(comA && e.A)) return m; const vA = [e.A]; if (e.Amid && cfg.crops.includes('mid')) vA.push(e.Amid); return Math.max(m, marg(vA)); });
+    const zero = ok.map(i => { const e = emb[i]; const m = marg(cfg.crops.map(c => e[c])); if (!(comA && e.A)) return m; const vA = [e.A]; if (e.Amid && cfg.crops.includes('mid')) vA.push(e.Amid); const mA = marg(vA);
+      if (a === 'kit_varias') kitNoInicio[i] = mA > m;       // em que quadro as peças juntas aparecem melhor: no começo do take ou no meio
+      return Math.max(m, mA); });
     const son = cfg.sonda ? ok.map(i => { const e = emb[i]; let s = cfg.sonda.b, o = 0; for (const c of nomesCrop) { const v = e[c]; for (let j = 0; j < v.length; j++) s += cfg.sonda.w[o + j] * v[j]; o += v.length; } return s; }) : null;
     if (a === 'homem') { ok.forEach((i, j) => { homem[i] = { sonda: son ? son[j] : 0, zero: zero[j] }; }); continue; }
     const [wz, wp] = cfg.peso || [1, 0];
@@ -167,7 +169,8 @@ export async function analisarNoNavegador(videos, { publico = 'M', peca = 'short
     const nomesB = bOk.map(ch => BR.nomes && BR.nomes[ch] || ch);
     const desc = (bOk.length && semPeca ? ['brinde: ' + nomesB.join(', ')] : [...(bOk.length ? ['brinde: ' + nomesB.join(', ')] : []), ...[...tags, ...partes].map(a => NOME[a] || a)]).join(', ') || 'peça vestida';
     if (bOk.length && semPeca) { tags.length = 0; partes.length = 0; }
-    Object.assign(s, { vis: z, tags, partes, qtd: bOk.length && semPeca ? 0 : tags.includes('kit_varias') ? 2 : 1, genero, problemas: oposto ? ['pessoa_oposta'] : [], desc: `${desc} (análise no navegador)`, quadro: 0, local: true });
+    Object.assign(s, { vis: z, tags, partes, qtd: bOk.length && semPeca ? 0 : tags.includes('kit_varias') ? 2 : 1, genero, problemas: oposto ? ['pessoa_oposta'] : [], desc: `${desc} (análise no navegador)`, quadro: 0, local: true,
+      kitT: +(kitNoInicio[i] ? s.start + 0.15 : (s.start + s.end) / 2).toFixed(2) });
     if (Object.keys(b).length) s.brinde = b; else delete s.brinde;
     const dm = DEM[i] || {}; if (Object.keys(dm).length) s.demo = dm; else delete s.demo;
     if (Object.keys(dm).length) s.desc = s.desc.replace(' (análise no navegador)', `, ${Object.keys(dm).map(k => ({ vapor: 'vapor/fumaça no tecido', agua: 'água no tecido', escova: 'escova no tecido' })[k]).join(', ')} (análise no navegador)`);
