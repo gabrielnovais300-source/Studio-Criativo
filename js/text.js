@@ -211,6 +211,34 @@ const KW = [
   ['cta', /\b(clique|clica|saiba mais|garanta|link|toque no botao|compre (agora|ja|aqui|o seu|a sua))\b/],
 ];
 
+// Sem o Claude para revisar a transcrição, os termos de moda que o reconhecimento de fala costuma ouvir errado
+// são consertados aqui (lista curta, só o que não tem outra leitura possível num anúncio de roupa).
+const TERMOS = [
+  [/\b(l[eiy]o ?c[eé][uúl]+|lioc[eé]l+|lyocel|l[eiy]o ?cel)(?![a-zà-ú])/gi, 'lyocell'],
+  [/\b(poli[eé]ste[sr]?|bolh?e ?[eé]ster)(?![a-zà-ú])/gi, 'poliéster'],
+  [/\bpolh?a,? ?-? ?mida(?![a-zà-ú])/gi, 'poliamida'],
+  [/\banti ?- ?odora?(?![a-zà-ú])/gi, 'antiodor'],
+  [/\b(n[aá]ilon|nailom|nyle)(?![a-zà-ú])/gi, 'nylon'],
+  [/\bbiscose(?![a-zà-ú])/gi, 'viscose'],
+  [/\bla[iy][ck]r?a(?![a-zà-ú])/gi, 'lycra'],
+  [/\bcaímento(?![a-zà-ú])/gi, 'caimento'],
+  [/\bcos(?= (com|de|alto|largo|el[aá]stic|franzid|ajust|que))/gi, 'cós'],
+  [/\bceda ?gelo(?![a-zà-ú])/gi, 'seda gelo'],
+  [/\bpajama(s?)(?![a-zà-ú])/gi, 'pijama$1'],
+  [/\b(ca[çc]os|caussas|calsas)(?![a-zà-ú])/gi, 'calças'],
+  [/\b(cli(?:que|ca) (?:em|no|na) ["“'«]?)(?:saiva|sai ba|saiba) mais/gi, '$1Saiba Mais'],
+];
+export function consertarTermos(texto) {
+  let t = String(texto || ''); const trocas = [];
+  for (const [re, para] of TERMOS) t = t.replace(re, (m, ...g) => {
+    let novo = para.replace(/\$(\d)/g, (_, d) => g[+d - 1] ?? '');
+    if (/^[A-ZÀ-Ú]/.test(m) && !/^Saiba|^\$1/.test(para) && !para.startsWith('$')) novo = novo[0].toUpperCase() + novo.slice(1);
+    if (novo !== m) trocas.push([m, novo]);
+    return novo;
+  });
+  return { texto: t, trocas };
+}
+
 export function categoriasDaFala(texto) {
   const t = stripAccents((texto || '').toLowerCase()).replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ');
   const out = [];

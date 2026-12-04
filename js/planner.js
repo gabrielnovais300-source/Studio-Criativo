@@ -3,7 +3,7 @@
 // Regras tiradas dos criativos de referência (ver "Padrão"): take ~1–1,6 s, corte em início de palavra,
 // o take que ilustra uma palavra-chave entra no começo do bloco que a contém (0–0,35 s antes dela),
 // gancho com o plano mais forte, CTA com o produto de frente.
-import { categoriasDaFala } from './text.js?v=33';
+import { categoriasDaFala } from './text.js?v=34';
 
 export const TAGS = {
   corpo_inteiro: 'corpo inteiro', meio_corpo: 'meio corpo', close_tecido: 'close no tecido', mao_no_tecido: 'mão no tecido',
@@ -210,14 +210,24 @@ const CORTE_NUMS = new Set(['um', 'uma', 'dois', 'duas', 'tres', 'quatro', 'cinc
 const sw = t => sa(t).replace(/[^a-z0-9]+/g, '');
 const fimOracao = w => /[.,!?;:…]$/.test(w);
 // segundos por take medidos nos criativos, por tipo de peça
-const RITMO_PECA = [[/\b(regatas?|blusas?|croppeds?|tops?|camisetas?|bodys?)\b/, 0.92], [/\b(pijamas?|camisolas?|baby ?dolls?|short ?dolls?)\b/, 1.07],
-  [/\b(bermudas?|shorts?)\b/, 1.2], [/\b(calcas?|capris?|pantalonas?|leggings?|jeans|saias?|vestidos?|macacao|macacoes)\b/, 1.42]];
+const RITMO_PECA = [[/\b(regatas?|blusas?|croppeds?|tops?|camisetas?|bodys?)\b/, 0.92], [/\b(pijamas?|pajamas?|camisolas?|baby ?dolls?|short ?dolls?)\b/, 1.07],
+  [/\b(bermudas?|shorts?)\b/, 1.2], [/\b(calcas?|calsas?|caussas?|cacos|capris?|pantalonas?|leggings?|jeans|saias?|vestidos?|macacao|macacoes)\b/, 1.42]];
 export function ritmoDaPeca(produto, fala = '') {
   const p = sa(produto); for (const [re, v] of RITMO_PECA) if (re.test(p)) return v;
-  // sem o nome do produto: a peça do kit citada na fala ("kit de 8 regatas", "3 calças")
-  const f = sa(fala); let melhor = null;
-  for (const [re, v] of RITMO_PECA) { const m = new RegExp('\\b(\\d{1,2}|duas|dois|tres|quatro|cinco|seis|sete|oito|dez|doze|kit de|kit com)\\s+(lindas?\\s+|lindos?\\s+)?' + re.source.replace(/^\\b/, '')).exec(f); if (m && (!melhor || m.index < melhor.i)) melhor = { i: m.index, v }; }
-  return melhor ? melhor.v : 1.1;
+  // sem o nome do produto (o campo não aparece na tela): a peça anunciada sai da narração. Vale mais a peça do
+  // "kit de N …", a que vem depois de "esse/essa/dessa" e a citada primeiro; peça do look ("combina com regata") vale pouco.
+  const f = sa(fala); const pts = new Map(); let primeiro = null, pi = Infinity;
+  for (const [re, v] of RITMO_PECA) for (const m of f.matchAll(new RegExp(re.source, 'g'))) {
+    const antes = f.slice(Math.max(0, m.index - 40), m.index);
+    let w = 1;
+    if (/\b(kit|combo|pack) (de|com) (\w+ )?$|\b(\d+|dois|duas|tres|quatro|cinco|seis|sete|oito|dez|doze) (lind[oa]s? )?$|\b(d?ess[ea]s?|d?est[ea]s?|noss[ao]s?|nov[ao]s?) $/.test(antes)) w += 2;
+    if (/\bcombina\w* com\b|\b(com|e|ou) $/.test(antes) && !/\bkit\b/.test(antes)) w -= 0.6;
+    pts.set(v, (pts.get(v) || 0) + w);
+    if (m.index < pi) { pi = m.index; primeiro = v; }
+  }
+  if (primeiro !== null) pts.set(primeiro, pts.get(primeiro) + 1.5);
+  let best = 1.1, bv = 0; for (const [v, n] of pts) if (n > bv) { bv = n; best = v; }
+  return best;
 }
 function chanceDeCorte(W, i, pesos = CORTE_W) {
   const w = W[i], p = W[i - 1];

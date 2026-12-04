@@ -1,22 +1,22 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer } from './text.js?v=33';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=33';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=33';
-import { Montagem, ligarFora } from './podcast-ui.js?v=33';
-import * as asr from './asr.js?v=33';
-import * as ui from './ui.js?v=33';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=33';
-import { marcarTextos } from './textos.js?v=33';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=33';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=33';
-import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=33';
-import * as el from './eleven.js?v=33';
-import * as gem from './gemini.js?v=33';
-import { renderVideo, stickerTimeline, framingFor } from './render.js?v=33';
-import { valorPorMenos } from './mov.js?v=33';
-import { Preview } from './preview.js?v=33';
-import { renderTimeline, setPlayhead } from './timeline.js?v=33';
-import { makeZip } from './zip.js?v=33';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=34';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=34';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=34';
+import { Montagem, ligarFora } from './podcast-ui.js?v=34';
+import * as asr from './asr.js?v=34';
+import * as ui from './ui.js?v=34';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=34';
+import { marcarTextos } from './textos.js?v=34';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=34';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=34';
+import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=34';
+import * as el from './eleven.js?v=34';
+import * as gem from './gemini.js?v=34';
+import { renderVideo, stickerTimeline, framingFor } from './render.js?v=34';
+import { valorPorMenos } from './mov.js?v=34';
+import { Preview } from './preview.js?v=34';
+import { renderTimeline, setPlayhead } from './timeline.js?v=34';
+import { makeZip } from './zip.js?v=34';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -423,7 +423,12 @@ async function alignNow() {
             else toast('Não deu para usar o Claude na legenda: ' + errorText(e), 'err');
           }
         }
-        if (!viaClaude) $('blocos').value = splitText(texto).join('\n');
+        if (!viaClaude) {
+          // sem o Claude: conserta aqui os termos de moda que a transcrição costuma ouvir errado ("Leo céu" → lyocell)
+          if (!usarRoteiro) { const c = consertarTermos(texto); if (c.trocas.length) { texto = c.texto; S.transcriptFix = true; const n = c.trocas.length; $('trocasNote').hidden = false;
+            $('trocasNote').textContent = `Corrigi ${n} termo${n > 1 ? 's' : ''} que o reconhecimento ouviu errado: ${c.trocas.slice(0, 12).map(([x, y]) => `"${x}" → "${y}"`).join(', ')}${n > 12 ? '…' : ''}. Confira a legenda antes de gravar.`; } }
+          $('blocos').value = splitText(texto).join('\n');
+        }
         cob = (await applyAlignment()).asr; S.legSrc = usarRoteiro ? 'roteiro' : 'transcricao';
         if (cob < 0.6 && viaClaude) { $('blocos').value = splitText(texto).join('\n'); cob = (await applyAlignment()).asr; }
         if (usarRoteiro && cob < 0.6) { $('blocos').value = splitText(S.transcript).join('\n'); cob = (await applyAlignment()).asr; S.legSrc = 'transcricao'; }
@@ -704,12 +709,22 @@ async function visaoNow() {
   $('btnTag').disabled = true; prog('pVid', 0.02); stepState('s3', 'work');
   visaoBusy = (async () => {
     try {
-      const peca = pecaDaFala(S.transcript || S.blocks.map(b => b.text).join(' ') || $('roteiro').value); S.peca = peca;
-      const r = await analisarNoNavegador(S.videos, { publico: S.publico, peca, onStep: m => status('stVid', m), onProgress: f => prog('pVid', f) });
+      const peca = pecaDaFala(S.transcript || S.blocks.map(b => b.text).join(' ') || $('roteiro').value); S.peca = peca; S.visaoFalhou = '';
+      const rodar = () => analisarNoNavegador(S.videos, { publico: S.publico, peca, onStep: m => status('stVid', m), onProgress: f => prog('pVid', f) });
+      let r;
+      try { r = await rodar(); }
+      catch (e1) {
+        // queda de rede no meio do download do modelo: espera um pouco e tenta mais uma vez
+        if (!/failed to fetch|networkerror|load failed|network/i.test(String(e1 && e1.message || e1))) throw e1;
+        status('stVid', 'A internet falhou ao baixar o modelo de visão. Tentando de novo…'); await new Promise(ok => setTimeout(ok, 3000)); r = await rodar();
+      }
       aplicarPublicoAuto(); marcarPessoaOposta(); renderVideos(); prog('pVid', 1); stepState('s3', 'done');
       status('stVid', `Analisei ${r.n} takes no navegador: quantas peças, de costas, close do tecido, cós, cordão, bolso, fenda, quem aparece.`, 'ok');
       toast(`${r.n} takes analisados no navegador.`, 'ok');
-    } catch (e) { stepState('s3', 'done'); status('stVid', 'Não consegui fazer a análise visual no navegador (' + (e && e.message || e) + '). A seleção vai pelas regras de movimento e variedade.', 'err'); prog('pVid', 0); throw e; }
+    } catch (e) {
+      const rede = /failed to fetch|networkerror|load failed|network/i.test(String(e && e.message || e));
+      S.visaoFalhou = rede ? 'o navegador não conseguiu baixar o modelo de visão (huggingface.co). Confira a internet, a VPN ou o bloqueador e clique em "Descrever os takes"' : 'a análise visual falhou (' + (e && e.message || e) + ')';
+      stepState('s3', 'done'); status('stVid', `Os takes NÃO foram analisados: ${S.visaoFalhou}. Sem isso a seleção vai só por movimento e variedade, sem saber o que cada take mostra.`, 'err'); prog('pVid', 0); throw e; }
     finally { visaoBusy = null; $('btnTag').disabled = !S.videos.length; }
   })();
   return visaoBusy;
@@ -752,6 +767,15 @@ function lockedFromPlan(except = new Set()) {
 }
 // Quantos trechos que citam um item ficaram com um take que mostra exatamente isso — e, dos que não, se é porque
 // nenhum vídeo tem essa imagem (regata, tênis… que não foram gravados) ou porque o take certo já foi usado.
+// o take escolhido mostra o item que a fala cita? Descrição do Claude: nota ≥ 3; análise do navegador: ≥ 1,5
+// (nos criativos de referência esse limite passa 48% dos takes reais e 17% de um take qualquer); sem análise, não dá para saber
+function mostraOItem(k) {
+  const sl = S.slots[k], p = S.plan[k]; const sv = p && !p.faltou ? shotById(p.shotId) : null; if (!sv) return false;
+  if (sl.rajada) return true;                                 // sequência de variantes do kit: é assim que a quantidade aparece
+  if (!sv.s.claude && !sv.s.vis) return false;
+  return literalScore(sv.s, sl) >= (sv.s.claude ? 3 : 1.5);
+}
+const semAnaliseVisual = () => S.videos.length > 0 && !S.videos.some(v => v.shots.some(x => x.vis || x.claude));
 function resumoItens(porClaude) {
   const ks = S.slots.map((x, k) => [x, k]).filter(([x]) => exigencia(falaVisual(x)).itens.length && !(x.rajada && x.rajada.i > 0));
   const nRaj = S.slots.filter(x => x.rajada && x.rajada.i === 0).length;
@@ -761,7 +785,11 @@ function resumoItens(porClaude) {
   const bSem = bCit.filter(ch => !todosB.some(x => mostraBrinde(x, ch)));
   const brTxt = bCit.length ? ` Brindes citados: ${bCit.map(ch => BRINDES[ch].nome).join(', ')}${bSem.length ? `; sem imagem nos vídeos: ${bSem.map(ch => BRINDES[ch].nome).join(', ')} (envie um vídeo do brinde)` : ', cada um com o seu take'}.` : '';
   const raj = nRaj ? ` ${nRaj === 1 ? 'Uma fala de kit virou' : nRaj + ' falas de kit viraram'} sequência rápida de variantes (nenhum take livre mostra as peças juntas).` : '';
-  if (!porClaude) return `${ks.length} trechos citam um item (material, detalhe, quantidade, prova, brinde) e cada um ganhou o seu take.${raj}${brTxt} A análise no navegador é uma estimativa: com "Com o Claude" ligado em Vídeos e takes, a descrição de cada take fica mais exata.`;
+  if (!porClaude) {
+    if (semAnaliseVisual()) return `ATENÇÃO: os takes não foram analisados${S.visaoFalhou ? ' (' + S.visaoFalhou + ')' : ''}. Esta seleção foi só por movimento e variedade, sem saber o que cada take mostra. Analise os takes na etapa 3 e refaça a seleção.`;
+    const okN = ks.filter(([, k]) => mostraOItem(k)).length, resto = ks.length - okN;
+    return `${ks.length} trechos citam um item (material, detalhe, quantidade, prova, brinde); em ${okN} o take escolhido mostra isso pela análise do navegador${resto ? ` e ${resto} ${resto === 1 ? 'ficou' : 'ficaram'} com o take mais próximo (veja em "Para revisar")` : ''}.${raj}${brTxt} A análise no navegador é uma estimativa: com o Claude, a descrição de cada take fica mais exata.`;
+  }
   const todos = S.videos.flatMap(v => v.shots.map(s => ({ ...s, videoId: v.id }))).filter(sh => !(sh.problemas || []).includes('pessoa_oposta'));
   const ruins = ks.filter(([x, k]) => { if (x.rajada) return false; const p = S.plan[k], sv = p && !p.faltou ? shotById(p.shotId) : null; return !sv || literalScore(sv.s, x) < 3; });
   const semImagem = ruins.filter(([x]) => !todos.some(sh => literalScore(sh, x) >= 3));
@@ -779,7 +807,7 @@ function planRules(marcar = true) {
   const antes = S.slots, plano = S.plan; ensureSlots();
   S.plan = planDeterministic(S.slots, S.videos, { locked: travadosPara(S.slots, antes, plano) });
   const porClaude = S.videos.some(v => v.shots.some(x => x.claude));
-  afterPlan(`Seleção pelas regras sobre ${porClaude ? 'a descrição que o Claude fez de cada take' : 'a análise de cada take no navegador'}: ${resumoItens(porClaude)}`);
+  afterPlan(!porClaude && semAnaliseVisual() ? resumoItens(false) : `Seleção pelas regras sobre ${porClaude ? 'a descrição que o Claude fez de cada take' : 'a análise de cada take no navegador'}: ${resumoItens(porClaude)}`);
 }
 async function planClaude() { // só texto (quando a conta não deixa mandar imagens)
   if (!canPlan()) throw new Error('faltam etapas');
@@ -853,7 +881,7 @@ function afterPlan(msg, foco = null) {
   ui.setEstado('s4', { k: bad ? 'err' : baixos ? 'warn' : 'done', badge: bad ? 'Com erro' : baixos ? `${baixos} para revisar` : 'Pronta' });
   const sy = syncResumo(); ui.setEstado('s5', { k: sy.ba ? 'err' : sy.wa ? 'warn' : 'done', badge: sy.ba + sy.wa ? `${sy.ba + sy.wa} cortes fora` : 'Tudo no tempo' });
   stepState('s6');
-  status('stPlan', msg + (bad ? ' Veja a conferência na Sincronia.' : ' Sem repetição, tudo coberto.'), bad ? 'err' : 'ok');
+  status('stPlan', msg + (bad ? ' Veja a conferência na Sincronia.' : ' Sem repetição, tudo coberto.'), bad ? 'err' : /^ATENÇÃO/.test(msg) ? 'warn' : 'ok');
   schedulePreview(true); save();
 }
 // ---------- visão geral: o que é falado × o que é mostrado, corte a corte ----------
@@ -1052,7 +1080,7 @@ function renderBoard() {
   const doClaude = ok.filter(p => /claude/i.test(p.fonte || '')).length, mao = ok.filter(p => p.fonte === 'manual').length;
   const vids = new Set(ok.map(p => p.videoId)).size, notaMed = ok.length ? Math.round(ok.reduce((a, p) => a + (p.nota || 0), 0) / ok.length) : 0;
   $('selKpis').hidden = false; $('selBar').hidden = false;
-  $('selKpis').innerHTML = [[S.slots.length, 'takes no criativo', ''], [notaMed, 'nota média', ''], [media + '%', 'confiança média', media >= 75 ? 'ok' : 'warn'], [rev, 'para revisar', rev ? 'warn' : 'ok'], ...(doClaude ? [[doClaude, 'escolhidos pelo Claude', '']] : [[S.slots.filter(x => exigencia(falaVisual(x)).itens.length).length, 'itens falados com o seu take', '']]), [mao, 'trocados à mão', ''], [vids, `de ${S.videos.length} vídeos usados`, '']]
+  $('selKpis').innerHTML = [[S.slots.length, 'takes no criativo', ''], [notaMed, 'nota média', ''], [media + '%', 'confiança média', media >= 75 ? 'ok' : 'warn'], [rev, 'para revisar', rev ? 'warn' : 'ok'], ...(doClaude ? [[doClaude, 'escolhidos pelo Claude', '']] : [(() => { const ks = S.slots.map((x, k) => k).filter(k => exigencia(falaVisual(S.slots[k])).itens.length && !(S.slots[k].rajada && S.slots[k].rajada.i > 0)); const okN = ks.filter(k => mostraOItem(k)).length; return [`${okN} de ${ks.length}`, 'falas de item com o take que mostra', okN < ks.length ? 'warn' : 'ok']; })()]), [mao, 'trocados à mão', ''], [vids, `de ${S.videos.length} vídeos usados`, '']]
     .map(([v, l, c]) => `<div class="kpi ${c}"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join('');
   const out = []; let g = -1;
   S.slots.forEach((sl, k) => {
@@ -1838,19 +1866,28 @@ $('btnAll').addEventListener('click', async () => {
     voz: async () => { if (S.narration) return 'skip'; if (S.narrFiles) await useNarrationFiles(S.narrFiles, S.narrOrigem, S.narrGerada); else { pipeSet('voz', 'work', `Narração no ElevenLabs (≈ ${el.estimateCredits($('roteiro').value)} créditos)`); await generateNarration(); } },
     srt: async () => { if (S.blocks.length && S.words) return 'skip'; await alignNow(); },
     vid: async () => { if (S.videos.length && !vidFilesSel.some(f => !S.videos.some(v => v.file === f))) return 'skip'; await analyzeNow(); },
-    desc: async () => { if (S.videos.every(v => v.shots.every(s => comClaude() ? s.claude : (s.vis || s.claude)))) return 'skip'; await descrever().catch(() => {}); },
+    desc: async () => {
+      if (S.videos.every(v => v.shots.every(s => comClaude() ? s.claude : (s.vis || s.claude)))) return 'skip';
+      try { await descrever(); } catch (e) { if (e && e.code === 'cancelled') throw e; }
+      if (!S.videos.some(v => v.shots.some(s => s.vis || s.claude))) return 'falhou';
+    },
     plano: async () => { await planBest(); },
     grav: async () => { if (!encOk) throw new Error('este navegador não grava vídeo'); await renderNow(); },
   };
-  let i = 0;
+  let i = 0, semAnalise = false;
   try {
     for (const [id, nome] of PIPE) {
       if (pipeStop) throw new Error('parado');
       pipeSet(id, 'work'); status('stPipe', `${nome}…`); prog('pPipe', i / PIPE.length);
       const r = await stages[id]();
-      pipeSet(id, r === 'skip' ? 'done pulou' : 'done', r === 'skip' ? `${nome} (já estava pronto)` : nome); i++;
+      if (r === 'falhou') { semAnalise = true; pipeSet(id, 'err', `${nome}: não deu (segui sem)`); }
+      else pipeSet(id, r === 'skip' ? 'done pulou' : 'done', r === 'skip' ? `${nome} (já estava pronto)` : nome);
+      i++;
     }
-    prog('pPipe', 1); status('stPipe', 'Tudo pronto: confira o vídeo final.', 'ok'); toast('Criativo pronto!', 'ok'); go('s6', true);
+    prog('pPipe', 1);
+    if (semAnalise) { const m = `O vídeo saiu, mas os takes não foram analisados: ${S.visaoFalhou || 'a análise visual falhou'}. A escolha foi só por movimento e variedade.`; status('stPipe', m, 'warn'); toast(m, 'warn'); }
+    else { status('stPipe', 'Tudo pronto: confira o vídeo final.', 'ok'); toast('Criativo pronto!', 'ok'); }
+    go('s6', true);
   } catch (e) {
     const id = PIPE[i] && PIPE[i][0]; if (id) pipeSet(id, 'err');
     status('stPipe', e.message === 'parado' ? 'Parado.' : `Parou em "${PIPE[i] ? PIPE[i][1] : ''}": ${e.message}`, 'err');
