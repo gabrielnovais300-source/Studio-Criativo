@@ -4,8 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estúdio de Criativos</title>
-<link rel="stylesheet" href="css/app.css?v=37">
-<link rel="stylesheet" href="css/hud.css?v=37">
+<link rel="stylesheet" href="css/app.css?v=39">
+<link rel="stylesheet" href="css/hud.css?v=39">
+<link rel="stylesheet" href="css/casa.css?v=39">
 <script>{let t=null;try{t=localStorage.getItem('estudio-tema')}catch{}document.documentElement.dataset.theme=t==='dark'?'dark':'light'}</script>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -30,7 +31,7 @@
 </svg>
 
 <header class="top">
-  <div class="brand"><i aria-hidden="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="#fff"><path d="M4 2.5v11l9-5.5z"/></svg></i><span>Estúdio de Criativos</span></div>
+  <button class="brand" data-go="home" aria-label="Estúdio de Criativos: ir para o início"><i aria-hidden="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="#fff"><path d="M4 2.5v11l9-5.5z"/></svg></i><span>Estúdio<em> de Criativos</em></span></button>
   <div class="proj" id="projLine"><b>Novo criativo</b></div>
   <div class="topr">
     <div class="chips" aria-label="O que está disponível"><span class="chip" id="chipEl">ElevenLabs</span><span class="chip" id="chipAi">Claude</span><span class="chip" id="chipEnc">Gravação</span></div>
@@ -43,7 +44,10 @@
 
 <div class="shell">
 <nav class="rail" id="steps" aria-label="Etapas do criativo">
+  <div class="rail-top">
+  <button class="hm-btn" data-go="home" id="btnHome"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 01-1 1h-4v-6h-6v6H5a1 1 0 01-1-1z"/></svg><span>Início</span></button>
   <button class="vg-btn" data-go="sv" id="btnVisao"><span aria-hidden="true">◎</span> Visão geral <small>o que é falado e mostrado</small></button>
+  </div>
   <ol class="steplist">
     <li><button class="step" data-s="s1" aria-current="step" aria-describedby="sum-s1"><span class="n" aria-hidden="true"><svg><use href="#i-mic"/></svg><b>1</b></span><span class="txt"><span class="lbl">Narração</span><span class="lbl-s">Voz</span><span class="sum" id="sum-s1">Envie o áudio</span></span><span class="st" aria-hidden="true"></span></button></li>
     <li><button class="step" data-s="s2" aria-describedby="sum-s2"><span class="n" aria-hidden="true"><svg><use href="#i-cap"/></svg><b>2</b></span><span class="txt"><span class="lbl">Legenda</span><span class="lbl-s">Legenda</span><span class="sum" id="sum-s2">Precisa da narração</span></span><span class="st" aria-hidden="true"></span></button></li>
@@ -52,6 +56,7 @@
     <li><button class="step" data-s="s5" aria-describedby="sum-s5"><span class="n" aria-hidden="true"><svg><use href="#i-sync"/></svg><b>5</b></span><span class="txt"><span class="lbl">Sincronia</span><span class="lbl-s">Sincronia</span><span class="sum" id="sum-s5">Precisa da seleção</span></span><span class="st" aria-hidden="true"></span></button></li>
     <li><button class="step" data-s="s6" aria-describedby="sum-s6"><span class="n" aria-hidden="true"><svg><use href="#i-out"/></svg><b>6</b></span><span class="txt"><span class="lbl">Exportar</span><span class="lbl-s">Exportar</span><span class="sum" id="sum-s6">Precisa da seleção</span></span><span class="st" aria-hidden="true"></span></button></li>
   </ol>
+  <button class="dock-next" id="dockNext" aria-label="Próxima etapa"><span class="dn-t" id="dockNextTxt">Próxima</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
   <div class="railfoot">
     <div class="overall"><span class="meter" id="overallMeter" aria-hidden="true"></span><span id="overallTxt">0 de 6 etapas prontas</span></div>
     <button class="lnk" data-go="sp">Padrão das referências</button>
@@ -64,6 +69,56 @@
   <ol id="pipeList"></ol>
   <div class="prog"><i id="pPipe"></i></div><div class="status" id="stPipe"></div>
 </div>
+
+<!-- Início -->
+<section id="home" class="panel home" hidden aria-labelledby="hht">
+  <div class="hm-hero">
+    <div class="hm-txt">
+      <p class="hm-lede">Do áudio ao vídeo pronto</p>
+      <h2 id="hht" tabindex="-1">A narração manda no corte.</h2>
+      <p class="hm-sub">Envie o áudio e os vídeos crus. O estúdio transcreve, corta cada take no instante da palavra, escolhe a imagem que mostra o que a fala diz e grava o MP4 com legenda.</p>
+      <div class="hm-acts">
+        <button class="btn pri big" data-go="s1" id="hmStart">Começar um criativo</button>
+        <button class="btn big" id="hmCont" hidden>Continuar</button>
+      </div>
+      <p class="hm-note" id="hmNote">Com a narração e os vídeos enviados, o botão <b>Fazer tudo</b> percorre as seis etapas sozinho.</p>
+    </div>
+    <figure class="hm-demo" aria-label="Exemplo: cada trecho da fala e o take que entra com ele">
+      <figcaption>Exemplo de como a fala vira corte</figcaption>
+      <ol class="hm-tl">
+        <li style="--w:13"><q>Mulher,</q><span class="hm-tk a">abertura<small>corpo inteiro</small></span></li>
+        <li style="--w:19"><q>você precisa</q><span class="hm-tk b">produto<small>de frente</small></span></li>
+        <li style="--w:27"><q>desse kit de 6 shorts</q><span class="hm-tk c">kit<small>as peças juntas</small></span></li>
+        <li style="--w:21"><q>que não aperta</q><span class="hm-tk d">cós<small>mãos puxando</small></span></li>
+        <li style="--w:20"><q>e tem bolso.</q><span class="hm-tk e">bolso<small>mão no bolso</small></span></li>
+      </ol>
+      <i class="hm-ph" aria-hidden="true"></i>
+    </figure>
+  </div>
+
+  <h3 class="hm-h">As seis etapas</h3>
+  <ol class="hm-steps" id="hmSteps">
+    <li><button data-go="s1"><svg aria-hidden="true"><use href="#i-mic"/></svg><b><i>1</i>Narração</b><span>Você envia o áudio. As pausas entre as frases saem sozinhas.</span><em data-st="s1"></em></button></li>
+    <li><button data-go="s2"><svg aria-hidden="true"><use href="#i-cap"/></svg><b><i>2</i>Legenda</b><span>Cada palavra é encaixada no instante em que é falada.</span><em data-st="s2"></em></button></li>
+    <li><button data-go="s3"><svg aria-hidden="true"><use href="#i-film"/></svg><b><i>3</i>Vídeos e takes</b><span>Os vídeos crus viram takes, e cada take é analisado: o que mostra e em que segundo.</span><em data-st="s3"></em></button></li>
+    <li><button data-go="s4"><svg aria-hidden="true"><use href="#i-pick"/></svg><b><i>4</i>Seleção</b><span>Cada fala recebe o take que mostra o que ela diz, sem repetir trecho.</span><em data-st="s4"></em></button></li>
+    <li><button data-go="s5"><svg aria-hidden="true"><use href="#i-sync"/></svg><b><i>5</i>Sincronia</b><span>Você confere os cortes na linha do tempo e troca o que quiser.</span><em data-st="s5"></em></button></li>
+    <li><button data-go="s6"><svg aria-hidden="true"><use href="#i-out"/></svg><b><i>6</i>Exportar</b><span>Grava o MP4 1080×1920 com legenda e selos. Com dois roteiros saem o C1 e o C2.</span><em data-st="s6"></em></button></li>
+  </ol>
+
+  <div class="hm-grid">
+    <div class="hm-card t-sage">
+      <h3>Tenha em mãos</h3>
+      <ul>
+        <li><b>A narração</b> em MP3, WAV ou M4A</li>
+        <li><b>Os vídeos crus</b> do produto em MP4, MOV ou WebM</li>
+        <li><b>Um segundo roteiro</b>, se quiser dois criativos do mesmo produto</li>
+      </ul>
+    </div>
+    <button class="hm-card t-blue lk" data-go="sv"><h3>Visão geral</h3><p>O criativo inteiro numa tela: o que a narração fala, o take escolhido e o porquê de cada corte.</p><span class="go" aria-hidden="true"></span></button>
+    <button class="hm-card t-peach lk" data-go="sp"><h3>Padrão das referências</h3><p>O que os seus 22 criativos de referência têm em comum: ritmo, abertura, kit e fechamento.</p><span class="go" aria-hidden="true"></span></button>
+  </div>
+</section>
 
 <!-- 1 · Narração -->
 <section id="s1" class="panel" aria-labelledby="h1t">
@@ -196,6 +251,8 @@
       <button class="btn sm" id="btnTestClaude" type="button">Testar o Claude</button>
       <p class="note m0" id="quemNota">A seleção e a sincronia são sempre feitas pelas regras do estúdio. O Claude só descreve os takes, se você ligar.</p></div>
     <div class="row mt12 between"><label class="inl m0"><input type="checkbox" id="autoTag" checked> <span id="autoTagTxt">Analisar o que cada take mostra assim que a separação terminar (no navegador, sem Claude · ~100 MB na 1ª vez)</span></label><button class="btn sm" id="btnAnalyze" disabled>Analisar de novo</button></div>
+    <label class="opt-sil mt12" for="usarQwen"><input type="checkbox" id="usarQwen"><span><b>Conferir cada take com o Qwen</b> <span class="mute">· grátis, roda no seu navegador</span><small>Um segundo modelo olha o quadro de cada take e confere o ponto em que a primeira análise mais erra: se há peça na mão e se é uma só ou várias (o take do kit). Baixa cerca de 2,2 GB na primeira vez e precisa de WebGPU (Chrome ou Edge no computador). Nada sai do seu aparelho.</small></span></label>
+    <div class="status" id="stQwen" role="status"></div>
     <div class="prog"><i id="pVid"></i></div><div class="status" id="stVid" role="status"></div>
   </div>
   <div class="row between mb10" id="vidBar" hidden><div class="seg sm" id="vidFiltro" role="group" aria-label="Mostrar"><button data-v="todos" aria-pressed="true">Todos</button><button data-v="usaveis" aria-pressed="false">Usáveis</button><button data-v="descartados" aria-pressed="false">Descartados</button></div><span class="mute sm" id="vidLegenda"></span></div>
@@ -433,7 +490,7 @@
   </tbody></table></dialog>
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="anuncio" class="sr" aria-live="polite"></div>
-<script src="js/web.js?v=37"></script>
-<script type="module" src="js/main.js?v=37"></script>
+<script src="js/web.js?v=39"></script>
+<script type="module" src="js/main.js?v=39"></script>
 </body>
 </html>

@@ -1,22 +1,23 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=37';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=37';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=37';
-import { Montagem, ligarFora } from './podcast-ui.js?v=37';
-import * as asr from './asr.js?v=37';
-import * as ui from './ui.js?v=37';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=37';
-import { marcarTextos } from './textos.js?v=37';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=37';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=37';
-import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=37';
-import * as el from './eleven.js?v=37';
-import * as gem from './gemini.js?v=37';
-import { renderVideo, stickerTimeline, framingFor } from './render.js?v=37';
-import { valorPorMenos } from './mov.js?v=37';
-import { Preview } from './preview.js?v=37';
-import { renderTimeline, setPlayhead } from './timeline.js?v=37';
-import { makeZip } from './zip.js?v=37';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=39';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=39';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=39';
+import { Montagem, ligarFora } from './podcast-ui.js?v=39';
+import * as asr from './asr.js?v=39';
+import * as ui from './ui.js?v=39';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=39';
+import { marcarTextos } from './textos.js?v=39';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=39';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=39';
+import { analisarComQwen } from './qwen.js?v=39';
+import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=39';
+import * as el from './eleven.js?v=39';
+import * as gem from './gemini.js?v=39';
+import { renderVideo, stickerTimeline, framingFor } from './render.js?v=39';
+import { valorPorMenos } from './mov.js?v=39';
+import { Preview } from './preview.js?v=39';
+import { renderTimeline, setPlayhead } from './timeline.js?v=39';
+import { makeZip } from './zip.js?v=39';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -46,6 +47,8 @@ function go(s, focus = false) {
     else alignNow().catch(() => {});
   }
   if (s === 'sp') renderPadrao();
+  if (s === 'home') renderHome();
+  dockNext();
   if (s === 'sv') renderVisao();
   if (s === 's4') renderBoard();
   if (s === 's5') { drawTimeline(); renderSync(); }
@@ -55,6 +58,28 @@ function go(s, focus = false) {
 $('steps').addEventListener('click', e => { const b = e.target.closest('.step'); if (b) go(b.dataset.s, true); });
 document.addEventListener('click', e => { const b = e.target.closest('[data-go]'); if (b) go(b.dataset.go, true); });
 $('btnPadrao').addEventListener('click', () => go('sp', true));
+// Início: o estado de cada etapa nos cartões e o botão "Continuar" na primeira etapa que falta
+function renderHome() {
+  const TX = { done: 'Pronta', work: 'Trabalhando…', warn: 'Com avisos', err: 'Com erro', todo: 'A fazer' };
+  let prox = null, feitas = 0;
+  for (const e of ui.ETAPAS) { const st = ui.estado(e.id); const k = st.k || 'todo'; if (k === 'done' || k === 'warn') feitas++; else if (!prox) prox = e;
+    const em = document.querySelector(`#hmSteps [data-st=${e.id}]`); if (em) { em.textContent = k === 'todo' && st.sum ? st.sum : (TX[k] || 'A fazer') + (k !== 'todo' && st.sum ? ' · ' + st.sum : ''); em.dataset.k = k; } }
+  const c = $('hmCont'); c.hidden = !feitas; if (feitas) { const e = prox || ui.ETAPAS[5]; c.textContent = 'Continuar em ' + e.nome; c.onclick = () => go(e.id, true); }
+  $('hmStart').textContent = feitas ? 'Voltar à narração' : 'Começar um criativo';
+}
+// Celular: o botão "próxima" mora na doca das etapas (uma barra só no rodapé)
+function dockNext() {
+  const b = $('dockNext'); if (!b) return;
+  const nx = curStep === 'home' ? { dataset: { go: 's1' }, textContent: 'Começar' } : document.querySelector(`#${curStep} [data-next]`);
+  b.hidden = !nx; if (!nx) return;
+  const nome = curStep === 'home' ? 'Começar' : (ui.ETAPAS.find(e => e.id === nx.dataset.go) || {}).nome || 'Próxima';
+  $('dockNextTxt').textContent = nome; b.setAttribute('aria-label', curStep === 'home' ? 'Começar um criativo' : 'Próxima etapa: ' + nome);
+  b.classList.toggle('pri', !!(nx.classList && nx.classList.contains('pri')) || curStep === 'home');
+  b.onclick = () => go(nx.dataset.go, true);
+}
+document.addEventListener('etapas', () => { dockNext(); if (curStep === 'home') renderHome(); });
+// Celular: textos longos do cabeçalho e dos avisos abrem com um toque
+document.addEventListener('click', e => { const p = e.target.closest('.sh-l > p, .status'); if (p && !e.target.closest('a,button') && matchMedia('(max-width: 899px)').matches) p.classList.toggle('aberto'); });
 window.addEventListener('hashchange', () => { const id = ui.idDoHash(location.hash); if (id && id !== curStep) go(id, true); });
 function segInit(id, cb) {
   $(id).addEventListener('click', e => {
@@ -86,7 +111,7 @@ const FIELDS = ['produto', 'roteiro', 'maxChars', 'advMs', 'preMs', 'postMs', 'm
 const manual = new Set(); // ajustes que a pessoa fez à mão (não sobrescrevo)
 function save() {
   try {
-    const o = { migr10: true, migr31: true, migr36: true, tirarPausas: $('tirarPausas').checked, legModo: S.legModo, blocosColados: S.legModo === 'colar' ? $('blocos').value : '', publico: S.publico, versao: S.versao, legenda: segVal('legenda'), paleta: segVal('paleta'), quemAnalisa: segVal('quemAnalisa'), enquadrar: segVal('enquadrar'), cortarSil: $('cortarSil').checked, modeloAsr: $('modeloAsr').value, motorVoz: S.motorVoz || 'gemini', gVoz: $('gVoz') ? $('gVoz').value : '', gModelo: $('gModelo') ? $('gModelo').value : '', gEstilo: $('gEstilo') ? $('gEstilo').value : '', compactar: $('compactar').checked, cta: $('cta').checked, descOn: $('descOn').checked, moldura: $('moldura').checked, autoTag: $('autoTag').checked, voz: $('voz').value, tab: narrTab, manual: [...manual], lastGen: S.lastGen };
+    const o = { migr10: true, migr31: true, migr36: true, tirarPausas: $('tirarPausas').checked, usarQwen: $('usarQwen').checked, legModo: S.legModo, blocosColados: S.legModo === 'colar' ? $('blocos').value : '', publico: S.publico, versao: S.versao, legenda: segVal('legenda'), paleta: segVal('paleta'), quemAnalisa: segVal('quemAnalisa'), enquadrar: segVal('enquadrar'), cortarSil: $('cortarSil').checked, modeloAsr: $('modeloAsr').value, motorVoz: S.motorVoz || 'gemini', gVoz: $('gVoz') ? $('gVoz').value : '', gModelo: $('gModelo') ? $('gModelo').value : '', gEstilo: $('gEstilo') ? $('gEstilo').value : '', compactar: $('compactar').checked, cta: $('cta').checked, descOn: $('descOn').checked, moldura: $('moldura').checked, autoTag: $('autoTag').checked, voz: $('voz').value, tab: narrTab, manual: [...manual], lastGen: S.lastGen };
     for (const f of FIELDS) o[f] = $(f).value;
     localStorage.setItem('estudio-v3', JSON.stringify(o));
   } catch {}
@@ -97,7 +122,7 @@ function load() {
   for (const f of FIELDS) if (o[f] !== undefined && $(f)) $(f).value = o[f];
   if (!o.migr31) $('ritmo').value = 'auto'; // versão 31: corte por palavra, no ritmo medido nos 22 criativos (pelo tipo de peça)
   $('tirarPausas').checked = o.migr36 ? o.tirarPausas !== false : true; $('compactar').checked = $('tirarPausas').checked; if (!o.migr36) { $('pausaMin').value = 200; $('respiro').value = 90; }
-  $('cta').checked = o.cta !== false; if (o.descOn !== undefined) $('descOn').checked = !!o.descOn; descTxt(); $('moldura').checked = !!o.moldura; $('autoTag').checked = o.autoTag !== false;
+  $('cta').checked = o.cta !== false; if (o.descOn !== undefined) $('descOn').checked = !!o.descOn; descTxt(); $('moldura').checked = !!o.moldura; $('autoTag').checked = o.autoTag !== false; $('usarQwen').checked = !!o.usarQwen;
   (o.manual || []).forEach(m => manual.add(m));
   S.lastGen = o.lastGen || null;
   if (o.legModo === 'colar') { $('blocos').value = o.blocosColados || ''; }
@@ -778,6 +803,27 @@ $('btnTagClaude').addEventListener('click', () => tagNow().catch(() => {}));
 // Sem o Claude (site sem chave): os takes são analisados no próprio navegador, para a seleção saber o que
 // cada um mostra (várias peças, de costas, close, cós/cordão, bolso, fenda, homem/mulher…)
 var visaoBusy = null;
+// Segunda opinião do Qwen (grátis, no navegador, por WebGPU). Se não der para rodar, a primeira análise segue valendo.
+async function qwenPasso() {
+  S.qwenInfo = '';
+  if (!$('usarQwen').checked) { status('stQwen', ''); return; }
+  try {
+    const r = await analisarComQwen(S.videos, { onStep: m => status('stQwen', m), onProgress: f => prog('pVid', f) });
+    S.qwenInfo = `O Qwen conferiu ${r.n} takes em ${r.seg > 90 ? num(r.seg / 60, 1) + ' min' : Math.round(r.seg) + ' s'}: ${r.kits} com várias peças na mão.`;
+    status('stQwen', S.qwenInfo, 'ok');
+  } catch (e) {
+    const m = String(e && e.message || e);
+    status('stQwen', /sem_webgpu/.test(m) ? 'O Qwen precisa de WebGPU (Chrome ou Edge atualizados, no computador). Segui só com a primeira análise.' : /demorou_demais/.test(m) ? 'O Qwen demorou demais para responder neste aparelho e foi desligado. Segui só com a primeira análise.' : /failed to fetch|network|load failed/i.test(m) ? 'Não consegui baixar o Qwen (huggingface.co). Confira a internet e clique em "Descrever os takes". Segui só com a primeira análise.' : `O Qwen não rodou (${m.slice(0, 160)}). Segui só com a primeira análise.`, 'warn');
+  }
+}
+let qwenBusy = false;
+$('usarQwen').addEventListener('change', async () => {
+  save(); if (!$('usarQwen').checked) { status('stQwen', ''); return; }
+  if (qwenBusy || visaoBusy || pipeRunning || !S.videos.some(v => (v.shots || []).some(s => s.vis))) return; // sem takes analisados ainda: entra junto com a análise
+  qwenBusy = true; $('btnTag').disabled = true;
+  try { await qwenPasso(); renderVideos(); prog('pVid', 1); if (S.qwenInfo && S.plan.length) status('stQwen', S.qwenInfo + ' Clique em "Selecionar os takes" (etapa 4) para a seleção usar a conferência.', 'ok'); }
+  finally { qwenBusy = false; $('btnTag').disabled = !S.videos.length; }
+});
 async function visaoNow() {
   if (visaoBusy) return visaoBusy;
   if (!S.videos.length) return;
@@ -793,6 +839,7 @@ async function visaoNow() {
         if (!/failed to fetch|networkerror|load failed|network/i.test(String(e1 && e1.message || e1))) throw e1;
         status('stVid', 'A internet falhou ao baixar o modelo de visão. Tentando de novo…'); await new Promise(ok => setTimeout(ok, 3000)); r = await rodar();
       }
+      await qwenPasso();
       aplicarPublicoAuto(); marcarPessoaOposta(); renderVideos(); prog('pVid', 1); stepState('s3', 'done');
       status('stVid', `Analisei ${r.n} takes no navegador: quantas peças, de costas, close do tecido, cós, cordão, bolso, fenda, quem aparece.${r.longos ? ` Nos ${r.longos} takes mais longos olhei ${r.momentos} momentos, para usar o segundo em que cada coisa aparece.` : ''}`, 'ok');
       toast(`${r.n} takes analisados no navegador.`, 'ok');
@@ -2052,7 +2099,7 @@ function chip(id, txt, on) { $(id).textContent = txt; $(id).className = 'chip ' 
   $('velVal').textContent = num(+$('velocidade').value) + '×'; $('musVolVal').textContent = $('musVol').value + ' dB';
   if (S.lastGen && S.lastGen.flow_id) { $('btnGenLast').hidden = false; $('btnGenLast').title = `Última: ${S.lastGen.voz}`; }
   updateProj();
-  { const id = ui.idDoHash(location.hash); go(id || 'sv'); } // a página inicial é a visão geral
+  { const id = ui.idDoHash(location.hash); go(id || 'home'); } // a página inicial é o Início
   try { encOk = typeof VideoEncoder !== 'undefined' && (await VideoEncoder.isConfigSupported({ codec: 'avc1.640028', width: 1080, height: 1920, bitrate: 1e7, framerate: 30 })).supported; } catch { encOk = false; }
   chip('chipEnc', encOk ? 'Gravação ok' : 'Gravação: use Chrome/Edge no PC', encOk);
   refreshButtons();

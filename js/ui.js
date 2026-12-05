@@ -8,7 +8,7 @@ export const ETAPAS = [
   { id: 's5', n: 5, nome: 'Sincronia', hash: 'sincronia' },
   { id: 's6', n: 6, nome: 'Exportar', hash: 'exportar' },
 ];
-const EXTRA = { sp: 'padrao', sv: 'visao-geral' };
+const EXTRA = { sp: 'padrao', sv: 'visao-geral', home: 'inicio' };
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ICON = { done: 'i-ok', warn: 'i-warn', err: 'i-x', locked: 'i-lock' };
@@ -57,6 +57,7 @@ export function desenhar() {
   }
   const m = $('overallMeter'); if (m) m.innerHTML = ETAPAS.map(e => `<i class="${est[e.id].k === 'todo' ? '' : est[e.id].k}"></i>`).join('');
   const t = $('overallTxt'); if (t) t.textContent = `${prontas} de 6 etapas prontas`;
+  document.dispatchEvent(new Event('etapas'));
 }
 
 // troca de etapa: painel, trilho, inspetor e endereço (#narracao, #legenda…)
@@ -65,6 +66,7 @@ export function mostrar(id, { focar = false } = {}) {
   for (const b of document.querySelectorAll('.step')) { if (b.dataset.s === id) b.setAttribute('aria-current', 'step'); else b.removeAttribute('aria-current'); }
   for (const sec of document.querySelectorAll('main > section')) sec.hidden = sec.id !== id;
   for (const p of document.querySelectorAll('.ipane')) p.hidden = p.dataset.for !== id;
+  document.body.dataset.view = id;
   try { history.replaceState(null, '', '#' + hashDe(id)); } catch {}
   if (focar) { const h = document.querySelector(`#${id} h2`); if (h) h.focus({ preventScroll: true }); window.scrollTo({ top: 0 }); }
   const b = document.querySelector(`.step[data-s=${id}]`); if (b && b.scrollIntoView && matchMedia('(max-width: 899px)').matches) b.scrollIntoView({ block: 'nearest', inline: 'center' });
