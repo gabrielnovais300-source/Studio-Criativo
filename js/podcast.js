@@ -129,7 +129,7 @@ export function analisar(x) {
   }
   const chao = pct(db, 0.08), topo = pct(db, 0.985);
   const hi = Math.max(chao + 0.42 * (topo - chao), topo - 34);
-  const lo = Math.max(chao + 7, topo - 50);
+  const lo = Math.max(chao + 7, topo - 46);
   const T = i => (i * hop + win / 2) / SR;
   // trechos acima de hi, unindo buracos de até 70 ms (dentro de palavra)
   let regs = []; let st = -1, last = -1;
@@ -142,8 +142,10 @@ export function analisar(x) {
   // estende as bordas enquanto a energia estiver acima de lo (máx. 120 ms antes, 260 ms depois)
   const ext = regs.map(([a, b], k) => {
     const lim0 = k ? regs[k - 1][1] + 1 : 0, lim1 = k < regs.length - 1 ? regs[k + 1][0] - 1 : n - 1;
-    let a2 = a; while (a2 - 1 >= lim0 && a - (a2 - 1) <= 24 && db[a2 - 1] > lo) a2--;
-    let b2 = b; while (b2 + 1 <= lim1 && (b2 + 1) - b <= 52 && db[b2 + 1] > lo) b2++;
+    // a borda acompanha o som enquanto ele CAI para fora da fala (cauda da sílaba, ataque da consoante). Se voltar a
+    // subir é respiração ou ruído: não é fala, e contar isso deixava uma pausa inteira entre os takes.
+    let a2 = a, pa = db[a]; while (a2 - 1 >= lim0 && a - (a2 - 1) <= 24 && db[a2 - 1] > lo && db[a2 - 1] <= pa + 2) { a2--; pa = Math.min(pa, db[a2]); }
+    let b2 = b, pb = db[b]; while (b2 + 1 <= lim1 && (b2 + 1) - b <= 52 && db[b2 + 1] > lo && db[b2 + 1] <= pb + 2) { b2++; pb = Math.min(pb, db[b2]); }
     return [T(a2) - hop / SR, T(b2) + hop / SR];
   });
   const dur = x.length / SR;
@@ -151,6 +153,24 @@ export function analisar(x) {
   for (const [a, b] of ext) { const r = [clamp(a, 0, dur), clamp(b, 0, dur)]; if (falas.length && r[0] - falas[falas.length - 1][1] < 0.03) falas[falas.length - 1][1] = r[1]; else falas.push(r); }
   const vs = falas.length ? falas[0][0] : 0, ve = falas.length ? falas[falas.length - 1][1] : dur;
   return { falas, vs, ve, chao, topo, hi, lo, dur };
+}
+
+// ---------- um áudio só, comprido: separa nas pausas ----------
+// Pausa = 30 dB ou mais abaixo da voz por pausaMin ou mais (silêncio ou respiração). Cada parte vai do meio de uma
+// pausa ao meio da seguinte; parte curta demais gruda na vizinha. Devolve [[amostraInicial, amostraFinal], …]
+// (uma parte só = não havia pausa para separar).
+export function dividirNasPausas(x, { pausaMin = 0.15, parteMin = 0.45 } = {}) {
+  const H = Math.round(SR * 0.005), n = Math.floor(x.length / H); if (n < 40) return [[0, x.length]];
+  const db = new Float32Array(n);
+  for (let i = 0; i < n; i++) { let e = 0; for (let k = i * H, f = k + H; k < f; k++) e += x[k] * x[k]; db[i] = 10 * Math.log10(e / H + 1e-12); }
+  const voz = pct(db, 0.95) - 30, minF = Math.round(pausaMin / 0.005);
+  let i0 = 0; while (i0 < n && db[i0] <= voz) i0++; let i1 = n - 1; while (i1 > i0 && db[i1] <= voz) i1--;
+  const cortes = [];
+  for (let i = i0; i <= i1; i++) { if (db[i] > voz) continue; let j = i; while (j <= i1 && db[j] <= voz) j++; if (j - i >= minF) cortes.push(Math.round((i + j) / 2) * H); i = j; }
+  const partes = []; let a = 0;
+  for (const c of cortes) { if ((c - a) / SR >= parteMin) { partes.push([a, c]); a = c; } }
+  if (partes.length && (x.length - a) / SR < parteMin) partes[partes.length - 1][1] = x.length; else partes.push([a, x.length]);
+  return partes;
 }
 
 // ---------- pausas internas: corta o meio da pausa longa e emenda com crossfade de potência igual ----------
@@ -230,7 +250,8 @@ export function posicionar(takes, cfg = PADRAO) {
 export function ganhosNivelados(takes, cfg = PADRAO) {
   const ls = takes.filter(t => t.ativo && isFinite(t.p.loud)).map(t => t.p.loud).sort((a, b) => a - b);
   const alvo = ls.length ? ls[ls.length >> 1] : -20;
-  return takes.map(t => (cfg.nivelar && isFinite(t.p.loud) ? clamp(alvo - t.p.loud, -9, 9) : 0) + (t.ganhoDb || 0));
+  // partes de um mesmo arquivo ficam com o volume que já tinham entre si (nivelar parte por parte achataria a fala)
+  return takes.map(t => (cfg.nivelar && !t.parteDe && isFinite(t.p.loud) ? clamp(alvo - t.p.loud, -9, 9) : 0) + (t.ganhoDb || 0));
 }
 
 // ---------- mixagem ----------

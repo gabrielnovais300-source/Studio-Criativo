@@ -1,7 +1,7 @@
 // Editor da montagem em estilo podcast: takes em duas faixas (A/B, como numa ilha de edição), atropelamento
 // preciso, aparar as bordas, mover, ouvir, desfazer; transcrição de cada take (Whisper) e ordem pelo roteiro.
-import * as P from './podcast.js?v=41';
-import { decodeFile, toMono, resample } from './audio.js?v=41';
+import * as P from './podcast.js?v=42';
+import { decodeFile, toMono, resample } from './audio.js?v=42';
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -32,8 +32,18 @@ export class Montagem {
       try {
         const ab = await decodeFile(f);
         let x = toMono(ab); if (ab.sampleRate !== P.SR) x = await resample(x, ab.sampleRate, P.SR);
-        const t = { id: ++this.seq, nome: f.name, orig: x, ativo: true, cortaIni: 0, cortaFim: 0, atropelo: null, ganhoDb: 0, palavras: null, texto: '', ordemArquivo: this.takes.length + i };
-        this.preparar(t); novos.push(t);
+        // um arquivo comprido com várias frases (narração inteira): cada trecho entre pausas vira uma parte, para
+        // o atropelamento valer em TODAS as pausas e não só entre arquivos
+        const partes = x.length / P.SR >= 6 ? P.dividirNasPausas(x) : [[0, x.length]];
+        if (partes.length > 2) {
+          const base = f.name.replace(/\.[^.]+$/, '');
+          partes.forEach(([a, b], k) => { const t = { id: ++this.seq, nome: `${base} · parte ${k + 1}`, orig: x.slice(a, b), ativo: true, cortaIni: 0, cortaFim: 0, atropelo: null, ganhoDb: 0, palavras: [], texto: '', parteDe: f.name, ordemArquivo: this.takes.length + novos.length };
+            this.preparar(t); novos.push(t); });
+          this.divididos = (this.divididos || 0) + 1;
+        } else {
+          const t = { id: ++this.seq, nome: f.name, orig: x, ativo: true, cortaIni: 0, cortaFim: 0, atropelo: null, ganhoDb: 0, palavras: null, texto: '', ordemArquivo: this.takes.length + novos.length };
+          this.preparar(t); novos.push(t);
+        }
       } catch (e) { this.toast(`Não consegui ler ${f.name}: ${e.message}`, 'err'); }
       this.prog(0.02 + 0.3 * (i + 1) / lista.length); await new Promise(r => setTimeout(r, 0));
     }
@@ -41,8 +51,11 @@ export class Montagem {
     this.marcar(); this.takes.push(...novos);
     if (!this.sel) this.sel = novos[0].id;
     this.remixar(true); this.ajustarZoom();
+    // partes de um mesmo arquivo já estão na ordem: não precisam de transcrição nem de ordem pelo roteiro
+    const aTranscrever = novos.filter(t => !t.parteDe);
+    if (!aTranscrever.length) { const np = novos.length; this.prog(1); this.status(`Separei o áudio em ${np} partes nas pausas e juntei no atropelamento escolhido (${($('mtAtropV') || {}).textContent || ''}). Mude o atropelamento se quiser mais ou menos respiro.`, 'ok'); this.desenhar(); this.inspetor(); return; }
     this.status(`${this.takes.length} takes na montagem. Transcrevendo cada um com o Whisper para mostrar o texto e pôr na ordem do roteiro…`);
-    for (const t of novos) this.enfileirar(t);
+    for (const t of aTranscrever) this.enfileirar(t);
     this.fila.then(() => this.aposTranscrever());
   }
   preparar(t) {
@@ -68,6 +81,7 @@ export class Montagem {
   aposTranscrever() {
     if (this.pend) return;
     const rot = this.roteiro();
+    if (this.takes.some(t => t.parteDe)) { this.status(`${this.takes.length} takes na montagem, na ordem em que foram enviados.`, 'ok'); return; }
     if (rot && rot.split(/\s+/).length >= 4) this.ordenarRoteiro(rot, true);
     else this.status(`${this.takes.length} takes transcritos e alinhados. Sem roteiro, a ordem é a dos nomes dos arquivos — cole o roteiro em “Ordem pelo roteiro” para conferir.`, 'ok');
   }
