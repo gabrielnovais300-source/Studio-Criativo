@@ -2,10 +2,10 @@
 // Cada take toca o trecho escolhido do vídeo cru, recortado pra 9:16; por cima, legenda e selos
 // opcionais no estilo dos criativos; por baixo, narração (+ música opcional, mais baixa).
 import { Muxer, ArrayBufferTarget } from '../vendor/mp4-muxer.mjs';
-import { openVideo, seek } from './video.js?v=45';
-import { matchTokens } from './text.js?v=45';
-import { textosNoTrecho, semTexto, cobrirLetreiros } from './textos.js?v=45';
-import { drawCaptionMov, stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov, MOV_POS } from './mov.js?v=45';
+import { openVideo, seek } from './video.js?v=46';
+import { matchTokens } from './text.js?v=46';
+import { textosNoTrecho, semTexto, cobrirLetreiros } from './textos.js?v=46';
+import { drawCaptionMov, stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov, MOV_POS } from './mov.js?v=46';
 
 export const W = 1080, H = 1920;
 export const PALETAS = {
@@ -107,7 +107,7 @@ export function drawVideoLayer(g, v, crop, cfg) {
   if (v) { g.imageSmoothingQuality = 'high'; drawFramed(g, v, crop, 0, 0, W, H); }
 }
 
-function pop(t, dur = 0.26) {
+export function pop(t, dur = 0.26) {
   if (t >= dur) return 1; const x = t / dur;
   return x < 0.62 ? 0.25 + 0.93 * (1 - (1 - x / 0.62) ** 2) : 1.18 - 0.18 * ((x - 0.62) / 0.38);
 }
@@ -274,13 +274,14 @@ function capFont(style, px) {
   if (style === 'italico') return MS(700, px, true);
   return MS(900, px);
 }
-export function drawCaption(g, text, t, a, b, style, y, words, pal, escala = 1) {
+export function drawCaption(g, text, t, a, b, style, y, words, pal, escala = 1, entrada) {
   const up = style !== 'italico';
   const txt = up ? text.toLocaleUpperCase('pt-BR') : text;
   const kar = style === 'karaoke' || style === 'karaoke_cor';
   let size = Math.round((style === 'italico' ? 86 : kar ? 70 : 93) * escala);
   const maxW = (kar ? 900 : 940) * escala;
-  const appear = 0.9 + 0.1 * Math.min(1, (t - a) / 0.08);
+  // entrada: a timeline anima a entrada pelo próprio clipe e pede o desenho já assentado (1)
+  const appear = entrada ?? 0.9 + 0.1 * Math.min(1, (t - a) / 0.08);
   g.save(); g.translate(W / 2, y); g.scale(appear, appear);
   if (!kar) {
     let f = capFont(style, size); let w = tw(g, txt, f);

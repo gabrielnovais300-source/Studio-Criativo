@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estúdio de Criativos</title>
-<link rel="stylesheet" href="css/app.css?v=45">
-<link rel="stylesheet" href="css/hud.css?v=45">
-<link rel="stylesheet" href="css/casa.css?v=45">
+<link rel="stylesheet" href="css/app.css?v=46">
+<link rel="stylesheet" href="css/hud.css?v=46">
+<link rel="stylesheet" href="css/casa.css?v=46">
 <script>{let t=null;try{t=localStorage.getItem('estudio-tema')}catch{}document.documentElement.dataset.theme=t==='dark'?'dark':'light'}</script>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -103,8 +103,8 @@
     <li><button data-go="s2"><svg aria-hidden="true"><use href="#i-cap"/></svg><b><i>2</i>Legenda</b><span>Cada palavra é encaixada no instante em que é falada.</span><em data-st="s2"></em></button></li>
     <li><button data-go="s3"><svg aria-hidden="true"><use href="#i-film"/></svg><b><i>3</i>Vídeos e takes</b><span>Os vídeos crus viram takes, e cada take é analisado: o que mostra e em que segundo.</span><em data-st="s3"></em></button></li>
     <li><button data-go="s4"><svg aria-hidden="true"><use href="#i-pick"/></svg><b><i>4</i>Seleção</b><span>Cada fala recebe o take que mostra o que ela diz, sem repetir trecho.</span><em data-st="s4"></em></button></li>
-    <li><button data-go="s5"><svg aria-hidden="true"><use href="#i-sync"/></svg><b><i>5</i>Sincronia</b><span>Você confere os cortes na linha do tempo e troca o que quiser.</span><em data-st="s5"></em></button></li>
-    <li><button data-go="s6"><svg aria-hidden="true"><use href="#i-out"/></svg><b><i>6</i>Exportar</b><span>Grava o MP4 1080×1920 com legenda e selos. Com dois roteiros saem o C1 e o C2.</span><em data-st="s6"></em></button></li>
+    <li><button data-go="s5"><svg aria-hidden="true"><use href="#i-sync"/></svg><b><i>5</i>Sincronia</b><span>Você confere os cortes e troca o que quiser. Para mexer à mão, o criativo abre na timeline, um editor com trilhas.</span><em data-st="s5"></em></button></li>
+    <li><button data-go="s6"><svg aria-hidden="true"><use href="#i-out"/></svg><b><i>6</i>Exportar</b><span>Grava o MP4 1080×1920 com legenda e selos. Com vários áudios, sai um criativo de cada.</span><em data-st="s6"></em></button></li>
   </ol>
 
   <div class="hm-grid">
@@ -113,7 +113,7 @@
       <ul>
         <li><b>A narração</b> em MP3, WAV ou M4A</li>
         <li><b>Os vídeos crus</b> do produto em MP4, MOV ou WebM</li>
-        <li><b>Um segundo roteiro</b>, se quiser dois criativos do mesmo produto</li>
+        <li><b>Mais áudios ou roteiros</b>, se quiser vários criativos do mesmo produto</li>
       </ul>
     </div>
     <button class="hm-card t-blue lk" data-go="sv"><h3>Visão geral</h3><p>O criativo inteiro numa tela: o que a narração fala, o take escolhido e o porquê de cada corte.</p><span class="go" aria-hidden="true"></span></button>
@@ -306,7 +306,7 @@
 <!-- 5 · Sincronia -->
 <section id="s5" class="panel" hidden aria-labelledby="h5t">
   <header class="sh"><div class="sh-l"><div class="pos" data-pos></div><h2 id="h5t" tabindex="-1">Sincronia</h2><p>Confira cada corte contra a fala: o take entra no quadro em que a palavra começa. Toque a prévia, ajuste o trecho e troque takes.</p></div>
-    <div class="sh-r"><span class="badge-st" data-badge></span><div class="ur"><button class="icon-btn sm" data-undo aria-label="Desfazer (Ctrl+Z)" title="Desfazer (Ctrl+Z)" disabled><svg><use href="#i-undo"/></svg></button><button class="icon-btn sm" data-redo aria-label="Refazer (Ctrl+Shift+Z)" title="Refazer (Ctrl+Shift+Z)" disabled><svg><use href="#i-redo"/></svg></button></div><button class="btn pri" id="btnSyncFix" disabled>Corrigir cortes fora do tempo</button></div></header>
+    <div class="sh-r"><span class="badge-st" data-badge></span><div class="ur"><button class="icon-btn sm" data-undo aria-label="Desfazer (Ctrl+Z)" title="Desfazer (Ctrl+Z)" disabled><svg><use href="#i-undo"/></svg></button><button class="icon-btn sm" data-redo aria-label="Refazer (Ctrl+Shift+Z)" title="Refazer (Ctrl+Shift+Z)" disabled><svg><use href="#i-redo"/></svg></button></div><button class="btn" id="btnTl5" disabled title="Abre o criativo num editor com trilhas: cada take, a narração, a legenda e os selos no mesmo quadro do vídeo final">Abrir na timeline</button><button class="btn pri" id="btnSyncFix" disabled>Corrigir cortes fora do tempo</button></div></header>
   <div class="gate" data-gate hidden></div>
   <div class="editor">
     <div class="card pvcard">
@@ -384,7 +384,7 @@
 <!-- 6 · Exportar -->
 <section id="s6" class="panel" hidden aria-labelledby="h6t">
   <header class="sh"><div class="sh-l"><div class="pos" data-pos></div><h2 id="h6t" tabindex="-1">Exportar</h2><p>Mesmo acabamento dos criativos C1 e C2: legenda, preço, desconto, oferta e "Clique em Saiba Mais" na hora em que a narração fala deles.</p></div>
-    <div class="sh-r"><span class="badge-st" data-badge></span><button class="btn pri" id="btnRender" disabled>Gravar vídeo final</button></div></header>
+    <div class="sh-r"><span class="badge-st" data-badge></span><button class="btn" id="btnTl6" disabled title="Abre o criativo num editor com trilhas: cada take, a narração, a legenda e os selos no mesmo quadro do vídeo final">Abrir na timeline</button><button class="btn pri" id="btnRender" disabled>Gravar vídeo final</button></div></header>
   <div class="gate" data-gate hidden></div>
   <div class="grid">
     <div class="card c7">
@@ -508,9 +508,13 @@
     <tr><td><span class="kbd">?</span></td><td>Abrir esta lista</td></tr>
     <tr><td><span class="kbd">Esc</span></td><td>Fechar janela</td></tr>
   </tbody></table></dialog>
+<div id="tlTela" class="tl-tela" role="dialog" aria-modal="true" aria-label="Timeline do criativo" hidden>
+  <iframe id="tlFrame" title="Timeline do criativo" allow="autoplay; fullscreen; clipboard-write"></iframe>
+  <div class="tl-espera" id="tlEspera"><div class="tl-cx" role="status"><b id="tlMsg">Montando a timeline…</b><p id="tlSub"></p><button class="btn" id="tlVoltar" type="button">Voltar ao estúdio</button></div></div>
+</div>
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="anuncio" class="sr" aria-live="polite"></div>
-<script src="js/web.js?v=45"></script>
-<script type="module" src="js/main.js?v=45"></script>
+<script src="js/web.js?v=46"></script>
+<script type="module" src="js/main.js?v=46"></script>
 </body>
 </html>

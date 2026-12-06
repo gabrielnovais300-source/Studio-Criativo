@@ -176,3 +176,15 @@ body[data-view=home] .rail-top .hm-btn{background:#141711;color:#fff;border-colo
 .pf-box{margin:4px 0 16px;padding:14px 16px;border-radius:18px;background:#d4e7ec;color:#141711}
 .pf-box .mute{color:#2c3327}.pf-top{display:flex;flex-wrap:wrap;gap:2px 12px;align-items:baseline}
 @media(max-width:599px){.pf-link{display:none}}
+
+/* ---------- timeline: tela cheia por cima do estúdio ---------- */
+.tl-tela{position:fixed;inset:0;z-index:55;background:#101014}
+.tl-tela[hidden]{display:none}
+.tl-tela iframe{position:absolute;inset:0;width:100%;height:100%;border:0;background:#101014}
+.tl-espera{position:absolute;inset:0;display:grid;place-items:center;padding:24px;background:#101014;color:#f2f2f5}
+.tl-espera[hidden]{display:none}
+.tl-cx{max-width:520px;text-align:center;display:grid;gap:10px;justify-items:center}
+.tl-cx b{font-size:20px;font-weight:700;letter-spacing:-.01em}
+.tl-cx p{margin:0;font-size:14px;line-height:1.5;color:#b9b9c6;min-height:21px}
+.tl-cx .btn{margin-top:8px}
+body.tl-aberta{overflow:hidden}

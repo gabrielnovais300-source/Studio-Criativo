@@ -1,26 +1,27 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=45';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=45';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=45';
-import { Montagem, ligarFora } from './podcast-ui.js?v=45';
-import * as PM from './podcast.js?v=45';
-import { toMono, resample } from './audio.js?v=45';
-import * as asr from './asr.js?v=45';
-import * as ui from './ui.js?v=45';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=45';
-import { marcarTextos } from './textos.js?v=45';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=45';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=45';
-import { analisarComQwen } from './qwen.js?v=45';
-import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=45';
-import * as el from './eleven.js?v=45';
-import * as gem from './gemini.js?v=45';
-import { promptRoteiros, lerRoteiros } from './roteiros.js?v=45';
-import { renderVideo, stickerTimeline, framingFor } from './render.js?v=45';
-import { valorPorMenos } from './mov.js?v=45';
-import { Preview } from './preview.js?v=45';
-import { renderTimeline, setPlayhead } from './timeline.js?v=45';
-import { makeZip } from './zip.js?v=45';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=46';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=46';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=46';
+import { Montagem, ligarFora } from './podcast-ui.js?v=46';
+import * as PM from './podcast.js?v=46';
+import { toMono, resample } from './audio.js?v=46';
+import * as asr from './asr.js?v=46';
+import * as ui from './ui.js?v=46';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=46';
+import { marcarTextos } from './textos.js?v=46';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=46';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=46';
+import { analisarComQwen } from './qwen.js?v=46';
+import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=46';
+import * as el from './eleven.js?v=46';
+import * as gem from './gemini.js?v=46';
+import { promptRoteiros, lerRoteiros } from './roteiros.js?v=46';
+import { renderVideo, stickerTimeline, framingFor } from './render.js?v=46';
+import { valorPorMenos } from './mov.js?v=46';
+import { Preview } from './preview.js?v=46';
+import { renderTimeline, setPlayhead } from './timeline.js?v=46';
+import { makeZip } from './zip.js?v=46';
+import { montarProjeto } from './ponte.js?v=46';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -475,6 +476,9 @@ function trechosDoPlano() {
 async function guardarCriativo() {
   if (!S.render) throw new Error('grave o vídeo primeiro');
   const item = { versao: S.versao, nome: slug(), mp4: S.render.blob, pacote: await packFiles(), dur: S.narration.duration, takes: S.slots.length, origem: S.narrOrigem, ...trechosDoPlano() };
+  // o vídeo veio da timeline: os trechos usados lá também contam para os próximos não repetirem
+  if (S.render.daTimeline && S.tlTrechos) { for (const [v, L] of Object.entries(S.tlTrechos.porVideo)) (item.porVideo[v] = item.porVideo[v] || []).push(...L); item.shots.push(...S.tlTrechos.shots); }
+  try { item.tl = await montarProjeto(estadoParaTimeline()); } catch (e) { console.warn('timeline do criativo não foi montada', e); }
   S.prontos = S.prontos.filter(x => x.versao !== item.versao).concat([item]).sort((a, b) => (+a.versao.slice(1) || 0) - (+b.versao.slice(1) || 0)); renderProntos();
   return item;
 }
@@ -518,11 +522,12 @@ function fraseDaLeva() {
 function renderProntos() {
   const box = $('prontos'); if (!box) return;
   box.hidden = !S.prontos.length;
-  box.innerHTML = S.prontos.map((x, i) => `<div class="pr"><b>${esc(x.versao)} · ${num(x.dur, 1)} s · ${x.takes} takes</b><small class="mute">${esc(x.origem || '')}</small><button class="btn sm pri" data-pr="${i}" data-q="mp4">Baixar MP4</button><button class="btn sm" data-pr="${i}" data-q="pacote">Pacote (.zip)</button></div>`).join('');
+  box.innerHTML = S.prontos.map((x, i) => `<div class="pr"><b>${esc(x.versao)} · ${num(x.dur, 1)} s · ${x.takes} takes</b><small class="mute">${esc(x.origem || '')}</small><button class="btn sm pri" data-pr="${i}" data-q="mp4">Baixar MP4</button><button class="btn sm" data-pr="${i}" data-q="pacote">Pacote (.zip)</button>${x.tl ? `<button class="btn sm" data-pr="${i}" data-q="tl">Timeline</button>` : ''}</div>`).join('');
   const faltam = S.fila.length - (numVersao() - 1);
   $('c2Box').hidden = !(faltam > 0 && S.render && !pipeRunning); if (faltam > 0) $('btnC2').textContent = faltam > 1 ? `Fazer os outros ${faltam} criativos` : `Fazer o C${numVersao() + 1}`;
 }
 $('prontos').addEventListener('click', e => { const b = e.target.closest('[data-pr]'); if (!b) return; const x = S.prontos[+b.dataset.pr]; if (!x) return;
+  if (b.dataset.q === 'tl') { abrirTimeline(x.tl, b); return; }
   saveFile(b.dataset.q === 'mp4' ? `${x.nome}.mp4` : `${x.nome}_pacote.zip`, b.dataset.q === 'mp4' ? x.mp4 : x.pacote, 'stRender'); });
 // os criativos que faltam na leva, a partir do que já está gravado (botão da etapa Exportar)
 async function fazerRestantes(passo = () => {}) {
@@ -1837,6 +1842,7 @@ $('tlScroll').addEventListener('keydown', e => {
   else if (e.key === 'Home') { e.preventDefault(); pv.seek(0); } else if (e.key === 'End') { e.preventDefault(); pv.seek(pv.duration); }
 });
 document.addEventListener('keydown', e => {
+  if (document.body.classList.contains('tl-aberta')) return; // a timeline está por cima: as teclas são dela
   if (curStep !== 's5' || !pv || e.target.closest('input,textarea,select,dialog,[contenteditable]')) return;
   if (e.key === ' ' && !e.target.closest('button')) { e.preventDefault(); if (S.plan.length) pv.toggle(); }
   else if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !e.target.closest('#tlScroll')) { e.preventDefault(); pv.seek(pv.t + (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 1 / 30 : 0.5)); }
@@ -1981,7 +1987,7 @@ $('btnRetrans').addEventListener('click', async () => {
 $('cta').addEventListener('change', () => schedulePreview());
 $('moldura').addEventListener('change', () => schedulePreview());
 dropZone('dropMus', $('musica'), async files => {
-  try { S.music = await decodeFile(files[0]); $('musName').textContent = files[0].name; $('dropMus').classList.add('has'); schedulePreview(); toast('Música carregada.', 'ok'); }
+  try { S.music = await decodeFile(files[0]); S.musicFile = files[0]; $('musName').textContent = files[0].name; $('dropMus').classList.add('has'); schedulePreview(); toast('Música carregada.', 'ok'); }
   catch { toast('Não consegui ler essa música.', 'err'); }
 });
 
@@ -2050,6 +2056,95 @@ async function renderNow() {
   finally { $('btnRender').disabled = !S.plan.length || !encOk; $('btnCancel').hidden = true; abort = null; }
 }
 $('btnRender').addEventListener('click', () => renderNow().catch(() => {}));
+
+// ---------- timeline: o criativo aberto num editor com trilhas, cada corte no mesmo quadro do vídeo final ----------
+// A ponte (ponte.js) descreve a edição; a timeline (pasta timeline/) abre numa tela por cima do estúdio e usa os
+// mesmos arquivos que já estão abertos aqui. O vídeo exportado lá volta para a etapa Exportar.
+const TL = { viva: false, historia: false, foco: null, relogio: 0, item: null };
+function estadoParaTimeline() {
+  computeSync();
+  return { nome: slug(), versao: S.versao, produto: $('produto').value.trim(), fps: +$('fps').value || 30, slots: S.slots, plan: S.plan, videos: S.videos, narration: S.narration, blocks: S.blocks,
+    legenda: segVal('legenda'), stickers: stickerCfg(), music: S.music, musicFile: S.musicFile || null, musicaDb: +$('musVol').value, partes: S.slots.map((_, k) => parteDoTake(k)), sync: S.sync };
+}
+async function montarTimeline() {
+  await textosProntos();
+  await checarVideosDoPlano().catch(() => {});
+  const trocados = consertarParaGravar(); if (trocados) { computeSync(); drawTimeline(); }
+  return montarProjeto(estadoParaTimeline());
+}
+function fraseDaTimeline(r) {
+  const p = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+  return `${p(r.takes, 'take', 'takes')}, ${p(r.legendas, 'legenda', 'legendas')}, ${p(r.selos, 'selo', 'selos')} · ${num(r.dur, 2)} s a ${r.fps} quadros por segundo`
+    + (r.cortes ? ` · ${r.noTempo} de ${r.cortes} cortes no tempo da fala (maior desvio ${r.maiorDesvioMs} ms)` : '')
+    + (r.semTake ? ` · ${p(r.semTake, 'take ficou', 'takes ficaram')} sem vídeo (marcado em vermelho)` : '');
+}
+// com a timeline por cima, o estúdio atrás não recebe foco nem clique
+function estudioAtras(sim) { for (const e of document.body.children) if (e.id !== 'tlTela' && e.id !== 'toasts' && e.tagName !== 'DIALOG' && e.tagName !== 'SCRIPT') e.inert = sim; }
+function fecharTimeline() {
+  const t = $('tlTela'); if (t.hidden) return;
+  clearTimeout(TL.relogio); t.hidden = true; document.body.classList.remove('tl-aberta'); estudioAtras(false);
+  try { const f = $('tlFrame').contentWindow; f && f.__fluxcut && f.__fluxcut.salvar(); } catch {}
+  try { (TL.foco && TL.foco.isConnected ? TL.foco : $('btnTl6')).focus(); } catch {}
+}
+// "voltar": desfaz a entrada do histórico (o botão Voltar do navegador também fecha a timeline)
+function sairDaTimeline() { if (TL.historia) history.back(); else fecharTimeline(); }
+window.addEventListener('popstate', () => { if (TL.historia) { TL.historia = false; fecharTimeline(); } });
+// vídeo exportado na timeline → vira o vídeo final deste criativo (entra na leva e no "Baixar MP4")
+function videoDaTimeline(blob, nome, projeto, soUmTrecho) {
+  if (!(blob && blob.size)) return;
+  // exportou só um pedaço (da entrada à saída): o arquivo já foi baixado lá; o vídeo final do criativo não muda
+  if (soUmTrecho) { toast('Trecho exportado na timeline. O vídeo final do criativo continua o mesmo.', ''); return; }
+  const b = new Blob([blob], { type: blob.type || 'video/mp4' });
+  // timeline de um criativo já guardado na leva: o vídeo novo troca o dele
+  if (TL.item) {
+    TL.item.mp4 = b; const u = trechosDaTimeline(projeto); if (u) { TL.item.porVideo = u.porVideo; TL.item.shots = u.shots; }
+    renderProntos(); toast(`O ${TL.item.versao} da leva agora é o vídeo exportado na timeline.`, 'ok');
+    if (TL.item.versao !== S.versao) return; // é também o criativo aberto agora: o vídeo final da tela acompanha
+  }
+  if (S.render) URL.revokeObjectURL(S.render.url);
+  S.render = { blob: b, url: URL.createObjectURL(b), daTimeline: true }; S.tlTrechos = trechosDaTimeline(projeto); setTimeout(renderProntos, 0);
+  $('outVideo').src = S.render.url;
+  $('outInfo').textContent = `Exportado na timeline · ${num(b.size / 1048576, 1)} MB · com o que você mudou lá.`;
+  status('stRender', 'Vídeo exportado na timeline.', 'ok'); stepState('s6', 'done'); refreshButtons(); cmpPronto();
+  toast('O vídeo exportado na timeline já está na etapa Exportar.', 'ok');
+}
+// trechos de vídeo cru usados na timeline (para os próximos criativos da leva não repetirem o que foi trocado lá)
+function trechosDaTimeline(p) {
+  const porVideo = {}, shots = []; if (!p || !p.clips) return null;
+  const idDe = new Map(S.videos.filter(v => v.file).map(v => [`${v.file.name}|${v.file.size}`, v.id]));
+  for (const c of Object.values(p.clips)) {
+    if (c.type !== 'video' || c.enabled === false) continue;
+    const a = p.assets[c.assetId], vid = a && idDe.get(`${a.name}|${a.size}`); if (!vid) continue;
+    const v = (c.props && c.props.speed && c.props.speed.v) || 1;
+    (porVideo[vid] = porVideo[vid] || []).push([+c.in.toFixed(3), +(c.in + c.duration * v).toFixed(3)]);
+    if (c.estudio && c.estudio.shot) shots.push(c.estudio.shot);
+  }
+  return { porVideo, shots };
+}
+async function abrirTimeline(pronto, origem) {
+  if (!pronto && (!S.plan.length || !S.narration)) { toast('Faça a seleção dos takes antes de abrir a timeline.', ''); return; }
+  const tela = $('tlTela'), fr = $('tlFrame');
+  TL.foco = origem || document.activeElement; TL.item = pronto ? S.prontos.find(x => x.tl === pronto) || null : null;
+  try { pv && pv.pause(); } catch {}
+  $('tlEspera').hidden = false; $('tlMsg').textContent = 'Montando a timeline…'; $('tlSub').textContent = 'Takes, narração, legenda e selos entram nos mesmos quadros do vídeo final.';
+  tela.hidden = false; document.body.classList.add('tl-aberta'); estudioAtras(true); $('tlVoltar').focus();
+  if (!TL.historia) { try { history.pushState({ timeline: true }, ''); TL.historia = true; } catch {} }
+  try {
+    const r = pronto || await montarTimeline();
+    if (tela.hidden) return; // voltou antes de terminar
+    const aberto = () => { clearTimeout(TL.relogio); $('tlEspera').hidden = true; try { fr.focus(); } catch {} };
+    window.__estudioTimeline = { projeto: r.project, midia: r.media, resumo: r.resumo, voltar: sairDaTimeline, exportado: videoDaTimeline, aberto };
+    $('tlMsg').textContent = 'Abrindo a timeline…'; $('tlSub').textContent = fraseDaTimeline(r.resumo);
+    clearTimeout(TL.relogio); TL.relogio = setTimeout(() => { if (!$('tlEspera').hidden) { $('tlMsg').textContent = 'A timeline está demorando para abrir.'; $('tlSub').textContent = 'Se não abrir, volte ao estúdio e tente de novo. O criativo continua pronto para gravar.'; } }, 25000);
+    const cw = fr.contentWindow;
+    if (TL.viva && cw && cw.__fluxcut) await cw.__fluxcut.receber();
+    else { TL.viva = true; fr.src = 'timeline/index.html?v=46'; }
+  } catch (e) { console.error(e); $('tlMsg').textContent = 'Não consegui montar a timeline.'; $('tlSub').textContent = (e && e.message) || String(e); }
+}
+$('btnTl5').addEventListener('click', e => abrirTimeline(null, e.currentTarget));
+$('btnTl6').addEventListener('click', e => abrirTimeline(null, e.currentTarget));
+$('tlVoltar').addEventListener('click', sairDaTimeline);
+window.__tl = { montar: montarTimeline, abrir: abrirTimeline, estado: TL, guardar: guardarCriativo, prontos: renderProntos }; window.__tlEstado = estadoParaTimeline; // ajuda a testar
 // comparar lado a lado: o vídeo gerado e o criativo de referência do usuário, tocando juntos
 const cmp = { ref: null };
 function cmpPronto() {
@@ -2209,6 +2304,7 @@ function refreshButtons() {
   const hasSrt = S.blocks.length > 0;
   $('btnCopySrt').disabled = !hasSrt; $('btnZipSrt').disabled = !hasSrt;
   $('btnRender').disabled = !S.plan.length || !encOk || !!S.qaBloqueia;
+  $('btnTl5').disabled = $('btnTl6').disabled = !S.plan.length || !S.narration;
   const podeSel = !!S.narration && hasSrt && S.videos.length > 0;
   if (!$('btnPlan').hasAttribute('aria-busy')) $('btnPlan').disabled = !podeSel; $('btnPlanRules').disabled = !podeSel; $('btnPlanClaude').disabled = !podeSel || !aiOk; $('btnPlanClaude').hidden = !aiOk; $('btnTagClaude').hidden = true; $('btnTagClaude').disabled = !S.videos.length;
   if (!alignBusy) $('btnAlign').disabled = !S.narration;

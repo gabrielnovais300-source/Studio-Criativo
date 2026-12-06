@@ -6,12 +6,12 @@
 //    se não der sem estragar o enquadramento, o letreiro é coberto com o fundo ao redor, quadro a quadro.
 export const PASSO = 1.0;          // 1 quadro por segundo do vídeo cru vai para o detector
 const LW = 320, LH = 576;          // tamanho do quadro que o detector olha (9:16)
-const TOL = 0.75;                  // o letreiro pode ter começado/terminado até ~1 quadro de amostra antes/depois
+export const TOL = 0.75;                  // o letreiro pode ter começado/terminado até ~1 quadro de amostra antes/depois
 
 let W = null, seq = 0; const pend = new Map();
 function worker() {
   if (W) return W;
-  W = new Worker(new URL('./texto-worker.js?v=45', import.meta.url), { type: 'module' });
+  W = new Worker(new URL('./texto-worker.js?v=46', import.meta.url), { type: 'module' });
   W.onmessage = (e) => { const m = e.data, p = pend.get(m.id); if (!p) return; pend.delete(m.id); m.type === 'error' ? p.rej(new Error(m.message)) : p.res(m); };
   W.onerror = (e) => { for (const p of pend.values()) p.rej(new Error(e.message || 'falha no detector de texto')); pend.clear(); W = null; };
   return W;

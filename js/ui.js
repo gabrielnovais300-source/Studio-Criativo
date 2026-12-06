@@ -113,6 +113,7 @@ export function confirmar({ titulo, texto, ok = 'Continuar', perigo = false }) {
 export function atalhos({ ir, desfazer, refazer, anterior, proximo }) {
   const digitando = (t) => t && t.closest && t.closest('input,textarea,select,[contenteditable]');
   document.addEventListener('keydown', e => {
+    if (document.body.classList.contains('tl-aberta')) return; // a timeline está por cima: as teclas são dela
     if (e.altKey && !e.ctrlKey && !e.metaKey && /^[1-6]$/.test(e.key)) { e.preventDefault(); ir(ETAPAS[+e.key - 1].id); return; }
     if (e.altKey && !e.ctrlKey && !e.metaKey && /^Digit[1-6]$/.test(e.code)) { e.preventDefault(); ir(ETAPAS[+e.code.slice(5) - 1].id); return; }
     if (digitando(e.target) || document.querySelector('dialog[open]')) return;
