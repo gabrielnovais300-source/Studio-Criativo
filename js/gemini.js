@@ -5,17 +5,18 @@ export const MODELOS = [
   { id: 'gemini-3.8-flash-tts', nome: 'Gemini 3.8 Flash TTS (mais novo)' },
   { id: 'gemini-3.8-flash-lite-tts', nome: 'Gemini 3.8 Flash-Lite TTS (mais rápido)' },
 ];
-// as 30 vozes prontas do Gemini (o idioma vem do próprio texto)
+// as 30 vozes prontas do Gemini, com o jeito e o tom que o AI Studio mostra (o idioma vem do próprio texto)
 export const VOZES = [
-  ['Fenrir', 'empolgado · masculina'], ['Puck', 'animado · masculina'], ['Charon', 'informativo · masculina'], ['Orus', 'firme · masculina'],
-  ['Enceladus', 'soprado · masculina'], ['Iapetus', 'claro · masculina'], ['Umbriel', 'descontraído · masculina'], ['Algieba', 'suave · masculina'],
-  ['Algenib', 'rouco · masculina'], ['Rasalgethi', 'informativo · masculina'], ['Alnilam', 'firme · masculina'], ['Schedar', 'equilibrado · masculina'],
-  ['Achird', 'amigável · masculina'], ['Zubenelgenubi', 'casual · masculina'], ['Sadachbia', 'vivo · masculina'], ['Sadaltager', 'conhecedor · masculina'],
-  ['Zephyr', 'brilhante · feminina'], ['Kore', 'firme · feminina'], ['Leda', 'jovem · feminina'], ['Aoede', 'leve · feminina'],
-  ['Callirrhoe', 'tranquila · feminina'], ['Autonoe', 'brilhante · feminina'], ['Despina', 'suave · feminina'], ['Erinome', 'clara · feminina'],
-  ['Laomedeia', 'animada · feminina'], ['Achernar', 'macia · feminina'], ['Gacrux', 'madura · feminina'], ['Pulcherrima', 'direta · feminina'],
-  ['Vindemiatrix', 'gentil · feminina'], ['Sulafat', 'calorosa · feminina'],
-].map(([id, desc]) => ({ id, desc }));
+  ['Achernar', 'macia · tom agudo', 'F'], ['Achird', 'amigável · tom médio-grave', 'M'], ['Algenib', 'rouca · tom grave', 'M'], ['Algieba', 'suave · tom grave', 'M'],
+  ['Alnilam', 'firme · tom médio-grave', 'M'], ['Aoede', 'leve · tom médio', 'F'], ['Autonoe', 'brilhante · tom médio', 'F'], ['Callirrhoe', 'tranquila · tom médio', 'F'],
+  ['Charon', 'informativa · tom grave', 'M'], ['Despina', 'suave · tom médio', 'F'], ['Enceladus', 'soprada · tom grave', 'M'], ['Erinome', 'clara · tom médio', 'F'],
+  ['Fenrir', 'empolgada · tom médio-grave', 'M'], ['Gacrux', 'madura · tom médio', 'F'], ['Iapetus', 'clara · tom médio-grave', 'M'], ['Kore', 'firme · tom médio', 'F'],
+  ['Laomedeia', 'animada · tom agudo', 'F'], ['Leda', 'jovem · tom agudo', 'F'], ['Orus', 'firme · tom médio-grave', 'M'], ['Puck', 'animada · tom médio', 'M'],
+  ['Pulcherrima', 'direta · tom médio', 'F'], ['Rasalgethi', 'informativa · tom médio', 'M'], ['Sadachbia', 'viva · tom grave', 'M'], ['Sadaltager', 'conhecedora · tom médio', 'M'],
+  ['Schedar', 'equilibrada · tom médio-grave', 'M'], ['Sulafat', 'calorosa · tom médio', 'F'], ['Umbriel', 'descontraída · tom médio-grave', 'M'], ['Vindemiatrix', 'gentil · tom médio', 'F'],
+  ['Zephyr', 'brilhante · tom agudo', 'F'], ['Zubenelgenubi', 'casual · tom médio-grave', 'M'],
+].map(([id, desc, sexo]) => ({ id, desc: desc + (sexo === 'F' ? ' · feminina' : ' · masculina') }));
+export const TAG_PADRAO = '[high energy/active]';
 export const VOZ_PADRAO = { M: 'Laomedeia', H: 'Fenrir' };
 
 export const ESTILO_PADRAO = `# AUDIO PROFILE: The Game Show Host
@@ -40,12 +41,21 @@ export function errorText(e) {
   return 'O Gemini não gerou a voz' + (m ? `: ${m.slice(0, 240)}` : '.');
 }
 
-export async function generate({ texto, voz, modelo, estilo }, onStep = () => {}) {
+export async function generate({ texto, voz, modelo, estilo, tag }, onStep = () => {}) {
   const w = WEB(); if (!w) { const e = new Error('Gerar voz com o Gemini funciona no site (Vercel) com a chave GEMINI_API_KEY.'); e.code = 'not_granted'; throw e; }
   onStep('Pedindo a narração ao Gemini…', 0.03);
   const t0 = Date.now(); const tick = setInterval(() => onStep(`Gerando a voz no Gemini… ${Math.round((Date.now() - t0) / 1000)} s`, Math.min(0.85, 0.05 + (Date.now() - t0) / 40000)), 1000);
   try {
-    const buf = await w.api('gemini', { texto, voz, modelo, estilo }, { binario: true });
+    // a marcação de estilo vai no começo do texto (como no AI Studio); nos modelos 3.8 ela entra na direção da voz
+    const t = String(tag || '').trim(), m38 = String(modelo || '').startsWith('gemini-3.8');
+    const buf = await w.api('gemini', { texto: t && !m38 ? `${t} ${texto}` : texto, voz, modelo, estilo: t && m38 ? `${estilo || ''}\nDelivery: ${t.replace(/[\[\]]/g, '')}`.trim() : estilo }, { binario: true });
     return { bytes: new Uint8Array(buf), ext: 'wav', type: 'audio/wav' };
   } finally { clearInterval(tick); }
+}
+
+// Várias versões de roteiro para o mesmo produto (texto do Gemini, mesma chave). Devolve [{ angulo, texto }].
+export async function roteiros({ brief, base, n, seg, publico }) {
+  const w = WEB(); if (!w) { const e = new Error('Criar roteiros com o Gemini funciona no site (Vercel) com a chave GEMINI_API_KEY.'); e.code = 'not_granted'; throw e; }
+  const r = await w.api('gemini', { modo: 'roteiros', brief, base, n, seg, publico });
+  return (r && r.roteiros) || [];
 }

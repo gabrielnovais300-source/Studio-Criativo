@@ -149,3 +149,12 @@ body[data-view=home] .rail-top .hm-btn{background:#141711;color:#fff;border-colo
  .hm-sub{font-size:16px}
 }
 @media(prefers-reduced-motion:reduce){.hm-ph{animation:none;display:none}.hm-steps button,.hm-card.lk,.dock-next{transition:none}}
+
+/* ---------- roteiros em várias versões ---------- */
+.rt-box{margin:4px 0 14px;padding:4px 16px 14px;border:1px solid var(--line);border-radius:18px;background:light-dark(#fff,rgba(255,255,255,.04))}
+.rt-box>summary{min-height:48px;display:flex;align-items:center;font-weight:700;cursor:pointer}
+.rt-lista{display:grid;gap:10px;margin-top:10px}
+.rt-card{padding:12px 14px;border-radius:16px;background:var(--lime-wash);border:1px solid var(--line)}
+.rt-top{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:baseline;justify-content:space-between;margin-bottom:6px}
+.rt-txt{min-height:150px;font-size:15px;line-height:1.5}
+.rt-amostra{display:flex;align-items:flex-end}.rt-amostra .btn{width:100%;justify-content:center}

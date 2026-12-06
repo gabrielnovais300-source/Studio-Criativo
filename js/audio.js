@@ -63,21 +63,47 @@ export function speechRegions(x, sr, { minSilMs = 120 } = {}) {
   return regs;
 }
 
-// Corta só pausas longas, deixando um respiro curto, com micro crossfade (sem estalo).
-export function compactPauses(x, sr, { minSilenceMs = 160, keepMs = 70, fadeMs = 8, trimEnds = true } = {}) {
-  const regs = speechRegions(x, sr, { minSilMs: minSilenceMs });
-  if (!regs.length) return x.slice();
-  const keep = keepMs / 1000, fade = Math.round(sr * fadeMs / 1000);
-  const pieces = [];
-  for (let i = 0; i < regs.length; i++) {
-    let [a, b] = regs[i];
-    a = Math.max(0, a - (i === 0 && trimEnds ? 0.03 : keep / 2));
-    b = Math.min(x.length / sr, b + (i === regs.length - 1 && trimEnds ? 0.06 : keep / 2));
-    if (i === 0 && !trimEnds) a = 0;
-    if (i === regs.length - 1 && !trimEnds) b = x.length / sr;
-    pieces.push(x.subarray(Math.round(a * sr), Math.round(b * sr)));
+// Tira as pausas entre as frases. Pausa = trecho em que o som fica 30 dB ou mais abaixo da voz (silêncio,
+// respiração, chiado de fundo) por minSilenceMs ou mais. De cada pausa sobra só um respiro curto: a cauda da
+// última sílaba, a entrada da próxima e keepMs no total; o meio sai, com micro crossfade (sem estalo).
+// A régua antiga usava o piso de ruído do arquivo: em voz gerada (piso em −85 dB) qualquer respiração contava como
+// fala e a pausa ficava inteira.
+export function compactPauses(x, sr, { minSilenceMs = 150, keepMs = 80, fadeMs = 8, trimEnds = true } = {}) {
+  const H = Math.round(sr * 0.005), n = Math.floor(x.length / H); if (n < 20) return x.slice();
+  const db = new Float32Array(n);
+  for (let i = 0; i < n; i++) { let e = 0; for (let k = i * H, f = k + H; k < f; k++) e += x[k] * x[k]; db[i] = 10 * Math.log10(e / H + 1e-12); }
+  const top = percentile(db, 0.95), voz = top - 30, cauda = top - 42;
+  const minF = Math.max(2, Math.round(minSilenceMs / 5)), g0 = Math.max(2, Math.round(keepMs / 10)), gMax = g0 + 6; // respiro por lado: keep/2 … keep/2 + 30 ms
+  let i0 = 0; while (i0 < n && db[i0] <= voz) i0++;
+  let i1 = n - 1; while (i1 > i0 && db[i1] <= voz) i1--;
+  if (i0 >= i1) return x.slice();
+  const cortes = [];                                          // [quadro inicial, quadro final) que saem
+  for (let i = i0; i <= i1; i++) {
+    if (db[i] > voz) continue;
+    let j = i; while (j <= i1 && db[j] <= voz) j++;           // pausa = [i, j)
+    if (j - i >= minF) {
+      let a = 0; while (a < gMax && i + a < j && db[i + a] > cauda) a++;        // cauda da sílaba que acabou
+      let b = 0; while (b < gMax && j - 1 - b > i && db[j - 1 - b] > cauda) b++; // entrada da sílaba que vem
+      const ca = i + Math.min(gMax, Math.max(g0, a + 3)), cb = j - Math.min(gMax, Math.max(g0, b + 3));
+      if (cb - ca >= 4) cortes.push([ca, cb]);
+    }
+    i = j;
   }
-  return crossfadeJoin(pieces, fade);
+  const ini = trimEnds ? Math.max(0, i0 - 6) * H : 0, fim = trimEnds ? Math.min(n, i1 + 1 + 16) * H : x.length;
+  const pieces = []; let pos = ini;
+  for (const [a, b] of cortes) { pieces.push(x.subarray(pos, a * H)); pos = b * H; }
+  pieces.push(x.subarray(pos, fim));
+  return crossfadeJoin(pieces.filter(p => p.length), Math.round(sr * fadeMs / 1000));
+}
+// Quantas pausas (≥ minMs, 30 dB abaixo da voz) há no áudio e quanto somam: para conferir o resultado.
+export function medirPausas(x, sr, minMs = 150) {
+  const H = Math.round(sr * 0.005), n = Math.floor(x.length / H); if (n < 20) return { n: 0, seg: 0, maior: 0 };
+  const db = new Float32Array(n);
+  for (let i = 0; i < n; i++) { let e = 0; for (let k = i * H, f = k + H; k < f; k++) e += x[k] * x[k]; db[i] = 10 * Math.log10(e / H + 1e-12); }
+  const voz = percentile(db, 0.95) - 30; let i0 = 0; while (i0 < n && db[i0] <= voz) i0++; let i1 = n - 1; while (i1 > i0 && db[i1] <= voz) i1--;
+  let q = 0, soma = 0, maior = 0;
+  for (let i = i0; i <= i1; i++) { if (db[i] > voz) continue; let j = i; while (j <= i1 && db[j] <= voz) j++; const ms = (j - i) * 5; if (ms >= minMs) { q++; soma += ms; } if (ms > maior) maior = ms; i = j; }
+  return { n: q, seg: +(soma / 1000).toFixed(2), maior };
 }
 
 export function crossfadeJoin(pieces, fade) {
@@ -168,8 +194,9 @@ export async function buildNarration(files, opts, onStep = () => {}) {
   for (const f of sorted) { onStep(`Lendo ${f.name}…`); const ab = await decodeFile(f); parts.push(await resample(toMono(ab), ab.sampleRate, SR)); }
   let x = parts.length === 1 ? parts[0] : crossfadeJoin(parts, Math.round(SR * 0.01));
   let pausas = null;
-  if (opts.compactar) { onStep('Tirando as pausas entre as frases…'); const antes = x.length; const nReg = speechRegions(x, SR, { minSilMs: opts.pausaMinMs ?? 200 }).length;
-    x = compactPauses(x, SR, { minSilenceMs: opts.pausaMinMs ?? 200, keepMs: opts.respiroMs ?? 90 }); pausas = { n: Math.max(0, nReg - 1), seg: +((antes - x.length) / SR).toFixed(2) }; }
+  if (opts.compactar) { onStep('Tirando as pausas entre as frases…'); const antes = x.length; const m0 = medirPausas(x, SR, opts.pausaMinMs ?? 150);
+    x = compactPauses(x, SR, { minSilenceMs: opts.pausaMinMs ?? 150, keepMs: opts.respiroMs ?? 80 }); const m1 = medirPausas(x, SR, opts.pausaMinMs ?? 150);
+    pausas = { n: m0.n, seg: +((antes - x.length) / SR).toFixed(2), sobraram: m1.n, maior: m1.maior }; }
   if (opts.velocidade && Math.abs(opts.velocidade - 1) > 0.005) { onStep('Ajustando velocidade sem mudar o tom…'); await new Promise(r => setTimeout(r, 0)); x = timeStretch(x, SR, opts.velocidade); }
   if (opts.normalizar !== false) x = normalizeVoice(x, SR, -16);
   return { samples: x, sampleRate: SR, duration: x.length / SR, pausas };

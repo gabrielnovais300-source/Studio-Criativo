@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estúdio de Criativos</title>
-<link rel="stylesheet" href="css/app.css?v=39">
-<link rel="stylesheet" href="css/hud.css?v=39">
-<link rel="stylesheet" href="css/casa.css?v=39">
+<link rel="stylesheet" href="css/app.css?v=40">
+<link rel="stylesheet" href="css/hud.css?v=40">
+<link rel="stylesheet" href="css/casa.css?v=40">
 <script>{let t=null;try{t=localStorage.getItem('estudio-tema')}catch{}document.documentElement.dataset.theme=t==='dark'?'dark':'light'}</script>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -140,7 +140,7 @@
       <label class="drop" id="dropNarr"><input type="file" id="narrFiles" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.webm" multiple>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="#i-mic"/></svg>
         <b id="narrDropTxt">Solte a narração aqui ou clique para escolher</b><small id="narrDropDica">Um arquivo por frase (ex.: os do ElevenLabs). Eu tiro os silêncios, encaixo um no outro com atropelamento e crossfade, e você ajusta na linha do tempo.</small></label>
-      <label class="opt-sil" for="tirarPausas"><input type="checkbox" id="tirarPausas" checked><span><b>Tirar as pausas entre as frases</b> <span class="mute">· automático</span><small>Corto os silêncios de mais de 0,2 s entre uma frase e outra e deixo só um respiro curto. Nenhuma palavra é cortada.</small></span></label>
+      <label class="opt-sil" for="tirarPausas"><input type="checkbox" id="tirarPausas" checked><span><b>Tirar as pausas entre as frases</b> <span class="mute">· automático</span><small>Corto toda pausa de mais de 0,15 s (silêncio ou respiração) e deixo só um respiro curto entre as frases. Nenhuma palavra é cortada.</small></span></label>
       <label class="drop drop2" id="dropNarr2"><input type="file" id="narrFiles2" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.webm" multiple>
         <b id="narr2Txt">Segundo roteiro (C2) · opcional</b><small id="narr2Dica">Envie aqui o áudio do 2º roteiro do mesmo produto. O "Fazer tudo" monta os dois criativos, cada um com os seus takes, sem repetir trecho entre eles.</small></label>
       <div class="status" id="stNarr2" role="status"></div>
@@ -152,11 +152,24 @@
           <button data-v="gemini" aria-pressed="true">Gemini · Game Show Host</button>
           <button data-v="eleven" aria-pressed="false">ElevenLabs</button>
         </div></div>
-      <label for="roteiro" class="t0">Roteiro (o texto exato que a voz vai falar)</label>
+      <details class="rt-box" id="rtBox">
+        <summary>Criar roteiros do produto (várias versões)</summary>
+        <label for="rtBrief" class="t0">Produto e oferta</label>
+        <textarea id="rtBrief" class="short" placeholder="Ex.: Kit de shorts femininos de algodão com lycra. Compre 3, leve 6 por R$ 94,90. Cós com cordão, bolsos e fendinha lateral. Do PP ao G2. A oferta acaba no domingo."></textarea>
+        <div class="row mt4"><div class="f1"><label for="rtN">Quantas versões</label><select id="rtN"><option>2</option><option>3</option><option selected>4</option><option>6</option></select></div>
+          <div class="f1"><label for="rtDur">Duração de cada uma</label><select id="rtDur"><option value="28">cerca de 28 s</option><option value="32" selected>cerca de 32 s (referências)</option><option value="40">cerca de 40 s</option></select></div></div>
+        <div class="row mt8"><button class="btn" id="btnRoteiros" type="button">Criar roteiros</button><span class="mute sm">Se já houver um roteiro escrito abaixo, ele entra como base.</span></div>
+        <div class="status" id="stRot" role="status"></div>
+        <div id="rtLista" class="rt-lista"></div>
+      </details>
+      <label for="roteiro" class="t0">Roteiro do C1 (o texto exato que a voz vai falar)</label>
       <textarea id="roteiro" aria-describedby="rotStats" placeholder="Mulher! Você vai arrasar com esse kit de compre 3 e leve 6 shorts por apenas noventa e quatro e noventa! … Clique em Saiba Mais e garanta os seus!"></textarea>
       <div class="stats" id="rotStats" aria-live="polite"></div>
+      <label for="roteiro2" class="mt8">Roteiro do C2 · opcional (segundo criativo do mesmo produto)</label>
+      <textarea id="roteiro2" class="short" placeholder="Se preencher, a voz do C2 é gerada junto e o Fazer tudo monta os dois criativos."></textarea>
       <div id="genGemini">
         <div class="row mt4"><div class="f2"><label for="gVoz">Voz do Gemini</label><select id="gVoz"></select></div><div class="f1"><label for="gModelo">Modelo</label><select id="gModelo"></select></div></div>
+        <div class="row mt4"><div class="f2"><label for="gTag">Marcação no começo do texto</label><input type="text" id="gTag" value="[high energy/active]" spellcheck="false"></div><div class="f1 rt-amostra"><button class="btn" id="btnVozAmostra" type="button">Ouvir esta voz</button></div></div>
         <details class="mt10"><summary>Persona e direção da voz (The Game Show Host)</summary>
           <textarea id="gEstilo" class="mt4" rows="9" aria-label="Persona e direção da voz"></textarea>
           <div class="row mt4"><button class="btn sm" id="gEstiloPadrao" type="button">Voltar ao padrão</button></div>
@@ -251,7 +264,7 @@
       <button class="btn sm" id="btnTestClaude" type="button">Testar o Claude</button>
       <p class="note m0" id="quemNota">A seleção e a sincronia são sempre feitas pelas regras do estúdio. O Claude só descreve os takes, se você ligar.</p></div>
     <div class="row mt12 between"><label class="inl m0"><input type="checkbox" id="autoTag" checked> <span id="autoTagTxt">Analisar o que cada take mostra assim que a separação terminar (no navegador, sem Claude · ~100 MB na 1ª vez)</span></label><button class="btn sm" id="btnAnalyze" disabled>Analisar de novo</button></div>
-    <label class="opt-sil mt12" for="usarQwen"><input type="checkbox" id="usarQwen"><span><b>Conferir cada take com o Qwen</b> <span class="mute">· grátis, roda no seu navegador</span><small>Um segundo modelo olha o quadro de cada take e confere o ponto em que a primeira análise mais erra: se há peça na mão e se é uma só ou várias (o take do kit). Baixa cerca de 2,2 GB na primeira vez e precisa de WebGPU (Chrome ou Edge no computador). Nada sai do seu aparelho.</small></span></label>
+    <label class="opt-sil mt12" for="usarQwen"><input type="checkbox" id="usarQwen"><span><b>Conferir o take do kit com o Qwen</b> <span class="mute">· grátis, roda no seu navegador</span><small>Um segundo modelo confere os takes com peça na mão (até 24) e diz se mostram uma peça só ou várias: é o ponto em que a primeira análise mais erra na fala do kit. Baixa cerca de 2,2 GB na primeira vez e precisa de WebGPU (Chrome ou Edge no computador). Nada sai do seu aparelho.</small></span></label>
     <div class="status" id="stQwen" role="status"></div>
     <div class="prog"><i id="pVid"></i></div><div class="status" id="stVid" role="status"></div>
   </div>
@@ -437,7 +450,7 @@
     <div class="card"><h3>Arquivo</h3><dl class="dl" id="narrInfo"><dt>Duração</dt><dd>—</dd><dt>Origem</dt><dd>—</dd></dl></div>
     <div class="card"><h3>Velocidade da voz</h3>
       <label class="inl" hidden><input type="checkbox" id="compactar"> Cortar pausas longas (narração mais corrida)</label>
-      <div class="row" hidden><div class="f1"><label for="pausaMin">Pausa mínima (ms)</label><input type="number" id="pausaMin" value="200" min="80" max="1000" step="10"></div><div class="f1"><label for="respiro">Respiro (ms)</label><input type="number" id="respiro" value="90" min="0" max="400" step="10"></div></div>
+      <div class="row" hidden><div class="f1"><label for="pausaMin">Pausa mínima (ms)</label><input type="number" id="pausaMin" value="150" min="80" max="1000" step="10"></div><div class="f1"><label for="respiro">Respiro (ms)</label><input type="number" id="respiro" value="80" min="0" max="400" step="10"></div></div>
       <label for="velocidade">Velocidade: <b id="velVal">1,00×</b> <span class="mute">(sem mudar o tom)</span></label>
       <input type="range" id="velocidade" min="0.85" max="1.45" step="0.01" value="1">
       <div class="row mt8"><button class="btn sm" id="btnReprocess" disabled>Aplicar</button></div>
@@ -490,7 +503,7 @@
   </tbody></table></dialog>
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="anuncio" class="sr" aria-live="polite"></div>
-<script src="js/web.js?v=39"></script>
-<script type="module" src="js/main.js?v=39"></script>
+<script src="js/web.js?v=40"></script>
+<script type="module" src="js/main.js?v=40"></script>
 </body>
 </html>

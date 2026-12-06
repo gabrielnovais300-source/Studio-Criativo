@@ -1,23 +1,23 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=39';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=39';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=39';
-import { Montagem, ligarFora } from './podcast-ui.js?v=39';
-import * as asr from './asr.js?v=39';
-import * as ui from './ui.js?v=39';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=39';
-import { marcarTextos } from './textos.js?v=39';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=39';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=39';
-import { analisarComQwen } from './qwen.js?v=39';
-import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=39';
-import * as el from './eleven.js?v=39';
-import * as gem from './gemini.js?v=39';
-import { renderVideo, stickerTimeline, framingFor } from './render.js?v=39';
-import { valorPorMenos } from './mov.js?v=39';
-import { Preview } from './preview.js?v=39';
-import { renderTimeline, setPlayhead } from './timeline.js?v=39';
-import { makeZip } from './zip.js?v=39';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=40';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=40';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=40';
+import { Montagem, ligarFora } from './podcast-ui.js?v=40';
+import * as asr from './asr.js?v=40';
+import * as ui from './ui.js?v=40';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=40';
+import { marcarTextos } from './textos.js?v=40';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=40';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=40';
+import { analisarComQwen } from './qwen.js?v=40';
+import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=40';
+import * as el from './eleven.js?v=40';
+import * as gem from './gemini.js?v=40';
+import { renderVideo, stickerTimeline, framingFor } from './render.js?v=40';
+import { valorPorMenos } from './mov.js?v=40';
+import { Preview } from './preview.js?v=40';
+import { renderTimeline, setPlayhead } from './timeline.js?v=40';
+import { makeZip } from './zip.js?v=40';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -107,11 +107,11 @@ $('btnTema').addEventListener('click', () => {
 });
 
 // ---------- persistência leve (texto e ajustes; arquivos não ficam salvos) ----------
-const FIELDS = ['produto', 'roteiro', 'maxChars', 'advMs', 'preMs', 'postMs', 'minDurMs', 'pausaMin', 'respiro', 'velocidade', 'preco', 'desconto', 'porMenos', 'ofTop', 'ofBig', 'ritmo', 'musVol', 'modelo', 'fps', 'descQuando'];
+const FIELDS = ['produto', 'roteiro', 'roteiro2', 'rtBrief', 'gTag', 'maxChars', 'advMs', 'preMs', 'postMs', 'minDurMs', 'pausaMin', 'respiro', 'velocidade', 'preco', 'desconto', 'porMenos', 'ofTop', 'ofBig', 'ritmo', 'musVol', 'modelo', 'fps', 'descQuando'];
 const manual = new Set(); // ajustes que a pessoa fez à mão (não sobrescrevo)
 function save() {
   try {
-    const o = { migr10: true, migr31: true, migr36: true, tirarPausas: $('tirarPausas').checked, usarQwen: $('usarQwen').checked, legModo: S.legModo, blocosColados: S.legModo === 'colar' ? $('blocos').value : '', publico: S.publico, versao: S.versao, legenda: segVal('legenda'), paleta: segVal('paleta'), quemAnalisa: segVal('quemAnalisa'), enquadrar: segVal('enquadrar'), cortarSil: $('cortarSil').checked, modeloAsr: $('modeloAsr').value, motorVoz: S.motorVoz || 'gemini', gVoz: $('gVoz') ? $('gVoz').value : '', gModelo: $('gModelo') ? $('gModelo').value : '', gEstilo: $('gEstilo') ? $('gEstilo').value : '', compactar: $('compactar').checked, cta: $('cta').checked, descOn: $('descOn').checked, moldura: $('moldura').checked, autoTag: $('autoTag').checked, voz: $('voz').value, tab: narrTab, manual: [...manual], lastGen: S.lastGen };
+    const o = { migr10: true, migr31: true, migr36: true, migr40: true, tirarPausas: $('tirarPausas').checked, usarQwen: $('usarQwen').checked, roteiros: S.roteiros || [], legModo: S.legModo, blocosColados: S.legModo === 'colar' ? $('blocos').value : '', publico: S.publico, versao: S.versao, legenda: segVal('legenda'), paleta: segVal('paleta'), quemAnalisa: segVal('quemAnalisa'), enquadrar: segVal('enquadrar'), cortarSil: $('cortarSil').checked, modeloAsr: $('modeloAsr').value, motorVoz: S.motorVoz || 'gemini', gVoz: $('gVoz') ? $('gVoz').value : '', gModelo: $('gModelo') ? $('gModelo').value : '', gEstilo: $('gEstilo') ? $('gEstilo').value : '', compactar: $('compactar').checked, cta: $('cta').checked, descOn: $('descOn').checked, moldura: $('moldura').checked, autoTag: $('autoTag').checked, voz: $('voz').value, tab: narrTab, manual: [...manual], lastGen: S.lastGen };
     for (const f of FIELDS) o[f] = $(f).value;
     localStorage.setItem('estudio-v3', JSON.stringify(o));
   } catch {}
@@ -121,8 +121,8 @@ function load() {
   if (!o) return null;
   for (const f of FIELDS) if (o[f] !== undefined && $(f)) $(f).value = o[f];
   if (!o.migr31) $('ritmo').value = 'auto'; // versão 31: corte por palavra, no ritmo medido nos 22 criativos (pelo tipo de peça)
-  $('tirarPausas').checked = o.migr36 ? o.tirarPausas !== false : true; $('compactar').checked = $('tirarPausas').checked; if (!o.migr36) { $('pausaMin').value = 200; $('respiro').value = 90; }
-  $('cta').checked = o.cta !== false; if (o.descOn !== undefined) $('descOn').checked = !!o.descOn; descTxt(); $('moldura').checked = !!o.moldura; $('autoTag').checked = o.autoTag !== false; $('usarQwen').checked = !!o.usarQwen;
+  $('tirarPausas').checked = o.migr36 ? o.tirarPausas !== false : true; $('compactar').checked = $('tirarPausas').checked; if (!o.migr40) { $('pausaMin').value = 150; $('respiro').value = 80; }
+  $('cta').checked = o.cta !== false; if (o.descOn !== undefined) $('descOn').checked = !!o.descOn; descTxt(); $('moldura').checked = !!o.moldura; $('autoTag').checked = o.autoTag !== false; $('usarQwen').checked = !!o.usarQwen; S.roteiros = Array.isArray(o.roteiros) ? o.roteiros : []; if (S.roteiros.length) { renderRoteiros(); $('rtBox').open = true; }
   (o.manual || []).forEach(m => manual.add(m));
   S.lastGen = o.lastGen || null;
   if (o.legModo === 'colar') { $('blocos').value = o.blocosColados || ''; }
@@ -257,8 +257,14 @@ async function generateNarration() {
   if ((S.motorVoz || 'gemini') === 'gemini') {
     try {
       const voz = $('gVoz').value;
-      const r = await gem.generate({ texto: text, voz, modelo: $('gModelo').value, estilo: $('gEstilo').value }, (m, f) => { status('stNarr', m); prog('pNarr', f * 0.9); });
+      const cfg = { voz, modelo: $('gModelo').value, estilo: $('gEstilo').value, tag: $('gTag').value };
+      const text2 = $('roteiro2').value.trim();
+      const r = await gem.generate({ texto: text, ...cfg }, (m, f) => { status('stNarr', (text2 ? 'C1: ' : '') + m); prog('pNarr', f * (text2 ? 0.45 : 0.9)); });
+      let r2 = null, erro2 = '';
+      if (text2) { try { r2 = await gem.generate({ texto: text2, ...cfg }, (m, f) => { status('stNarr', 'C2: ' + m); prog('pNarr', 0.45 + f * 0.45); }); } catch (e) { erro2 = gem.errorText(e); } }
       await useNarrationFiles([new File([r.bytes], `narracao_gemini_${voz}.wav`, { type: r.type })], `Gemini TTS · ${voz}`, true);
+      if (r2) guardarNarr2([new File([r2.bytes], `narracao_c2_gemini_${voz}.wav`, { type: r2.type })]);
+      else if (erro2) status('stNarr2', 'A voz do C1 saiu, a do C2 não: ' + erro2 + ' Clique em "Gerar narração" de novo para tentar.', 'warn');
     } catch (e) { stepState('s1', 'err'); status('stNarr', gem.errorText(e), 'err'); prog('pNarr', 0); throw e; }
     finally { genBusy = false; genEstado(); }
     return;
@@ -272,6 +278,51 @@ async function generateNarration() {
   finally { genBusy = false; $('btnGen').disabled = false; $('btnGenLast').disabled = false; }
 }
 $('btnGen').addEventListener('click', () => generateNarration().catch(() => {}));
+// ---------- roteiros em várias versões (Gemini) ----------
+function palavras(t) { return (String(t).match(/\S+/g) || []).length; }
+function renderRoteiros() {
+  const L = S.roteiros || []; const box = $('rtLista');
+  box.innerHTML = L.map((r, i) => `<div class="rt-card" data-i="${i}"><div class="rt-top"><b>${i + 1}. ${esc(r.angulo || 'Versão ' + (i + 1))}</b><span class="mute sm" data-st></span></div>
+    <textarea class="rt-txt" aria-label="Roteiro ${i + 1}">${esc(r.texto)}</textarea>
+    <div class="row mt4"><button class="btn sm${r.uso === 1 ? ' pri' : ''}" type="button" data-usar="1">${r.uso === 1 ? 'Está no C1' : 'Usar no C1'}</button><button class="btn sm${r.uso === 2 ? ' pri' : ''}" type="button" data-usar="2">${r.uso === 2 ? 'Está no C2' : 'Usar no C2'}</button></div></div>`).join('');
+  box.querySelectorAll('.rt-card').forEach(c => { const i = +c.dataset.i, ta = c.querySelector('textarea'); const st = () => { c.querySelector('[data-st]').textContent = `${palavras(ta.value)} palavras · cerca de ${num(palavras(ta.value) / 3.45, 0)} s`; }; st();
+    ta.addEventListener('input', () => { L[i].texto = ta.value; st(); if (L[i].uso === 1) { $('roteiro').value = ta.value; rotStats(); } if (L[i].uso === 2) $('roteiro2').value = ta.value; save(); }); });
+}
+function usarRoteiro(i, qual) {
+  const L = S.roteiros || []; if (!L[i]) return;
+  L.forEach((r, j) => { if (r.uso === qual) r.uso = 0; if (j === i) r.uso = qual; });
+  if (qual === 1) { $('roteiro').value = L[i].texto; rotStats(); } else $('roteiro2').value = L[i].texto;
+  save(); renderRoteiros();
+}
+$('rtLista').addEventListener('click', e => { const b = e.target.closest('[data-usar]'); if (b) usarRoteiro(+b.closest('.rt-card').dataset.i, +b.dataset.usar); });
+$('btnRoteiros').addEventListener('click', async () => {
+  const brief = $('rtBrief').value.trim(), base = $('roteiro').value.trim();
+  if (brief.length < 15 && base.length < 40) { status('stRot', 'Descreva o produto e a oferta (material, kit, preço, detalhes, tamanhos) para eu criar os roteiros.', 'warn'); $('rtBrief').focus(); return; }
+  $('btnRoteiros').disabled = true; status('stRot', 'Criando os roteiros no Gemini…');
+  try {
+    const L = await gem.roteiros({ brief, base, n: +$('rtN').value || 4, seg: +$('rtDur').value || 32, publico: S.publico });
+    if (!L.length) throw new Error('vieram vazios');
+    S.roteiros = L.map(r => ({ ...r, uso: 0 }));
+    // sem roteiro escrito ainda: a 1ª versão vai para o C1 e a 2ª para o C2 (dá para trocar nos botões)
+    if (!base) { S.roteiros[0].uso = 1; $('roteiro').value = S.roteiros[0].texto; rotStats(); if (S.roteiros[1] && !$('roteiro2').value.trim()) { S.roteiros[1].uso = 2; $('roteiro2').value = S.roteiros[1].texto; } }
+    renderRoteiros(); save();
+    status('stRot', `${L.length} roteiros criados. Edite o que quiser, escolha o do C1 e o do C2 e clique em "Gerar narração".`, 'ok');
+  } catch (e) { status('stRot', gem.errorText(e).replace('não gerou a voz', 'não criou os roteiros'), 'err'); }
+  finally { $('btnRoteiros').disabled = false; }
+});
+// amostra da voz escolhida (uma frase curta; fica guardada para não gerar de novo)
+const amostras = new Map(); let amostraTocando = null;
+$('btnVozAmostra').addEventListener('click', async () => {
+  const voz = $('gVoz').value, chave = voz + '|' + $('gModelo').value, b = $('btnVozAmostra');
+  if (amostraTocando) { amostraTocando.pause(); amostraTocando = null; }
+  try {
+    if (!amostras.has(chave)) { b.disabled = true; b.textContent = 'Gerando a amostra…';
+      const r = await gem.generate({ texto: 'Olha só essa novidade! Corre, que a oferta acaba hoje. Clique em Saiba Mais e garanta o seu.', voz, modelo: $('gModelo').value, estilo: $('gEstilo').value, tag: $('gTag').value });
+      amostras.set(chave, URL.createObjectURL(new Blob([r.bytes], { type: r.type }))); }
+    amostraTocando = new Audio(amostras.get(chave)); await amostraTocando.play();
+  } catch (e) { toast(gem.errorText(e), 'err'); }
+  finally { b.disabled = false; b.textContent = 'Ouvir esta voz'; }
+});
 $('btnGenLast').addEventListener('click', async () => {
   if (!S.lastGen) return; $('btnGenLast').disabled = true; stepState('s1', 'work');
   try {
@@ -330,11 +381,12 @@ dropZone('dropNarr', $('narrFiles'), async files => {
 // O 2º roteiro fica guardado; depois que o C1 é gravado, o estúdio guarda o vídeo dele, troca a narração pela do
 // 2º roteiro, transcreve, escolhe os takes SEM os trechos que o C1 usou e grava o C2.
 function reiniciarCriativos() { if (!S.prontos.length && S.versao === 'C1') return; S.prontos = []; evitarTrechos(null); setVersao('C1'); renderProntos(); }
-dropZone('dropNarr2', $('narrFiles2'), files => {
+function guardarNarr2(files) {
   S.narr2Files = files; const nome = files.length > 1 ? `${files.length} arquivos` : files[0].name;
   $('narr2Txt').textContent = `2º roteiro (C2): ${nome} · trocar arquivo`; $('dropNarr2').classList.add('has');
   status('stNarr2', 'Segundo roteiro guardado. O "Fazer tudo" grava o C1 e depois o C2, cada um com os seus takes.', 'ok'); renderProntos();
-});
+}
+dropZone('dropNarr2', $('narrFiles2'), guardarNarr2);
 function trechosDoPlano() {
   const porVideo = {}, shots = [];
   for (const p of S.plan) if (p && !p.faltou) { (porVideo[p.videoId] = porVideo[p.videoId] || []).push([p.in, p.out]); shots.push(p.shotId); }
@@ -401,7 +453,7 @@ $('btnReprocess').addEventListener('click', () => S.narrFiles && useNarrationFil
 async function useNarrationFiles(files, origem, gerada, sameAudio = false) {
   S.narrFiles = files; S.narrOrigem = origem; S.narrGerada = gerada; stepState('s1', 'work'); prog('pNarr', 0.92);
   try {
-    S.narration = await buildNarration(files, { compactar: $('tirarPausas').checked, pausaMinMs: +$('pausaMin').value || 200, respiroMs: +$('respiro').value || 90, velocidade: +$('velocidade').value }, m => status('stNarr', m));
+    S.narration = await buildNarration(files, { compactar: $('tirarPausas').checked, pausaMinMs: +$('pausaMin').value || 150, respiroMs: +$('respiro').value || 80, velocidade: +$('velocidade').value }, m => status('stNarr', m));
     S.pausasTiradas = S.narration.pausas || null;
   } catch (e) { stepState('s1', 'err'); status('stNarr', 'Não consegui ler o áudio: ' + e.message, 'err'); throw e; }
   narracaoPronta(origem, gerada, sameAudio); updateProj();
@@ -412,7 +464,7 @@ async function useNarrationFiles(files, origem, gerada, sameAudio = false) {
 function narracaoPronta(origem, gerada, sameAudio, rotulo = '') {
   $('narrPlayer').src = URL.createObjectURL(encodeWav(S.narration.samples, S.narration.sampleRate)); $('narrPlayer').hidden = false;
   if (!rotulo) { $('narrDropTxt').textContent = gerada ? 'Narração gerada no ElevenLabs' : `${origem} · trocar arquivo`; $('dropNarr').classList.add('has'); }
-  const pz = S.pausasTiradas && !rotulo ? (S.pausasTiradas.seg >= 0.05 ? ` Tirei ${num(S.pausasTiradas.seg, 1)} s de pausa entre as frases.` : ' Não havia pausa longa para tirar.') : '';
+  const pz = S.pausasTiradas && !rotulo ? (S.pausasTiradas.seg >= 0.05 ? ` Tirei ${num(S.pausasTiradas.seg, 1)} s de pausa (${S.pausasTiradas.n} pausas); a maior que ficou tem ${S.pausasTiradas.maior} ms.` : ' Não havia pausa longa para tirar.') : '';
   prog('pNarr', 1); status('stNarr', `Narração pronta: ${num(S.narration.duration)} s · ${rotulo || origem}.${pz}`, 'ok');
   { const pk = picoDb(S.narration.samples); const regs = speechRegions(S.narration.samples, S.narration.sampleRate, { minSilMs: 150 }); const voz = regs.reduce((a, [x, y]) => a + y - x, 0);
     $('narrInfo').innerHTML = `<dt>Duração</dt><dd>${num(S.narration.duration, 2)} s</dd><dt>Fala</dt><dd>${num(voz, 1)} s de voz · ${regs.length} trechos</dd><dt>Pico</dt><dd>${num(pk, 1)} dBFS</dd><dt>Origem</dt><dd>${esc(gerada ? 'ElevenLabs' : origem)}</dd>${S.narrFiles ? `<dt>Arquivos</dt><dd>${S.narrFiles.length}</dd>` : ""}`;
@@ -807,9 +859,11 @@ var visaoBusy = null;
 async function qwenPasso() {
   S.qwenInfo = '';
   if (!$('usarQwen').checked) { status('stQwen', ''); return; }
+  // o Qwen só serve para achar o take do kit: se a legenda já existe e não fala de kit nem de quantidade, não roda
+  if (S.blocks.length && !S.blocks.some(b => pedidoDe(b.text).q)) { status('stQwen', 'O roteiro não fala de kit nem de quantidade de peças: o Qwen não é necessário neste criativo.'); return; }
   try {
     const r = await analisarComQwen(S.videos, { onStep: m => status('stQwen', m), onProgress: f => prog('pVid', f) });
-    S.qwenInfo = `O Qwen conferiu ${r.n} takes em ${r.seg > 90 ? num(r.seg / 60, 1) + ' min' : Math.round(r.seg) + ' s'}: ${r.kits} com várias peças na mão.`;
+    S.qwenInfo = r.total ? `O Qwen conferiu os ${r.n} takes que podiam ser do kit${r.seg >= 1 ? ` em ${r.seg > 90 ? num(r.seg / 60, 1) + ' min' : Math.round(r.seg) + ' s'}` : ''}: ${r.kits} mostram várias peças juntas.` : 'Nenhum take com peça na mão para o Qwen conferir.';
     status('stQwen', S.qwenInfo, 'ok');
   } catch (e) {
     const m = String(e && e.message || e);
