@@ -1,30 +1,32 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=42';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=42';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=42';
-import { Montagem, ligarFora } from './podcast-ui.js?v=42';
-import * as asr from './asr.js?v=42';
-import * as ui from './ui.js?v=42';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=42';
-import { marcarTextos } from './textos.js?v=42';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=42';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=42';
-import { analisarComQwen } from './qwen.js?v=42';
-import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=42';
-import * as el from './eleven.js?v=42';
-import * as gem from './gemini.js?v=42';
-import { promptRoteiros, lerRoteiros } from './roteiros.js?v=42';
-import { renderVideo, stickerTimeline, framingFor } from './render.js?v=42';
-import { valorPorMenos } from './mov.js?v=42';
-import { Preview } from './preview.js?v=42';
-import { renderTimeline, setPlayhead } from './timeline.js?v=42';
-import { makeZip } from './zip.js?v=42';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=43';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=43';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=43';
+import { Montagem, ligarFora } from './podcast-ui.js?v=43';
+import * as PM from './podcast.js?v=43';
+import { toMono, resample } from './audio.js?v=43';
+import * as asr from './asr.js?v=43';
+import * as ui from './ui.js?v=43';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=43';
+import { marcarTextos } from './textos.js?v=43';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=43';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=43';
+import { analisarComQwen } from './qwen.js?v=43';
+import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=43';
+import * as el from './eleven.js?v=43';
+import * as gem from './gemini.js?v=43';
+import { promptRoteiros, lerRoteiros } from './roteiros.js?v=43';
+import { renderVideo, stickerTimeline, framingFor } from './render.js?v=43';
+import { valorPorMenos } from './mov.js?v=43';
+import { Preview } from './preview.js?v=43';
+import { renderTimeline, setPlayhead } from './timeline.js?v=43';
+import { makeZip } from './zip.js?v=43';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const num = (t, d = 2) => (Math.round(t * 10 ** d) / 10 ** d).toFixed(d).replace('.', ',');
 const S = { publico: 'M', versao: 'C1', narrFiles: null, narrOrigem: '', narrGerada: false, narration: null, words: null, transcript: '', legSrc: '', blocksManual: false,
-  blocks: [], videos: [], slots: [], plan: [], render: null, offer: null, selK: -1, selB: -1, music: null, lastGen: null, narr2Files: null, prontos: [] };
+  blocks: [], videos: [], slots: [], plan: [], render: null, offer: null, selK: -1, selB: -1, music: null, lastGen: null, fila: [], rotExtras: [], prontos: [] };
 window.__estudio = S; // ajuda a testar/depurar
 
 // ---------- interface: avisos, progresso, etapas ----------
@@ -108,11 +110,11 @@ $('btnTema').addEventListener('click', () => {
 });
 
 // ---------- persistência leve (texto e ajustes; arquivos não ficam salvos) ----------
-const FIELDS = ['produto', 'roteiro', 'roteiro2', 'rtBrief', 'gTag', 'maxChars', 'advMs', 'preMs', 'postMs', 'minDurMs', 'pausaMin', 'respiro', 'velocidade', 'preco', 'desconto', 'porMenos', 'ofTop', 'ofBig', 'ritmo', 'musVol', 'modelo', 'fps', 'descQuando'];
+const FIELDS = ['produto', 'roteiro', 'rtBrief', 'gTag', 'maxChars', 'advMs', 'preMs', 'postMs', 'minDurMs', 'pausaMin', 'respiro', 'velocidade', 'preco', 'desconto', 'porMenos', 'ofTop', 'ofBig', 'ritmo', 'musVol', 'modelo', 'fps', 'descQuando'];
 const manual = new Set(); // ajustes que a pessoa fez à mão (não sobrescrevo)
 function save() {
   try {
-    const o = { migr10: true, migr31: true, migr36: true, migr40: true, tirarPausas: $('tirarPausas').checked, usarQwen: $('usarQwen').checked, roteiros: S.roteiros || [], legModo: S.legModo, blocosColados: S.legModo === 'colar' ? $('blocos').value : '', publico: S.publico, versao: S.versao, legenda: segVal('legenda'), paleta: segVal('paleta'), quemAnalisa: segVal('quemAnalisa'), enquadrar: segVal('enquadrar'), cortarSil: $('cortarSil').checked, modeloAsr: $('modeloAsr').value, motorVoz: S.motorVoz || 'gemini', gVoz: $('gVoz') ? $('gVoz').value : '', gModelo: $('gModelo') ? $('gModelo').value : '', gEstilo: $('gEstilo') ? $('gEstilo').value : '', compactar: $('compactar').checked, cta: $('cta').checked, descOn: $('descOn').checked, moldura: $('moldura').checked, autoTag: $('autoTag').checked, voz: $('voz').value, tab: narrTab, manual: [...manual], lastGen: S.lastGen };
+    const o = { migr10: true, migr31: true, migr36: true, migr40: true, tirarPausas: $('tirarPausas').checked, usarQwen: $('usarQwen').checked, pedacos: $('pedacos').checked, roteiros: S.roteiros || [], rotExtras: S.rotExtras || [], legModo: S.legModo, blocosColados: S.legModo === 'colar' ? $('blocos').value : '', publico: S.publico, versao: S.versao, legenda: segVal('legenda'), paleta: segVal('paleta'), quemAnalisa: segVal('quemAnalisa'), enquadrar: segVal('enquadrar'), cortarSil: $('cortarSil').checked, modeloAsr: $('modeloAsr').value, motorVoz: S.motorVoz || 'gemini', gVoz: $('gVoz') ? $('gVoz').value : '', gModelo: $('gModelo') ? $('gModelo').value : '', gEstilo: $('gEstilo') ? $('gEstilo').value : '', compactar: $('compactar').checked, cta: $('cta').checked, descOn: $('descOn').checked, moldura: $('moldura').checked, autoTag: $('autoTag').checked, voz: $('voz').value, tab: narrTab, manual: [...manual], lastGen: S.lastGen };
     for (const f of FIELDS) o[f] = $(f).value;
     localStorage.setItem('estudio-v3', JSON.stringify(o));
   } catch {}
@@ -123,7 +125,7 @@ function load() {
   for (const f of FIELDS) if (o[f] !== undefined && $(f)) $(f).value = o[f];
   if (!o.migr31) $('ritmo').value = 'auto'; // versão 31: corte por palavra, no ritmo medido nos 22 criativos (pelo tipo de peça)
   $('tirarPausas').checked = o.migr36 ? o.tirarPausas !== false : true; $('compactar').checked = $('tirarPausas').checked; if (!o.migr40) { $('pausaMin').value = 150; $('respiro').value = 80; }
-  $('cta').checked = o.cta !== false; if (o.descOn !== undefined) $('descOn').checked = !!o.descOn; descTxt(); $('moldura').checked = !!o.moldura; $('autoTag').checked = o.autoTag !== false; $('usarQwen').checked = !!o.usarQwen; S.roteiros = Array.isArray(o.roteiros) ? o.roteiros : []; if (S.roteiros.length) { renderRoteiros(); $('rtBox').open = true; }
+  $('cta').checked = o.cta !== false; if (o.descOn !== undefined) $('descOn').checked = !!o.descOn; descTxt(); $('moldura').checked = !!o.moldura; $('autoTag').checked = o.autoTag !== false; $('usarQwen').checked = !!o.usarQwen; S.roteiros = Array.isArray(o.roteiros) ? o.roteiros : []; if (S.roteiros.length) { renderRoteiros(); $('rtBox').open = true; } S.rotExtras = Array.isArray(o.rotExtras) ? o.rotExtras : []; renderRotExtras(); $('pedacos').checked = !!o.pedacos;
   (o.manual || []).forEach(m => manual.add(m));
   S.lastGen = o.lastGen || null;
   if (o.legModo === 'colar') { $('blocos').value = o.blocosColados || ''; }
@@ -179,7 +181,7 @@ function setPublico(v, user) {
 segInit('publico', (v, user) => setPublico(v, user));
 function setVersao(v) {
   S.versao = v; segSet('versaoSeg', v);
-  if (!manual.has('legenda')) segSet('legenda', v === 'C2' ? 'caixa_alta' : 'mov');
+  if (!manual.has('legenda')) segSet('legenda', (+String(v).slice(1) || 1) % 2 === 0 ? 'caixa_alta' : 'mov');
   updateProj(); schedulePreview();
 }
 segInit('versaoSeg', v => setVersao(v));
@@ -259,13 +261,14 @@ async function generateNarration() {
     try {
       const voz = $('gVoz').value;
       const cfg = { voz, modelo: $('gModelo').value, estilo: $('gEstilo').value, tag: $('gTag').value };
-      const text2 = $('roteiro2').value.trim();
-      const r = await gem.generate({ texto: text, ...cfg }, (m, f) => { status('stNarr', (text2 ? 'C1: ' : '') + m); prog('pNarr', f * (text2 ? 0.45 : 0.9)); });
-      let r2 = null, erro2 = '';
-      if (text2) { try { r2 = await gem.generate({ texto: text2, ...cfg }, (m, f) => { status('stNarr', 'C2: ' + m); prog('pNarr', 0.45 + f * 0.45); }); } catch (e) { erro2 = gem.errorText(e); } }
+      const extras = rotExtrasTexto(), tot = 1 + extras.length;
+      const r = await gem.generate({ texto: text, ...cfg }, (m, f) => { status('stNarr', (extras.length ? 'C1: ' : '') + m); prog('pNarr', f * 0.9 / tot); });
+      const outros = [], erros = [];
+      for (let k = 0; k < extras.length; k++) { try { const rk = await gem.generate({ texto: extras[k], ...cfg }, (m, f) => { status('stNarr', `C${k + 2}: ` + m); prog('pNarr', (k + 1 + f) * 0.9 / tot); });
+          outros.push({ files: [new File([rk.bytes], `narracao_c${k + 2}_gemini_${voz}.wav`, { type: rk.type })], nome: `Roteiro ${k + 2} · Gemini ${voz}` }); } catch (e) { erros.push(`C${k + 2}: ${gem.errorText(e)}`); } }
+      reiniciarCriativos(); setFila(outros);
       await useNarrationFiles([new File([r.bytes], `narracao_gemini_${voz}.wav`, { type: r.type })], `Gemini TTS · ${voz}`, true);
-      if (r2) guardarNarr2([new File([r2.bytes], `narracao_c2_gemini_${voz}.wav`, { type: r2.type })]);
-      else if (erro2) status('stNarr2', 'A voz do C1 saiu, a do C2 não: ' + erro2 + ' Clique em "Gerar narração" de novo para tentar.', 'warn');
+      if (erros.length) status('stNarr2', 'Nem todas as vozes saíram. ' + erros.join(' ') + ' Clique em "Gerar narração" de novo para tentar.', 'warn');
     } catch (e) { stepState('s1', 'err'); status('stNarr', gem.errorText(e), 'err'); prog('pNarr', 0); throw e; }
     finally { genBusy = false; genEstado(); }
     return;
@@ -274,11 +277,12 @@ async function generateNarration() {
     const r = await el.generate({ text, voice_id: $('voz').value, model_id: $('modelo').value }, (m, f) => { status('stNarr', m); prog('pNarr', f * 0.9); });
     S.lastGen = { flow_id: r.flow_id, generation_id: r.generation_id, voz: $('voz').selectedOptions[0]?.textContent.replace(' (padrão)', '') || '', quando: Date.now() }; save();
     $('btnGenLast').hidden = !r.flow_id;
-    const text2 = $('roteiro2').value.trim(); let r2 = null, erro2 = '';
-    if (text2) { try { r2 = await el.generate({ text: text2, voice_id: $('voz').value, model_id: $('modelo').value }, (m, f) => { status('stNarr', 'C2: ' + m); prog('pNarr', 0.5 + f * 0.4); }); } catch (e) { erro2 = el.errorText(e); } }
+    const extras = rotExtrasTexto(), outros = [], erros = [];
+    for (let k = 0; k < extras.length; k++) { try { const rk = await el.generate({ text: extras[k], voice_id: $('voz').value, model_id: $('modelo').value }, (m, f) => { status('stNarr', `C${k + 2}: ` + m); prog('pNarr', 0.5 + (k + f) * 0.4 / extras.length); });
+        outros.push({ files: [new File([rk.bytes], `narracao_c${k + 2}_elevenlabs.${rk.ext}`, { type: rk.type })], nome: `Roteiro ${k + 2} · ElevenLabs` }); } catch (e) { erros.push(`C${k + 2}: ${el.errorText(e)}`); } }
+    reiniciarCriativos(); setFila(outros);
     await useNarrationFiles([new File([r.bytes], `narracao_elevenlabs.${r.ext}`, { type: r.type })], `ElevenLabs · ${S.lastGen.voz}${r.credits ? ` · ${r.credits} créditos` : ''}`, true);
-    if (r2) guardarNarr2([new File([r2.bytes], `narracao_c2_elevenlabs.${r2.ext}`, { type: r2.type })]);
-    else if (erro2) status('stNarr2', 'A voz do C1 saiu, a do C2 não: ' + erro2, 'warn');
+    if (erros.length) status('stNarr2', 'Nem todas as vozes saíram. ' + erros.join(' '), 'warn');
   } catch (e) { stepState('s1', 'err'); status('stNarr', el.errorText(e), 'err'); prog('pNarr', 0); throw e; }
   finally { genBusy = false; $('btnGen').disabled = false; $('btnGenLast').disabled = false; }
 }
@@ -289,17 +293,24 @@ function renderRoteiros() {
   const L = S.roteiros || []; const box = $('rtLista');
   box.innerHTML = L.map((r, i) => `<div class="rt-card" data-i="${i}"><div class="rt-top"><b>${i + 1}. ${esc(r.angulo || 'Versão ' + (i + 1))}</b><span class="mute sm" data-st></span></div>
     <textarea class="rt-txt" aria-label="Roteiro ${i + 1}">${esc(r.texto)}</textarea>
-    <div class="row mt4"><button class="btn sm${r.uso === 1 ? ' pri' : ''}" type="button" data-usar="1">${r.uso === 1 ? 'Está no C1' : 'Usar no C1'}</button><button class="btn sm${r.uso === 2 ? ' pri' : ''}" type="button" data-usar="2">${r.uso === 2 ? 'Está no C2' : 'Usar no C2'}</button></div></div>`).join('');
+    <div class="row mt4"><button class="btn sm" type="button" data-usar>Usar este roteiro em um criativo</button></div></div>`).join('');
   box.querySelectorAll('.rt-card').forEach(c => { const i = +c.dataset.i, ta = c.querySelector('textarea'); const st = () => { c.querySelector('[data-st]').textContent = `${palavras(ta.value)} palavras · cerca de ${num(palavras(ta.value) / 3.45, 0)} s`; }; st();
-    ta.addEventListener('input', () => { L[i].texto = ta.value; st(); if (L[i].uso === 1) { $('roteiro').value = ta.value; rotStats(); } if (L[i].uso === 2) $('roteiro2').value = ta.value; save(); }); });
+    ta.addEventListener('input', () => { L[i].texto = ta.value; st(); save(); }); });
 }
-function usarRoteiro(i, qual) {
-  const L = S.roteiros || []; if (!L[i]) return;
-  L.forEach((r, j) => { if (r.uso === qual) r.uso = 0; if (j === i) r.uso = qual; });
-  if (qual === 1) { $('roteiro').value = L[i].texto; rotStats(); } else $('roteiro2').value = L[i].texto;
-  save(); renderRoteiros();
+// os roteiros dos outros criativos (o 1º é o campo "Roteiro 1")
+function rotExtrasTexto() { return (S.rotExtras || []).map(t => String(t || '').trim()).filter(Boolean); }
+function renderRotExtras() {
+  const box = $('rotExtras'); const L = S.rotExtras || [];
+  box.innerHTML = L.map((t, k) => `<div class="rot-x" data-k="${k}"><div class="rt-top"><label for="rotX${k}">Roteiro ${k + 2} <span class="mute">(criativo C${k + 2})</span></label><button class="btn sm" type="button" data-tira aria-label="Tirar o roteiro ${k + 2}">Tirar</button></div><textarea id="rotX${k}" class="short">${esc(t)}</textarea></div>`).join('');
+  box.querySelectorAll('.rot-x').forEach(d => { const k = +d.dataset.k; d.querySelector('textarea').addEventListener('input', e => { S.rotExtras[k] = e.target.value; save(); }); });
 }
-$('rtLista').addEventListener('click', e => { const b = e.target.closest('[data-usar]'); if (b) usarRoteiro(+b.closest('.rt-card').dataset.i, +b.dataset.usar); });
+function porRoteiro(texto) { // no primeiro lugar vago: Roteiro 1, depois um novo
+  if (!$('roteiro').value.trim()) { $('roteiro').value = texto; rotStats(); } else { (S.rotExtras = S.rotExtras || []).push(texto); renderRotExtras(); }
+  save();
+}
+$('rotExtras').addEventListener('click', e => { const b = e.target.closest('[data-tira]'); if (!b) return; S.rotExtras.splice(+b.closest('.rot-x').dataset.k, 1); renderRotExtras(); save(); });
+$('btnMaisRot').addEventListener('click', () => { (S.rotExtras = S.rotExtras || []).push(''); renderRotExtras(); const t = $('rotX' + (S.rotExtras.length - 1)); if (t) t.focus(); });
+$('rtLista').addEventListener('click', e => { const b = e.target.closest('[data-usar]'); if (!b) return; const r = (S.roteiros || [])[+b.closest('.rt-card').dataset.i]; if (!r) return; porRoteiro(r.texto); toast(`Roteiro adicionado: agora são ${1 + rotExtrasTexto().length} criativo${rotExtrasTexto().length ? 's' : ''}.`, 'ok'); });
 $('btnRoteiros').addEventListener('click', async () => {
   const brief = $('rtBrief').value.trim(), base = $('roteiro').value.trim();
   if (brief.length < 15 && base.length < 40) { status('stRot', 'Descreva o produto e a oferta (material, kit, preço, detalhes, tamanhos) para eu criar os roteiros.', 'warn'); $('rtBrief').focus(); return; }
@@ -311,11 +322,11 @@ $('btnRoteiros').addEventListener('click', async () => {
       const sample = await getSample(); if (!sample) { const e = new Error('Para criar roteiros, abra o estúdio no site (com a chave do Gemini) ou dentro do Claude.'); e.code = 'sem_motor'; throw e; }
       status('stRot', 'Criando os roteiros com o Claude…'); L = lerRoteiros(await sample.json(promptRoteiros(ped), { modelTier: 'default' })).slice(0, ped.n); }
     if (!L.length) throw new Error('vieram vazios');
-    S.roteiros = L.map(r => ({ ...r, uso: 0 }));
-    // sem roteiro escrito ainda: a 1ª versão vai para o C1 e a 2ª para o C2 (dá para trocar nos botões)
-    if (!base) { S.roteiros[0].uso = 1; $('roteiro').value = S.roteiros[0].texto; rotStats(); if (S.roteiros[1] && !$('roteiro2').value.trim()) { S.roteiros[1].uso = 2; $('roteiro2').value = S.roteiros[1].texto; } }
+    S.roteiros = L.map(r => ({ ...r }));
+    // sem roteiro escrito ainda: cada versão pedida já vira um criativo (Roteiro 1, 2, 3…); dá para tirar ou editar
+    if (!base && !rotExtrasTexto().length) { $('roteiro').value = L[0].texto; rotStats(); S.rotExtras = L.slice(1).map(r => r.texto); renderRotExtras(); S.roteiros = []; }
     renderRoteiros(); save();
-    status('stRot', `${L.length} roteiros criados. Edite o que quiser, escolha o do C1 e o do C2 e clique em "Gerar narração".`, 'ok');
+    status('stRot', S.roteiros.length ? `${L.length} versões criadas. Use as que quiser nos criativos e clique em "Gerar narração".` : `${L.length} roteiros criados: cada um é um criativo (C1 a C${L.length}). Edite ou tire o que quiser e clique em "Gerar narração".`, 'ok');
   } catch (e) { status('stRot', e && e.code === 'sem_motor' ? e.message : geminiOk ? gem.errorText(e).replace('não gerou a voz', 'não criou os roteiros') : 'O Claude não criou os roteiros: ' + errorText(e), 'err'); }
   finally { $('btnRoteiros').disabled = false; }
 });
@@ -344,8 +355,8 @@ $('btnGenLast').addEventListener('click', async () => {
 const cortarSil = () => $('cortarSil').checked;
 function setModoAudio(v) {
   segSet('modoAudio', v); $('cortarSil').checked = v === 'takes';
-  if (!(S.narration && S.narrFiles)) $('narrDropTxt').textContent = 'Solte a narração aqui ou clique para escolher';
-  $('narrDropDica').textContent = 'MP3, WAV ou M4A. Pode ser um arquivo só ou vários pedaços (entram em ordem de nome).';
+  if (!(S.narration && S.narrFiles)) $('narrDropTxt').textContent = 'Solte os áudios aqui ou clique para escolher';
+  $('narrDropDica').textContent = 'MP3, WAV ou M4A. Mande quantos quiser: cada áudio vira um criativo e a transcrição começa sozinha.';
   $('montagem').hidden = v !== 'takes' || !mt.takes.length;
 }
 const roteiroAtual = () => $('mtRoteiro').value.trim() || $('roteiro').value.trim() || blockLines().join(' ');
@@ -364,8 +375,8 @@ $('cortarSil').addEventListener('change', async () => {
   if (on && S.narrFiles && S.narrFiles.length && !mt.takes.length) mt.adicionar(S.narrFiles).catch(e => toast('Não consegui recortar: ' + e.message, 'err'));
   else if (!on && S.narrFiles && S.narrFiles.length && mt.takes.length) useNarrationFiles(S.narrFiles, S.narrOrigem, false).catch(() => {});
 });
-async function useNarrationMix(r) {
-  if ((S.plan.length || (S.blocks.length && S.blocksManual === false)) && !(await ui.confirmar({ titulo: 'Trocar a narração?', texto: `A legenda encaixada${S.plan.length ? ' e a seleção dos takes' : ''} da narração atual ${S.plan.length ? 'serão refeitas' : 'será refeita'} com a montagem nova.`, ok: 'Usar a montagem' }))) return;
+async function useNarrationMix(r, { quieto = false } = {}) {
+  if (!quieto && (S.plan.length || (S.blocks.length && S.blocksManual === false)) && !(await ui.confirmar({ titulo: 'Trocar a narração?', texto: `A legenda encaixada${S.plan.length ? ' e a seleção dos takes' : ''} da narração atual ${S.plan.length ? 'serão refeitas' : 'será refeita'} com a montagem nova.`, ok: 'Usar a montagem' }))) return;
   let x = r.samples, words = r.words;
   const vel = +$('velocidade').value;
   if (Math.abs(vel - 1) > 0.005) { // velocidade das configurações: acelera sem mudar o tom, e as palavras acompanham
@@ -376,26 +387,38 @@ async function useNarrationMix(r) {
   S.narrFiles = null; S.narrOrigem = `montagem de ${r.takes} takes`; S.narrGerada = false;
   narracaoPronta(S.narrOrigem, false, false, `Montagem de ${r.takes} takes · ${isFinite(r.lufs) ? num(r.lufs, 1) + ' LUFS' : 'volume original'}`);
   if (words && words.length) { S.words = words; S.transcript = words.map(w => String(w.word).trim()).join(' ').replace(/\s+/g, ' ').trim(); }
+  if (quieto) return;
   status('mtStatus', `Narração montada enviada para a legenda${words ? ' (já com o tempo de cada palavra, transcrito take a take)' : ''}.`, 'ok');
   if (!pipeRunning) { go('s2', true); alignNow().catch(() => {}); }
 }
-dropZone('dropNarr', $('narrFiles'), async files => {
-  if (cortarSil()) { S.narrFiles = files; S.narrOrigem = files.length > 1 ? `${files.length} arquivos` : files[0].name; mt.adicionar(files).catch(e => toast('Não consegui recortar os silêncios: ' + e.message, 'err')); return; }
+dropZone('dropNarr', $('narrFiles'), async todos => {
+  // cada arquivo é um criativo (C1, C2, C3…), em ordem de nome; com "pedaços" marcado, todos formam uma narração só
+  const ord = [...todos].sort((a, b) => a.name.localeCompare(b.name, 'pt', { numeric: true }));
+  const juntos = $('pedacos').checked || ord.length === 1, files = juntos ? ord : [ord[0]];
+  const resto = juntos ? [] : ord.slice(1).map(f => ({ files: [f], nome: f.name }));
+  if (cortarSil()) { reiniciarCriativos(); S.narration = null; S.narrFiles = files; S.narrOrigem = files.length > 1 ? `${files.length} arquivos` : files[0].name; setFila(resto); if (!$('pedacos').checked) { mt.takes = []; mt.sel = null; } mt.adicionar(files).catch(e => toast('Não consegui recortar os silêncios: ' + e.message, 'err')); return; }
   // trocar a narração refaz a legenda e a seleção: confirma antes (não dá para desfazer)
   if ((S.plan.length || (S.blocks.length && S.blocksManual === false)) && !(await ui.confirmar({ titulo: 'Trocar a narração?', texto: `A legenda encaixada${S.plan.length ? ' e a seleção dos takes' : ''} deste áudio ${S.plan.length ? 'serão refeitas' : 'será refeita'} para o novo áudio. Os vídeos e os blocos colados ficam.`, ok: 'Trocar a narração' }))) return;
-  reiniciarCriativos();
-  useNarrationFiles(files, files.length > 1 ? `${files.length} arquivos` : files[0].name, false).catch(() => {});
+  reiniciarCriativos(); S.narrOrigem = files.length > 1 ? `${files.length} arquivos` : files[0].name; setFila(resto);
+  useNarrationFiles(files, S.narrOrigem, false).catch(() => {});
 });
 // ---------- dois criativos do mesmo produto (C1 e C2) ----------
 // O 2º roteiro fica guardado; depois que o C1 é gravado, o estúdio guarda o vídeo dele, troca a narração pela do
 // 2º roteiro, transcreve, escolhe os takes SEM os trechos que o C1 usou e grava o C2.
 function reiniciarCriativos() { if (!S.prontos.length && S.versao === 'C1') return; S.prontos = []; evitarTrechos(null); setVersao('C1'); renderProntos(); }
-function guardarNarr2(files) {
-  S.narr2Files = files; const nome = files.length > 1 ? `${files.length} arquivos` : files[0].name;
-  $('narr2Txt').textContent = `2º roteiro (C2): ${nome} · trocar arquivo`; $('dropNarr2').classList.add('has');
-  status('stNarr2', 'Segundo roteiro guardado. O "Fazer tudo" grava o C1 e depois o C2, cada um com os seus takes.', 'ok'); renderProntos();
+// A leva: o 1º áudio é a narração aberta (C1); os outros esperam na fila e viram C2, C3…
+function setFila(itens) { S.fila = itens || []; renderFila(); renderProntos(); }
+function renderFila() {
+  const box = $('filaBox'); if (!box) return; const n = 1 + S.fila.length;
+  box.hidden = !S.fila.length; if (!S.fila.length) { status('stNarr2', ''); return; }
+  $('filaTit').textContent = `${n} criativos nesta leva`;
+  if (!S.narrGerada) $('narrDropTxt').textContent = `${n} áudios enviados · trocar`;
+  $('filaLista').innerHTML = [`<li><b>C1</b><span>${esc(S.narrOrigem || 'narração aberta')}</span><em class="mute sm">aberta agora</em></li>`]
+    .concat(S.fila.map((it, k) => `<li><b>C${k + 2}</b><span>${esc(it.nome)}</span><button class="btn sm" type="button" data-fila="${k}" aria-label="Tirar o C${k + 2} da leva">Tirar</button></li>`)).join('');
+  status('stNarr2', `O "Fazer tudo" grava os ${n} criativos em sequência, cada um com os seus takes.`, 'ok');
 }
-dropZone('dropNarr2', $('narrFiles2'), guardarNarr2);
+$('filaLista').addEventListener('click', e => { const b = e.target.closest('[data-fila]'); if (!b || pipeRunning) return; S.fila.splice(+b.dataset.fila, 1); setFila(S.fila); });
+$('pedacos').addEventListener('change', save);
 function trechosDoPlano() {
   const porVideo = {}, shots = [];
   for (const p of S.plan) if (p && !p.faltou) { (porVideo[p.videoId] = porVideo[p.videoId] || []).push([p.in, p.out]); shots.push(p.shotId); }
@@ -404,51 +427,70 @@ function trechosDoPlano() {
 async function guardarCriativo() {
   if (!S.render) throw new Error('grave o vídeo primeiro');
   const item = { versao: S.versao, nome: slug(), mp4: S.render.blob, pacote: await packFiles(), dur: S.narration.duration, takes: S.slots.length, origem: S.narrOrigem, ...trechosDoPlano() };
-  S.prontos = S.prontos.filter(x => x.versao !== item.versao).concat([item]).sort((a, b) => a.versao.localeCompare(b.versao)); renderProntos();
+  S.prontos = S.prontos.filter(x => x.versao !== item.versao).concat([item]).sort((a, b) => (+a.versao.slice(1) || 0) - (+b.versao.slice(1) || 0)); renderProntos();
   return item;
 }
 // quantos takes deste plano encostam num trecho do outro criativo (o esperado é zero)
 function repetidosEntreCriativos(outro) {
   let n = 0; for (const p of S.plan) if (p && !p.faltou && (outro.porVideo[p.videoId] || []).some(([a, b]) => p.in < b - 0.02 && p.out > a + 0.02)) n++; return n;
 }
-async function abrirSegundo() {
-  const c1 = S.prontos.find(x => x.versao === 'C1'); if (!c1) throw new Error('grave o C1 primeiro');
-  if (!S.narr2Files) throw new Error('envie o áudio do 2º roteiro na etapa 1');
-  evitarTrechos(c1.porVideo, c1.shots); hist.limpar(); setVersao('C2');
-  if (S.legModo === 'colar') setLegModo('transcrever'); $('blocos').value = ''; S.blocksManual = false;
-  const f = S.narr2Files; await useNarrationFiles(f, f.length > 1 ? `${f.length} arquivos` : f[0].name, false);
+// tudo o que os criativos já gravados usaram (para o próximo não repetir)
+function usadoAteAqui() {
+  const porVideo = {}, shots = [];
+  for (const c of S.prontos) { for (const [v, L] of Object.entries(c.porVideo || {})) (porVideo[v] = porVideo[v] || []).push(...L); shots.push(...(c.shots || [])); }
+  return { porVideo, shots };
 }
-async function planSegundo() {
+function numVersao() { return +String(S.versao).slice(1) || 1; }
+// abre o próximo criativo da leva: troca a narração pela do item k da fila (C2 = k 0)
+async function abrirProximo(k) {
+  const it = S.fila[k]; if (!it) throw new Error('não há mais áudio na leva');
+  if (!S.prontos.length) throw new Error('grave o criativo anterior primeiro');
+  const u = usadoAteAqui(); evitarTrechos(u.porVideo, u.shots); hist.limpar(); setVersao('C' + (k + 2));
+  if (S.legModo === 'colar') setLegModo('transcrever'); $('blocos').value = ''; S.blocksManual = false;
+  const f = it.files;
+  if (cortarSil()) { // mesmo tratamento da montagem (partes nas pausas + atropelamento escolhido), sem abrir a linha do tempo
+    status('stNarr', `Recortando os silêncios do C${k + 2}…`);
+    const partes = []; for (const arq of f) { const ab = await decodeFile(arq); let x = toMono(ab); if (ab.sampleRate !== PM.SR) x = await resample(x, ab.sampleRate, PM.SR); const ps = x.length / PM.SR >= 6 ? PM.dividirNasPausas(x) : [[0, x.length]]; for (const [a, b] of ps) partes.push({ p: PM.prepararTake(x.slice(a, b), mt.cfg), ativo: true, parteDe: ps.length > 2 ? arq.name : null }); }
+    const mix = PM.mixar(partes, mt.cfg);
+    await useNarrationMix({ samples: mix.y, sampleRate: PM.SR, words: null, takes: partes.length, lufs: mix.lufs }, { quieto: true }); S.narrOrigem = it.nome;
+  } else await useNarrationFiles(f, it.nome, false, false, true);
+}
+async function planProximo() {
   await planBest();
-  const c1 = S.prontos.find(x => x.versao === 'C1'); S.c2Repetiu = 0; if (!c1) return;
+  const u = usadoAteAqui(); S.repPor = S.repPor || {}; S.repPor[S.versao] = 0; if (!S.prontos.length) return;
   const falt = S.plan.filter(p => !p || p.faltou).length;
-  if (falt) { // faltou imagem sem os trechos do C1: libera os trechos (o take do C1 continua perdendo pontos)
-    evitarTrechos(null, c1.shots); await planBest(); S.c2Repetiu = repetidosEntreCriativos(c1);
+  if (falt) { // faltou imagem sem os trechos já usados: libera os trechos (o take usado continua perdendo pontos)
+    evitarTrechos(null, u.shots); await planBest(); S.repPor[S.versao] = repetidosEntreCriativos(u);
   }
+}
+function fraseDaLeva() {
+  const n = S.prontos.length, rep = Object.values(S.repPor || {}).reduce((a, b) => a + b, 0);
+  return `${n} criativos prontos (C1 a C${n}). ` + (rep ? `${rep} take${rep > 1 ? 's' : ''} ${rep > 1 ? 'usam' : 'usa'} um trecho que também está em outro criativo, porque faltou imagem diferente.` : 'Nenhum trecho de vídeo se repete entre eles.') + ' Baixe todos na etapa Exportar.';
 }
 function renderProntos() {
   const box = $('prontos'); if (!box) return;
   box.hidden = !S.prontos.length;
   box.innerHTML = S.prontos.map((x, i) => `<div class="pr"><b>${esc(x.versao)} · ${num(x.dur, 1)} s · ${x.takes} takes</b><small class="mute">${esc(x.origem || '')}</small><button class="btn sm pri" data-pr="${i}" data-q="mp4">Baixar MP4</button><button class="btn sm" data-pr="${i}" data-q="pacote">Pacote (.zip)</button></div>`).join('');
-  $('c2Box').hidden = !(S.narr2Files && S.versao === 'C1' && S.render && !pipeRunning);
+  const faltam = S.fila.length - (numVersao() - 1);
+  $('c2Box').hidden = !(faltam > 0 && S.render && !pipeRunning); if (faltam > 0) $('btnC2').textContent = faltam > 1 ? `Fazer os outros ${faltam} criativos` : `Fazer o C${numVersao() + 1}`;
 }
 $('prontos').addEventListener('click', e => { const b = e.target.closest('[data-pr]'); if (!b) return; const x = S.prontos[+b.dataset.pr]; if (!x) return;
   saveFile(b.dataset.q === 'mp4' ? `${x.nome}.mp4` : `${x.nome}_pacote.zip`, b.dataset.q === 'mp4' ? x.mp4 : x.pacote, 'stRender'); });
-// o 2º criativo inteiro, a partir do C1 já gravado (usado pelo "Fazer tudo" e pelo botão da etapa Exportar)
-async function fazerSegundo(passo = () => {}) {
-  passo('guardar'); await guardarCriativo();
-  passo('voz'); await abrirSegundo();
-  passo('srt'); await alignNow();
-  passo('plano'); await planSegundo();
-  passo('grav'); await renderNow(); await guardarCriativo();
-  const c1 = S.prontos.find(x => x.versao === 'C1'); const rep = c1 ? repetidosEntreCriativos(c1) : 0;
-  return rep ? `Dois criativos prontos (C1 e C2). ${rep} take${rep > 1 ? 's' : ''} do C2 ${rep > 1 ? 'usam' : 'usa'} um trecho que também está no C1, porque faltou imagem diferente.` : 'Dois criativos prontos (C1 e C2), sem nenhum trecho de vídeo repetido entre eles.';
+// os criativos que faltam na leva, a partir do que já está gravado (botão da etapa Exportar)
+async function fazerRestantes(passo = () => {}) {
+  for (let k = numVersao() - 1; k < S.fila.length; k++) { const v = 'C' + (k + 2);
+    passo(`Guardando o ${S.versao}…`); await guardarCriativo();
+    passo(`${v}: lendo o áudio…`); await abrirProximo(k);
+    passo(`${v}: transcrevendo…`); await alignNow();
+    passo(`${v}: escolhendo os takes (sem os já usados)…`); await planProximo();
+    passo(`${v}: gravando…`); await renderNow(); }
+  await guardarCriativo();
+  return fraseDaLeva();
 }
 $('btnC2').addEventListener('click', async () => {
   if (pipeRunning) return; const b = $('btnC2'); b.disabled = true;
-  const nomes = { guardar: 'Guardando o C1…', voz: 'Lendo o 2º roteiro…', srt: 'Transcrevendo o 2º roteiro…', plano: 'Escolhendo os takes do C2 (sem os do C1)…', grav: 'Gravando o C2…' };
-  try { const m = await fazerSegundo(p => status('stRender', nomes[p])); status('stRender', m, 'ok'); toast(m, 'ok'); go('s6', true); }
-  catch (e) { status('stRender', 'Não consegui fazer o C2: ' + (e && e.message || e), 'err'); }
+  try { const m = await fazerRestantes(t => status('stRender', t)); status('stRender', m, 'ok'); toast(m, 'ok'); go('s6', true); }
+  catch (e) { status('stRender', 'Não consegui fazer os outros criativos: ' + (e && e.message || e), 'err'); }
   finally { b.disabled = false; renderProntos(); }
 });
 $('tirarPausas').addEventListener('change', () => {
@@ -459,16 +501,19 @@ $('tirarPausas').addEventListener('change', () => {
 });
 $('btnReprocess').addEventListener('click', () => S.narrFiles && useNarrationFiles(S.narrFiles, S.narrOrigem, S.narrGerada, true).catch(() => {}));
 
-async function useNarrationFiles(files, origem, gerada, sameAudio = false) {
+async function useNarrationFiles(files, origem, gerada, sameAudio = false, quieto = false) {
   S.narrFiles = files; S.narrOrigem = origem; S.narrGerada = gerada; stepState('s1', 'work'); prog('pNarr', 0.92);
   try {
     S.narration = await buildNarration(files, { compactar: $('tirarPausas').checked, pausaMinMs: +$('pausaMin').value || 150, respiroMs: +$('respiro').value || 80, velocidade: +$('velocidade').value }, m => status('stNarr', m));
     S.pausasTiradas = S.narration.pausas || null;
   } catch (e) { stepState('s1', 'err'); status('stNarr', 'Não consegui ler o áudio: ' + e.message, 'err'); throw e; }
   narracaoPronta(origem, gerada, sameAudio); updateProj();
+  if (quieto) return;
   if (sameAudio || pipeRunning) { if (sameAudio && !pipeRunning) { go('s2', true); alignNow().catch(() => {}); } return; }
-  S.words = null; S.blocks = S.legModo === 'colar' ? S.blocks : []; refreshButtons();
-  toast(`Narração pronta (${num(S.narration.duration, 1)} s). Siga para a Legenda: a transcrição começa sozinha.`, 'ok');
+  S.words = null; S.blocks = S.legModo === 'colar' ? S.blocks : []; refreshButtons(); renderFila();
+  // a transcrição já começa aqui, sem precisar abrir a etapa Legenda
+  toast(`Narração pronta (${num(S.narration.duration, 1)} s). Já estou transcrevendo${S.fila.length ? ' o C1' : ''}.`, 'ok');
+  if (S.legModo !== 'colar') alignNow().catch(() => {});
 }
 function narracaoPronta(origem, gerada, sameAudio, rotulo = '') {
   $('narrPlayer').src = URL.createObjectURL(encodeWav(S.narration.samples, S.narration.sampleRate)); $('narrPlayer').hidden = false;
@@ -2047,13 +2092,13 @@ $('btnAll').addEventListener('click', async () => {
   if (needGen) { toast('Envie o áudio da narração na etapa 1.', 'err'); go('s1', true); return; }
   if (!S.videos.length && !vidFilesSel.length) { toast('Envie os vídeos crus na etapa 3.', 'err'); go('s3', true); return; }
   pipeRunning = true; pipeStop = false; $('btnAll').disabled = true; $('pipeCancel').textContent = 'Parar';
-  const dois = !!S.narr2Files && S.versao === 'C1';
-  const C2P = [['c2voz', 'C2 · 2º roteiro'], ['c2srt', 'C2 · Legenda'], ['c2plano', 'C2 · Takes selecionados (sem os do C1)'], ['c2grav', 'C2 · Vídeo final']];
+  const dois = S.fila.length > 0 && S.versao === 'C1';
+  const C2P = S.fila.flatMap((it, k) => { const v = 'C' + (k + 2); return [[`x${k}voz`, `${v} · Narração`], [`x${k}srt`, `${v} · Legenda`], [`x${k}plano`, `${v} · Takes selecionados (sem os já usados)`], [`x${k}grav`, `${v} · Vídeo final`]]; });
   const LISTA = dois ? PIPE.map(([id, n]) => [id, ['srt', 'plano', 'grav'].includes(id) ? 'C1 · ' + n : n]).concat(C2P) : PIPE;
   $('pipe').hidden = false; $('pipeList').innerHTML = LISTA.map(([id, n]) => `<li data-p="${id}">${esc(n)}</li>`).join('');
   window.scrollTo({ top: 0, behavior: 'smooth' });
   const stages = {
-    voz: async () => { if (S.narration) return 'skip'; if (S.narrFiles) await useNarrationFiles(S.narrFiles, S.narrOrigem, S.narrGerada); else { pipeSet('voz', 'work', `Narração no ElevenLabs (≈ ${el.estimateCredits($('roteiro').value)} créditos)`); await generateNarration(); } },
+    voz: async () => { if (S.narration) return 'skip'; if (cortarSil() && mt.mix && mt.takes.length) { await useNarrationMix({ samples: mt.mix.y, sampleRate: PM.SR, words: null, takes: mt.takes.filter(t => t.ativo).length, lufs: mt.mix.lufs }, { quieto: true }); return; } if (S.narrFiles) await useNarrationFiles(S.narrFiles, S.narrOrigem, S.narrGerada); else { pipeSet('voz', 'work', `Narração no ElevenLabs (≈ ${el.estimateCredits($('roteiro').value)} créditos)`); await generateNarration(); } },
     srt: async () => { if (S.blocks.length && S.words) return 'skip'; await alignNow(); },
     vid: async () => { if (S.videos.length && !vidFilesSel.some(f => !S.videos.some(v => v.file === f))) return 'skip'; await analyzeNow(); },
     desc: async () => {
@@ -2063,11 +2108,12 @@ $('btnAll').addEventListener('click', async () => {
     },
     plano: async () => { await planBest(); },
     grav: async () => { if (!encOk) throw new Error('este navegador não grava vídeo'); await renderNow(); },
-    c2voz: async () => { await guardarCriativo(); await abrirSegundo(); },
-    c2srt: async () => { await alignNow(); },
-    c2plano: async () => { await planSegundo(); },
-    c2grav: async () => { await renderNow(); await guardarCriativo(); },
   };
+  if (dois) { S.repPor = {}; S.fila.forEach((it, k) => {
+    stages[`x${k}voz`] = async () => { await guardarCriativo(); await abrirProximo(k); };
+    stages[`x${k}srt`] = async () => { await alignNow(); };
+    stages[`x${k}plano`] = async () => { await planProximo(); };
+    stages[`x${k}grav`] = async () => { await renderNow(); await guardarCriativo(); }; }); }
   let i = 0, semAnalise = false;
   try {
     for (const [id, nome] of LISTA) {
@@ -2080,15 +2126,13 @@ $('btnAll').addEventListener('click', async () => {
     }
     prog('pPipe', 1);
     if (semAnalise) { const m = `O vídeo saiu, mas os takes não foram analisados: ${S.visaoFalhou || 'a análise visual falhou'}. A escolha foi só por movimento e variedade.`; status('stPipe', m, 'warn'); toast(m, 'warn'); }
-    else if (dois) { const c1 = S.prontos.find(x => x.versao === 'C1'), rep = c1 ? repetidosEntreCriativos(c1) : 0;
-      const m = rep ? `Dois criativos prontos (C1 e C2). ${rep} take${rep > 1 ? 's' : ''} do C2 ${rep > 1 ? 'usam' : 'usa'} um trecho que também está no C1, porque faltou imagem diferente.` : 'Dois criativos prontos (C1 e C2), sem nenhum trecho de vídeo repetido entre eles. Baixe os dois na etapa Exportar.';
-      status('stPipe', m, 'ok'); toast(m, 'ok'); }
+    else if (dois) { const m = fraseDaLeva(); status('stPipe', m, 'ok'); toast(m, 'ok'); }
     else { status('stPipe', 'Tudo pronto: confira o vídeo final.', 'ok'); toast('Criativo pronto!', 'ok'); }
     go('s6', true);
   } catch (e) {
     const id = LISTA[i] && LISTA[i][0]; if (id) pipeSet(id, 'err');
     status('stPipe', e.message === 'parado' ? 'Parado.' : `Parou em "${LISTA[i] ? LISTA[i][1] : ''}": ${e.message}`, 'err');
-    const map = { voz: 's1', srt: 's2', vid: 's3', desc: 's3', plano: 's4', grav: 's6', c2voz: 's1', c2srt: 's2', c2plano: 's4', c2grav: 's6' }; if (id && e.message !== 'parado') go(map[id], false);
+    const map = { voz: 's1', srt: 's2', vid: 's3', desc: 's3', plano: 's4', grav: 's6' }; const et = id && (map[id] || map[id.replace(/^x\d+/, '')]); if (et && e.message !== 'parado') go(et, false);
   } finally { pipeRunning = false; $('btnAll').disabled = false; $('pipeCancel').textContent = 'Fechar'; renderProntos(); }
 });
 $('pipeCancel').addEventListener('click', () => { pipeStop = true; abort && abort.abort(); if (!pipeRunning) $('pipe').hidden = true; });
