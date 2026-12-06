@@ -2121,8 +2121,15 @@ function trechosDaTimeline(p) {
   }
   return { porVideo, shots };
 }
+// a pasta da timeline acompanha o estúdio no site; uma cópia sem ela avisa em vez de abrir uma tela vazia
+let tlInstalada = null;
+async function timelineInstalada() {
+  if (tlInstalada === null) { try { tlInstalada = (await fetch('timeline/index.html', { cache: 'no-store' })).ok; } catch { tlInstalada = false; } }
+  return tlInstalada;
+}
 async function abrirTimeline(pronto, origem) {
   if (!pronto && (!S.plan.length || !S.narration)) { toast('Faça a seleção dos takes antes de abrir a timeline.', ''); return; }
+  if (!(await timelineInstalada())) { toast('Nesta cópia do estúdio a timeline não está instalada. Abra o estúdio pelo site para usar a timeline.', 'err'); return; }
   const tela = $('tlTela'), fr = $('tlFrame');
   TL.foco = origem || document.activeElement; TL.item = pronto ? S.prontos.find(x => x.tl === pronto) || null : null;
   try { pv && pv.pause(); } catch {}
