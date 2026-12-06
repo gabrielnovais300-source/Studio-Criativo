@@ -3,7 +3,9 @@
 // usam as chaves guardadas nas variáveis do projeto na Vercel e pedem a senha de acesso do estúdio.
 (() => {
   if (window.claude) return; // aberto dentro do Claude: usa o que o Claude oferece
-  const status = fetch('/api/status', { cache: 'no-store' }).then(r => (r.ok ? r.json() : {})).catch(() => ({}));
+  // dentro da Pagefy o estúdio abre em /criativos e as funções dele ficam em /criativos/api
+  const API = location.pathname.startsWith('/criativos') ? '/criativos/api/' : '/api/';
+  const status = fetch(API + 'status', { cache: 'no-store' }).then(r => (r.ok ? r.json() : {})).catch(() => ({}));
   const KEY = 'estudio-acesso';
   const lerSenha = () => { try { return localStorage.getItem(KEY) || ''; } catch { return ''; } };
   const guardarSenha = (v) => { try { localStorage.setItem(KEY, v); } catch {} };
@@ -29,7 +31,7 @@
   async function api(nome, corpo, { binario = false, signal } = {}) {
     for (let tentativa = 0; tentativa < 2; tentativa++) {
       let r;
-      try { r = await fetch('/api/' + nome, { method: 'POST', headers: { 'content-type': 'application/json', 'x-acesso': encodeURIComponent(lerSenha()) }, body: JSON.stringify(corpo), signal }); }
+      try { r = await fetch(API + nome, { method: 'POST', headers: { 'content-type': 'application/json', 'x-acesso': encodeURIComponent(lerSenha()) }, body: JSON.stringify(corpo), signal }); }
       catch (e) { if (e && e.name === 'AbortError') throw e; const x = new Error('Sem conexão com o site (' + (e && e.message ? e.message : e) + ').'); x.code = 'server'; throw x; }
       if (r.status === 401 && tentativa === 0) {
         const s = await pedirSenha(lerSenha() ? 'A senha guardada não confere. Digite a senha definida na Vercel (variável ACESSO).' : 'Para usar o Claude e o ElevenLabs neste site, digite a senha definida na Vercel (variável ACESSO).');

@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estúdio de Criativos</title>
-<link rel="stylesheet" href="css/app.css?v=44">
-<link rel="stylesheet" href="css/hud.css?v=44">
-<link rel="stylesheet" href="css/casa.css?v=44">
+<link rel="stylesheet" href="css/app.css?v=45">
+<link rel="stylesheet" href="css/hud.css?v=45">
+<link rel="stylesheet" href="css/casa.css?v=45">
 <script>{let t=null;try{t=localStorage.getItem('estudio-tema')}catch{}document.documentElement.dataset.theme=t==='dark'?'dark':'light'}</script>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -34,6 +34,7 @@
   <button class="brand" data-go="home" aria-label="Estúdio de Criativos: ir para o início"><i aria-hidden="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="#fff"><path d="M4 2.5v11l9-5.5z"/></svg></i><span>Estúdio<em> de Criativos</em></span></button>
   <div class="proj" id="projLine"><b>Novo criativo</b></div>
   <div class="topr">
+    <a class="btn pf-link" id="pfLink" href="/gerador" hidden>Páginas de produto</a>
     <div class="chips" aria-label="O que está disponível"><span class="chip" id="chipEl">ElevenLabs</span><span class="chip" id="chipAi">Claude</span><span class="chip" id="chipEnc">Gravação</span></div>
     <button class="icon-btn" id="btnAtalhos" aria-label="Atalhos do teclado" title="Atalhos do teclado (?)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/></svg></button>
     <button class="icon-btn" id="btnPadrao" aria-label="Padrão dos criativos de referência" title="Padrão dos criativos de referência"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg></button>
@@ -147,6 +148,11 @@
       <label class="opt-sil" for="cortarSil"><input type="checkbox" id="cortarSil"><span><b>Recortar os silêncios</b> <span class="mute">· opcional</span><small>Como num podcast: tiro as pausas e encaixo uma fala na outra, e você ajusta na linha do tempo. Sem marcar, o áudio vai como está e a legenda é transcrita sozinha na próxima etapa.</small></span></label>
     </div>
     <div id="pGen" role="tabpanel" aria-labelledby="tabGen" hidden>
+      <div class="pf-box" id="pfBox" hidden>
+        <div class="pf-top"><b id="pfNome"></b><span class="mute sm" id="pfInfo"></span></div>
+        <div class="row mt8"><div class="f1"><label for="pfN">Quantos criativos</label><select id="pfN"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>6</option></select></div><div class="f2 rt-amostra"><button class="btn pri" id="btnPfRot" type="button">Criar os roteiros deste produto</button></div></div>
+        <div class="status" id="stPf" role="status"></div>
+      </div>
       <div class="mt-modo"><span class="lbl-mini" id="lblMotor">Motor de voz</span>
         <div class="seg sm" id="motorVoz" role="group" aria-labelledby="lblMotor">
           <button data-v="gemini" aria-pressed="true">Gemini · Game Show Host</button>
@@ -504,7 +510,7 @@
   </tbody></table></dialog>
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="anuncio" class="sr" aria-live="polite"></div>
-<script src="js/web.js?v=44"></script>
-<script type="module" src="js/main.js?v=44"></script>
+<script src="js/web.js?v=45"></script>
+<script type="module" src="js/main.js?v=45"></script>
 </body>
 </html>

@@ -1,26 +1,26 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=44';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=44';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=44';
-import { Montagem, ligarFora } from './podcast-ui.js?v=44';
-import * as PM from './podcast.js?v=44';
-import { toMono, resample } from './audio.js?v=44';
-import * as asr from './asr.js?v=44';
-import * as ui from './ui.js?v=44';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=44';
-import { marcarTextos } from './textos.js?v=44';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=44';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=44';
-import { analisarComQwen } from './qwen.js?v=44';
-import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=44';
-import * as el from './eleven.js?v=44';
-import * as gem from './gemini.js?v=44';
-import { promptRoteiros, lerRoteiros } from './roteiros.js?v=44';
-import { renderVideo, stickerTimeline, framingFor } from './render.js?v=44';
-import { valorPorMenos } from './mov.js?v=44';
-import { Preview } from './preview.js?v=44';
-import { renderTimeline, setPlayhead } from './timeline.js?v=44';
-import { makeZip } from './zip.js?v=44';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=45';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=45';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=45';
+import { Montagem, ligarFora } from './podcast-ui.js?v=45';
+import * as PM from './podcast.js?v=45';
+import { toMono, resample } from './audio.js?v=45';
+import * as asr from './asr.js?v=45';
+import * as ui from './ui.js?v=45';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=45';
+import { marcarTextos } from './textos.js?v=45';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=45';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=45';
+import { analisarComQwen } from './qwen.js?v=45';
+import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=45';
+import * as el from './eleven.js?v=45';
+import * as gem from './gemini.js?v=45';
+import { promptRoteiros, lerRoteiros } from './roteiros.js?v=45';
+import { renderVideo, stickerTimeline, framingFor } from './render.js?v=45';
+import { valorPorMenos } from './mov.js?v=45';
+import { Preview } from './preview.js?v=45';
+import { renderTimeline, setPlayhead } from './timeline.js?v=45';
+import { makeZip } from './zip.js?v=45';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -343,6 +343,41 @@ $('btnRoteiros').addEventListener('click', async () => {
   } catch (e) { status('stRot', e && e.code === 'sem_motor' ? e.message : geminiOk ? gem.errorText(e).replace('não gerou a voz', 'não criou os roteiros') : 'O Claude não criou os roteiros: ' + errorText(e), 'err'); }
   finally { $('btnRoteiros').disabled = false; }
 });
+// ---------- dentro da Pagefy (/criativos): o produto feito lá vira o roteiro daqui ----------
+// As duas ferramentas ficam no mesmo endereço; a Pagefy guarda o último produto gerado neste navegador
+// (localStorage 'pagefy-produto') e o estúdio lê: nome, público, oferta, preço e os pontos da copy.
+const naPagefy = location.pathname.startsWith('/criativos');
+function produtoPagefy() { try { const p = JSON.parse(localStorage.getItem('pagefy-produto') || 'null'); return p && p.nome ? p : null; } catch { return null; } }
+function briefDoProduto(p) {
+  const L = [`Produto: ${p.nome}${p.tipo ? ` (${p.tipo})` : ''}.`];
+  if (p.oferta) L.push(`Oferta: ${p.oferta}.`); if (p.preco) L.push(`Preço: ${p.preco}${p.desconto ? ` (desconto de ${p.desconto})` : ''}.`);
+  if (p.cores && p.cores.length) L.push(`Cores: ${p.cores.join(', ')}.`);
+  if (p.infos) L.push(`Informações: ${p.infos}`);
+  if (p.pontos && p.pontos.length) L.push('O que a página do produto diz:\n- ' + p.pontos.join('\n- '));
+  return L.join('\n').slice(0, 2400);
+}
+function renderPagefy() {
+  $('pfLink').hidden = !naPagefy; const p = naPagefy ? produtoPagefy() : null; $('pfBox').hidden = !p; if (!p) return;
+  $('pfNome').textContent = 'Produto da Pagefy: ' + p.nome;
+  $('pfInfo').textContent = [p.secao === 'masculino' ? 'masculino' : 'feminino', p.oferta, p.preco].filter(Boolean).join(' · ');
+}
+$('btnPfRot').addEventListener('click', async () => {
+  const p = produtoPagefy(); if (!p) return; const n = +$('pfN').value || 2, b = $('btnPfRot');
+  b.disabled = true; status('stPf', 'Criando os roteiros a partir da página do produto…');
+  try {
+    setPublico(p.secao === 'masculino' ? 'H' : 'M', true);
+    S.gSexo = p.secao === 'masculino' ? 'M' : 'F'; segSet('gSexo', S.gSexo); fillGVoz(); // a voz acompanha o público do produto
+    const ped = { brief: briefDoProduto(p), base: '', n: Math.max(2, n), seg: 32, publico: S.publico }; let L;
+    if (geminiOk) L = await gem.roteiros(ped);
+    else { const sample = await getSample(); if (!sample) throw new Error('sem a chave do Gemini neste endereço'); L = lerRoteiros(await sample.json(promptRoteiros(ped), { modelTier: 'default' })); }
+    L = L.slice(0, n); if (!L.length) throw new Error('vieram vazios');
+    $('roteiro').value = L[0].texto; rotStats(); S.rotExtras = L.slice(1).map(r => r.texto); S.rotVozes = []; renderRotExtras();
+    if (p.preco && !$('preco').value.trim()) $('preco').value = p.preco; if (p.desconto && !$('desconto').value.trim()) $('desconto').value = p.desconto;
+    save(); status('stPf', `${L.length} roteiro${L.length > 1 ? 's' : ''} criado${L.length > 1 ? 's' : ''} a partir do produto. Confira o texto, escolha a voz de cada um e clique em "Gerar narração".`, 'ok');
+  } catch (e) { status('stPf', 'Não consegui criar os roteiros: ' + (geminiOk ? gem.errorText(e) : (e && e.message || e)), 'err'); }
+  finally { b.disabled = false; }
+});
+renderPagefy(); window.addEventListener('focus', renderPagefy);
 // amostra da voz escolhida (uma frase curta; fica guardada para não gerar de novo)
 const amostras = new Map(); let amostraTocando = null;
 $('btnVozAmostra').addEventListener('click', async () => {
