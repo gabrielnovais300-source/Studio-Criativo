@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estúdio de Criativos</title>
-<link rel="stylesheet" href="css/app.css?v=40">
-<link rel="stylesheet" href="css/hud.css?v=40">
-<link rel="stylesheet" href="css/casa.css?v=40">
+<link rel="stylesheet" href="css/app.css?v=41">
+<link rel="stylesheet" href="css/hud.css?v=41">
+<link rel="stylesheet" href="css/casa.css?v=41">
 <script>{let t=null;try{t=localStorage.getItem('estudio-tema')}catch{}document.documentElement.dataset.theme=t==='dark'?'dark':'light'}</script>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -122,14 +122,14 @@
 
 <!-- 1 · Narração -->
 <section id="s1" class="panel" aria-labelledby="h1t">
-  <header class="sh"><div class="sh-l"><div class="pos" data-pos></div><h2 id="h1t" tabindex="-1">Narração</h2><p>Envie o áudio da narração. A legenda e os cortes saem do tempo de cada palavra dela.</p></div>
+  <header class="sh"><div class="sh-l"><div class="pos" data-pos></div><h2 id="h1t" tabindex="-1">Narração</h2><p>Envie o áudio pronto, ou crie os roteiros e gere a voz aqui. A legenda e os cortes saem do tempo de cada palavra da narração.</p></div>
     <div class="sh-r"><span class="badge-st" data-badge></span></div></header>
   <div class="card">
     <div class="row" hidden><div class="f2"><label for="produto" class="t0">Produto</label><input type="text" id="produto" placeholder="Ex.: Shorts Liana" autocomplete="off"></div>
       <div><label id="lblVer" class="t0">Versão</label><div class="seg" id="versaoSeg" role="group" aria-labelledby="lblVer"><button data-v="C1" aria-pressed="true">C1</button><button data-v="C2" aria-pressed="false">C2</button></div></div></div>
-    <div class="tabs" role="tablist" aria-label="Origem da narração" hidden>
+    <div class="tabs" role="tablist" aria-label="Origem da narração">
       <button role="tab" id="tabUp" aria-selected="true" aria-controls="pUp">Enviar áudio</button>
-      <button role="tab" id="tabGen" aria-selected="false" aria-controls="pGen">Gerar a voz</button>
+      <button role="tab" id="tabGen" aria-selected="false" aria-controls="pGen">Criar roteiro e gerar a voz</button>
     </div>
     <div id="pUp" role="tabpanel" aria-labelledby="tabUp">
       <div class="mt-modo" hidden><span class="lbl-mini" id="lblModoAudio">O que você vai enviar?</span>
@@ -503,7 +503,7 @@
   </tbody></table></dialog>
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="anuncio" class="sr" aria-live="polite"></div>
-<script src="js/web.js?v=40"></script>
-<script type="module" src="js/main.js?v=40"></script>
+<script src="js/web.js?v=41"></script>
+<script type="module" src="js/main.js?v=41"></script>
 </body>
 </html>
