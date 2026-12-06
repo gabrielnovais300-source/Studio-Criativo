@@ -1,26 +1,26 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=43';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=43';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=43';
-import { Montagem, ligarFora } from './podcast-ui.js?v=43';
-import * as PM from './podcast.js?v=43';
-import { toMono, resample } from './audio.js?v=43';
-import * as asr from './asr.js?v=43';
-import * as ui from './ui.js?v=43';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=43';
-import { marcarTextos } from './textos.js?v=43';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=43';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=43';
-import { analisarComQwen } from './qwen.js?v=43';
-import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=43';
-import * as el from './eleven.js?v=43';
-import * as gem from './gemini.js?v=43';
-import { promptRoteiros, lerRoteiros } from './roteiros.js?v=43';
-import { renderVideo, stickerTimeline, framingFor } from './render.js?v=43';
-import { valorPorMenos } from './mov.js?v=43';
-import { Preview } from './preview.js?v=43';
-import { renderTimeline, setPlayhead } from './timeline.js?v=43';
-import { makeZip } from './zip.js?v=43';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=44';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=44';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=44';
+import { Montagem, ligarFora } from './podcast-ui.js?v=44';
+import * as PM from './podcast.js?v=44';
+import { toMono, resample } from './audio.js?v=44';
+import * as asr from './asr.js?v=44';
+import * as ui from './ui.js?v=44';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=44';
+import { marcarTextos } from './textos.js?v=44';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=44';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=44';
+import { analisarComQwen } from './qwen.js?v=44';
+import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=44';
+import * as el from './eleven.js?v=44';
+import * as gem from './gemini.js?v=44';
+import { promptRoteiros, lerRoteiros } from './roteiros.js?v=44';
+import { renderVideo, stickerTimeline, framingFor } from './render.js?v=44';
+import { valorPorMenos } from './mov.js?v=44';
+import { Preview } from './preview.js?v=44';
+import { renderTimeline, setPlayhead } from './timeline.js?v=44';
+import { makeZip } from './zip.js?v=44';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -114,7 +114,7 @@ const FIELDS = ['produto', 'roteiro', 'rtBrief', 'gTag', 'maxChars', 'advMs', 'p
 const manual = new Set(); // ajustes que a pessoa fez à mão (não sobrescrevo)
 function save() {
   try {
-    const o = { migr10: true, migr31: true, migr36: true, migr40: true, tirarPausas: $('tirarPausas').checked, usarQwen: $('usarQwen').checked, pedacos: $('pedacos').checked, roteiros: S.roteiros || [], rotExtras: S.rotExtras || [], legModo: S.legModo, blocosColados: S.legModo === 'colar' ? $('blocos').value : '', publico: S.publico, versao: S.versao, legenda: segVal('legenda'), paleta: segVal('paleta'), quemAnalisa: segVal('quemAnalisa'), enquadrar: segVal('enquadrar'), cortarSil: $('cortarSil').checked, modeloAsr: $('modeloAsr').value, motorVoz: S.motorVoz || 'gemini', gVoz: $('gVoz') ? $('gVoz').value : '', gModelo: $('gModelo') ? $('gModelo').value : '', gEstilo: $('gEstilo') ? $('gEstilo').value : '', compactar: $('compactar').checked, cta: $('cta').checked, descOn: $('descOn').checked, moldura: $('moldura').checked, autoTag: $('autoTag').checked, voz: $('voz').value, tab: narrTab, manual: [...manual], lastGen: S.lastGen };
+    const o = { migr10: true, migr31: true, migr36: true, migr40: true, tirarPausas: $('tirarPausas').checked, usarQwen: $('usarQwen').checked, pedacos: $('pedacos').checked, roteiros: S.roteiros || [], rotExtras: S.rotExtras || [], rotVozes: S.rotVozes || [], gSexo: S.gSexo || 'F', legModo: S.legModo, blocosColados: S.legModo === 'colar' ? $('blocos').value : '', publico: S.publico, versao: S.versao, legenda: segVal('legenda'), paleta: segVal('paleta'), quemAnalisa: segVal('quemAnalisa'), enquadrar: segVal('enquadrar'), cortarSil: $('cortarSil').checked, modeloAsr: $('modeloAsr').value, motorVoz: S.motorVoz || 'gemini', gVoz: $('gVoz') ? $('gVoz').value : '', gModelo: $('gModelo') ? $('gModelo').value : '', gEstilo: $('gEstilo') ? $('gEstilo').value : '', compactar: $('compactar').checked, cta: $('cta').checked, descOn: $('descOn').checked, moldura: $('moldura').checked, autoTag: $('autoTag').checked, voz: $('voz').value, tab: narrTab, manual: [...manual], lastGen: S.lastGen };
     for (const f of FIELDS) o[f] = $(f).value;
     localStorage.setItem('estudio-v3', JSON.stringify(o));
   } catch {}
@@ -125,7 +125,7 @@ function load() {
   for (const f of FIELDS) if (o[f] !== undefined && $(f)) $(f).value = o[f];
   if (!o.migr31) $('ritmo').value = 'auto'; // versão 31: corte por palavra, no ritmo medido nos 22 criativos (pelo tipo de peça)
   $('tirarPausas').checked = o.migr36 ? o.tirarPausas !== false : true; $('compactar').checked = $('tirarPausas').checked; if (!o.migr40) { $('pausaMin').value = 150; $('respiro').value = 80; }
-  $('cta').checked = o.cta !== false; if (o.descOn !== undefined) $('descOn').checked = !!o.descOn; descTxt(); $('moldura').checked = !!o.moldura; $('autoTag').checked = o.autoTag !== false; $('usarQwen').checked = !!o.usarQwen; S.roteiros = Array.isArray(o.roteiros) ? o.roteiros : []; if (S.roteiros.length) { renderRoteiros(); $('rtBox').open = true; } S.rotExtras = Array.isArray(o.rotExtras) ? o.rotExtras : []; renderRotExtras(); $('pedacos').checked = !!o.pedacos;
+  $('cta').checked = o.cta !== false; if (o.descOn !== undefined) $('descOn').checked = !!o.descOn; descTxt(); $('moldura').checked = !!o.moldura; $('autoTag').checked = o.autoTag !== false; $('usarQwen').checked = !!o.usarQwen; S.roteiros = Array.isArray(o.roteiros) ? o.roteiros : []; if (S.roteiros.length) { renderRoteiros(); $('rtBox').open = true; } S.rotExtras = Array.isArray(o.rotExtras) ? o.rotExtras : []; S.rotVozes = Array.isArray(o.rotVozes) ? o.rotVozes : []; S.gSexo = o.gSexo || 'F'; segSet('gSexo', S.gSexo); renderRotExtras(); $('pedacos').checked = !!o.pedacos;
   (o.manual || []).forEach(m => manual.add(m));
   S.lastGen = o.lastGen || null;
   if (o.legModo === 'colar') { $('blocos').value = o.blocosColados || ''; }
@@ -226,11 +226,18 @@ $('musVol').addEventListener('input', () => { $('musVolVal').textContent = $('mu
 // ---------- motor de voz: Gemini TTS (padrão no site) ou ElevenLabs ----------
 let geminiOk = false, elevenOk = false;
 $('gModelo').innerHTML = gem.MODELOS.map(m => `<option value="${m.id}">${esc(m.nome)}</option>`).join('');
-function fillGVoz(keep) {
-  const def = gem.VOZ_PADRAO[S.publico] || 'Fenrir';
-  $('gVoz').innerHTML = gem.VOZES.map(v => `<option value="${v.id}">${v.id} · ${esc(v.desc)}${v.id === def ? ' (padrão)' : ''}</option>`).join('');
-  $('gVoz').value = keep && gem.VOZES.some(v => v.id === keep) ? keep : def;
+// vozes femininas, masculinas ou todas (a voz já escolhida continua na lista mesmo fora do filtro)
+function vozesOpcoes(sel) {
+  const sx = S.gSexo || 'F', def = gem.VOZ_PADRAO[S.publico] || 'Fenrir';
+  return gem.VOZES.filter(v => sx === 'T' || v.sexo === sx || v.id === sel).map(v => `<option value="${v.id}"${v.id === sel ? ' selected' : ''}>${v.id} · ${esc(v.desc)}${v.id === def ? ' (padrão)' : ''}</option>`).join('');
 }
+function vozPadraoDoFiltro() { const sx = S.gSexo || 'F'; return sx === 'M' ? 'Fenrir' : sx === 'F' ? 'Laomedeia' : (gem.VOZ_PADRAO[S.publico] || 'Laomedeia'); }
+function fillGVoz(keep) {
+  const ok = keep && gem.VOZES.some(v => v.id === keep) ? keep : ($('gVoz').value && gem.VOZES.some(v => v.id === $('gVoz').value && (S.gSexo === 'T' || v.sexo === (S.gSexo || 'F'))) ? $('gVoz').value : vozPadraoDoFiltro());
+  $('gVoz').innerHTML = vozesOpcoes(ok); $('gVoz').value = ok;
+  if (typeof renderRotExtras === 'function' && $('rotExtras')) renderRotExtras();
+}
+segInit('gSexo', v => { S.gSexo = v; segSet('gSexo', v); fillGVoz(); save(); });
 fillGVoz();
 $('gEstilo').value = gem.ESTILO_PADRAO;
 $('gEstiloPadrao').addEventListener('click', () => { $('gEstilo').value = gem.ESTILO_PADRAO; save(); });
@@ -248,7 +255,7 @@ function genEstado() {
       : web ? 'Para gerar a voz com o ElevenLabs neste site, coloque a chave ELEVENLABS_API_KEY nas variáveis do projeto na Vercel.' : 'O ElevenLabs não está conectado na sua conta do Claude.');
   rotStats();
 }
-function setMotor(v) { S.motorVoz = v === 'eleven' ? 'eleven' : 'gemini'; segSet('motorVoz', S.motorVoz); genEstado(); }
+function setMotor(v) { S.motorVoz = v === 'eleven' ? 'eleven' : 'gemini'; segSet('motorVoz', S.motorVoz); genEstado(); if ($('rotExtras')) renderRotExtras(); }
 segInit('motorVoz', v => { setMotor(v); save(); });
 
 let genBusy = false;
@@ -264,8 +271,9 @@ async function generateNarration() {
       const extras = rotExtrasTexto(), tot = 1 + extras.length;
       const r = await gem.generate({ texto: text, ...cfg }, (m, f) => { status('stNarr', (extras.length ? 'C1: ' : '') + m); prog('pNarr', f * 0.9 / tot); });
       const outros = [], erros = [];
-      for (let k = 0; k < extras.length; k++) { try { const rk = await gem.generate({ texto: extras[k], ...cfg }, (m, f) => { status('stNarr', `C${k + 2}: ` + m); prog('pNarr', (k + 1 + f) * 0.9 / tot); });
-          outros.push({ files: [new File([rk.bytes], `narracao_c${k + 2}_gemini_${voz}.wav`, { type: rk.type })], nome: `Roteiro ${k + 2} · Gemini ${voz}` }); } catch (e) { erros.push(`C${k + 2}: ${gem.errorText(e)}`); } }
+      const vozesX = rotExtrasVozes();
+      for (let k = 0; k < extras.length; k++) { const vk = vozesX[k] || voz; try { const rk = await gem.generate({ texto: extras[k], ...cfg, voz: vk }, (m, f) => { status('stNarr', `C${k + 2}: ` + m); prog('pNarr', (k + 1 + f) * 0.9 / tot); });
+          outros.push({ files: [new File([rk.bytes], `narracao_c${k + 2}_gemini_${vk}.wav`, { type: rk.type })], nome: `Roteiro ${k + 2} · Gemini ${vk}` }); } catch (e) { erros.push(`C${k + 2}: ${gem.errorText(e)}`); } }
       reiniciarCriativos(); setFila(outros);
       await useNarrationFiles([new File([r.bytes], `narracao_gemini_${voz}.wav`, { type: r.type })], `Gemini TTS · ${voz}`, true);
       if (erros.length) status('stNarr2', 'Nem todas as vozes saíram. ' + erros.join(' ') + ' Clique em "Gerar narração" de novo para tentar.', 'warn');
@@ -299,16 +307,21 @@ function renderRoteiros() {
 }
 // os roteiros dos outros criativos (o 1º é o campo "Roteiro 1")
 function rotExtrasTexto() { return (S.rotExtras || []).map(t => String(t || '').trim()).filter(Boolean); }
+function rotExtrasVozes() { return (S.rotExtras || []).map((t, k) => [String(t || '').trim(), (S.rotVozes || [])[k]]).filter(x => x[0]).map(x => x[1]); } // na mesma ordem do rotExtrasTexto
 function renderRotExtras() {
   const box = $('rotExtras'); const L = S.rotExtras || [];
-  box.innerHTML = L.map((t, k) => `<div class="rot-x" data-k="${k}"><div class="rt-top"><label for="rotX${k}">Roteiro ${k + 2} <span class="mute">(criativo C${k + 2})</span></label><button class="btn sm" type="button" data-tira aria-label="Tirar o roteiro ${k + 2}">Tirar</button></div><textarea id="rotX${k}" class="short">${esc(t)}</textarea></div>`).join('');
-  box.querySelectorAll('.rot-x').forEach(d => { const k = +d.dataset.k; d.querySelector('textarea').addEventListener('input', e => { S.rotExtras[k] = e.target.value; save(); }); });
+  S.rotVozes = S.rotVozes || [];
+  box.innerHTML = L.map((t, k) => { const vz = S.rotVozes[k] && gem.VOZES.some(v => v.id === S.rotVozes[k]) ? S.rotVozes[k] : ($('gVoz').value || vozPadraoDoFiltro()); S.rotVozes[k] = vz;
+    return `<div class="rot-x" data-k="${k}"><div class="rt-top"><label for="rotX${k}">Roteiro ${k + 2} <span class="mute">(criativo C${k + 2})</span></label><button class="btn sm" type="button" data-tira aria-label="Tirar o roteiro ${k + 2}">Tirar</button></div><textarea id="rotX${k}" class="short">${esc(t)}</textarea>
+      <div class="rot-voz"${S.motorVoz === 'eleven' ? ' hidden' : ''}><label for="rotV${k}">Voz do roteiro ${k + 2}</label><select id="rotV${k}" data-voz>${vozesOpcoes(vz)}</select></div></div>`; }).join('');
+  box.querySelectorAll('.rot-x').forEach(d => { const k = +d.dataset.k; d.querySelector('textarea').addEventListener('input', e => { S.rotExtras[k] = e.target.value; save(); });
+    d.querySelector('[data-voz]').addEventListener('change', e => { S.rotVozes[k] = e.target.value; save(); }); });
 }
 function porRoteiro(texto) { // no primeiro lugar vago: Roteiro 1, depois um novo
   if (!$('roteiro').value.trim()) { $('roteiro').value = texto; rotStats(); } else { (S.rotExtras = S.rotExtras || []).push(texto); renderRotExtras(); }
   save();
 }
-$('rotExtras').addEventListener('click', e => { const b = e.target.closest('[data-tira]'); if (!b) return; S.rotExtras.splice(+b.closest('.rot-x').dataset.k, 1); renderRotExtras(); save(); });
+$('rotExtras').addEventListener('click', e => { const b = e.target.closest('[data-tira]'); if (!b) return; const k = +b.closest('.rot-x').dataset.k; S.rotExtras.splice(k, 1); (S.rotVozes || []).splice(k, 1); renderRotExtras(); save(); });
 $('btnMaisRot').addEventListener('click', () => { (S.rotExtras = S.rotExtras || []).push(''); renderRotExtras(); const t = $('rotX' + (S.rotExtras.length - 1)); if (t) t.focus(); });
 $('rtLista').addEventListener('click', e => { const b = e.target.closest('[data-usar]'); if (!b) return; const r = (S.roteiros || [])[+b.closest('.rt-card').dataset.i]; if (!r) return; porRoteiro(r.texto); toast(`Roteiro adicionado: agora são ${1 + rotExtrasTexto().length} criativo${rotExtrasTexto().length ? 's' : ''}.`, 'ok'); });
 $('btnRoteiros').addEventListener('click', async () => {

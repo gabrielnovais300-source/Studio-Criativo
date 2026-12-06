@@ -15,7 +15,7 @@ export const VOZES = [
   ['Pulcherrima', 'direta · tom médio', 'F'], ['Rasalgethi', 'informativa · tom médio', 'M'], ['Sadachbia', 'viva · tom grave', 'M'], ['Sadaltager', 'conhecedora · tom médio', 'M'],
   ['Schedar', 'equilibrada · tom médio-grave', 'M'], ['Sulafat', 'calorosa · tom médio', 'F'], ['Umbriel', 'descontraída · tom médio-grave', 'M'], ['Vindemiatrix', 'gentil · tom médio', 'F'],
   ['Zephyr', 'brilhante · tom agudo', 'F'], ['Zubenelgenubi', 'casual · tom médio-grave', 'M'],
-].map(([id, desc, sexo]) => ({ id, desc: desc + (sexo === 'F' ? ' · feminina' : ' · masculina') }));
+].map(([id, desc, sexo]) => ({ id, sexo, desc: desc + (sexo === 'F' ? ' · feminina' : ' · masculina') }));
 export const TAG_PADRAO = '[high energy/active]';
 export const VOZ_PADRAO = { M: 'Laomedeia', H: 'Fenrir' };
 

@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estúdio de Criativos</title>
-<link rel="stylesheet" href="css/app.css?v=43">
-<link rel="stylesheet" href="css/hud.css?v=43">
-<link rel="stylesheet" href="css/casa.css?v=43">
+<link rel="stylesheet" href="css/app.css?v=44">
+<link rel="stylesheet" href="css/hud.css?v=44">
+<link rel="stylesheet" href="css/casa.css?v=44">
 <script>{let t=null;try{t=localStorage.getItem('estudio-tema')}catch{}document.documentElement.dataset.theme=t==='dark'?'dark':'light'}</script>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -168,7 +168,8 @@
       <div id="rotExtras" class="rot-extras"></div>
       <div class="row mt8"><button class="btn" type="button" id="btnMaisRot">+ Adicionar roteiro (outro criativo)</button><span class="mute sm">Cada roteiro vira um criativo: a voz de todos é gerada de uma vez.</span></div>
       <div id="genGemini">
-        <div class="row mt4"><div class="f2"><label for="gVoz">Voz do Gemini</label><select id="gVoz"></select></div><div class="f1"><label for="gModelo">Modelo</label><select id="gModelo"></select></div></div>
+        <div class="voz-sexo"><span id="lblSexo" class="t0">Mostrar vozes</span><div class="seg" id="gSexo" role="group" aria-labelledby="lblSexo"><button type="button" data-v="F" aria-pressed="true">Femininas</button><button type="button" data-v="M" aria-pressed="false">Masculinas</button><button type="button" data-v="T" aria-pressed="false">Todas</button></div></div>
+        <div class="row mt4"><div class="f2"><label for="gVoz" class="t0">Voz do roteiro 1</label><select id="gVoz"></select></div><div class="f1"><label for="gModelo">Modelo</label><select id="gModelo"></select></div></div>
         <div class="row mt4"><div class="f2"><label for="gTag">Marcação no começo do texto</label><input type="text" id="gTag" value="[high energy/active]" spellcheck="false"></div><div class="f1 rt-amostra"><button class="btn" id="btnVozAmostra" type="button">Ouvir esta voz</button></div></div>
         <details class="mt10"><summary>Persona e direção da voz (The Game Show Host)</summary>
           <textarea id="gEstilo" class="mt4" rows="9" aria-label="Persona e direção da voz"></textarea>
@@ -503,7 +504,7 @@
   </tbody></table></dialog>
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="anuncio" class="sr" aria-live="polite"></div>
-<script src="js/web.js?v=43"></script>
-<script type="module" src="js/main.js?v=43"></script>
+<script src="js/web.js?v=44"></script>
+<script type="module" src="js/main.js?v=44"></script>
 </body>
 </html>
