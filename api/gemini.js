@@ -62,38 +62,67 @@ export default async function handler(req, res) {
   const estilo = String(b.estilo || '').trim().slice(0, 3000);
   if (!texto) { res.status(400).json({ erro: 'Faltou o texto.' }); return; }
   const H = { 'x-goog-api-key': process.env.GEMINI_API_KEY, 'content-type': 'application/json' };
-  try {
-    let r, j;
-    if (modelo.startsWith('gemini-3.8')) {
-      // 3.8: API de interações; o estilo vai em speech_metadata e o texto é a transcrição literal
-      r = await fetch(`${BASE}/interactions`, {
-        method: 'POST', headers: H,
-        body: JSON.stringify({
-          model: modelo,
-          input: [{ type: 'user_input', content: [{ type: 'text', text: texto, ...(estilo ? { annotations: [{ type: 'speech_metadata', style: estilo }] } : {}) }] }],
-          response_format: { type: 'audio' },
-          generation_config: { speech_config: [{ voice: voz }] },
-        }),
-      });
-    } else {
-      // 3.1 preview: generateContent com o perfil de áudio + notas do diretor + transcrição
-      const prompt = (estilo ? estilo.trim() + '\n\n' : '') + '#### TRANSCRIPT\n' + texto;
-      r = await fetch(`${BASE}/models/${modelo}:generateContent`, {
-        method: 'POST', headers: H,
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: prompt }] }],
-          generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voz } } } },
-        }),
-      });
+  // Sem falha: cada pedido tenta de novo quando o Google devolve limite (429), sobrecarga (500/503), tempo esgotado
+  // ou resposta sem áudio; se o modelo escolhido continuar falhando, passa para o próximo, com a MESMA voz.
+  const ordem = [modelo, ...['gemini-3.1-flash-tts-preview', 'gemini-3.8-flash-tts', 'gemini-3.8-flash-lite-tts'].filter(m => m !== modelo)];
+  const t0 = Date.now(), LIMITE = 250000, tentativas = [];
+  let ultimo = { status: 502, erro: 'O Gemini não devolveu áudio.' };
+  for (const m of ordem) {
+    for (let k = 0; k < 3; k++) {
+      if (Date.now() - t0 > LIMITE) break;
+      const r = await falar(m, texto, voz, estilo, H).catch(e => ({ erro: 'Não consegui falar com o Gemini: ' + (e && e.message ? e.message : e), status: 502, deNovo: true }));
+      if (r.wav) {
+        res.setHeader('Content-Type', 'audio/wav'); res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('X-Modelo', m); res.setHeader('X-Tentativas', String(tentativas.length + 1));
+        res.status(200).send(r.wav); return;
+      }
+      tentativas.push(`${m}: ${r.erro}`); ultimo = r;
+      if (r.fatal) { res.status(r.status).json({ erro: r.erro }); return; }   // chave inválida, projeto suspenso, texto recusado
+      if (!r.deNovo) break;                                                  // erro deste modelo: vai para o próximo
+      await new Promise(ok => setTimeout(ok, r.status === 429 ? 4000 * (k + 1) : 1500 * (k + 1)));
     }
-    j = await r.json().catch(() => ({}));
-    if (!r.ok) { const m = (j.error && (j.error.message || j.error.status)) || `Erro ${r.status} do Gemini`; res.status(r.status === 429 ? 429 : 502).json({ erro: m }); return; }
-    const a = acharAudio(j);
-    if (!a) { const motivo = j.candidates && j.candidates[0] && j.candidates[0].finishReason; res.status(502).json({ erro: 'O Gemini não devolveu áudio' + (motivo ? ` (${motivo})` : '') + '.' }); return; }
-    const wav = paraWav(a.data, a.mime);
-    res.setHeader('Content-Type', 'audio/wav'); res.setHeader('Cache-Control', 'no-store');
-    res.status(200).send(wav);
-  } catch (e) {
-    res.status(502).json({ erro: 'Não consegui falar com o Gemini: ' + (e && e.message ? e.message : e) });
   }
+  res.status(ultimo.status === 429 ? 429 : 502).json({ erro: ultimo.erro, tentativas: tentativas.slice(-6) });
+}
+
+async function falar(modelo, texto, voz, estilo, H) {
+  let r;
+  if (modelo.startsWith('gemini-3.8')) {
+    // 3.8: API de interações; o estilo vai em speech_metadata e o texto é a transcrição literal. Uma marcação no
+    // começo do texto (ex.: "[high energy/active]", o jeito do 3.1) vira direção de voz, para não ser lida em voz alta.
+    const tag = /^\s*\[([^\]]{2,60})\]\s*/.exec(texto);
+    if (tag) { texto = texto.slice(tag[0].length); estilo = `${estilo || ''}\nDelivery: ${tag[1]}`.trim(); }
+    r = await fetch(`${BASE}/interactions`, {
+      method: 'POST', headers: H, signal: AbortSignal.timeout(120000),
+      body: JSON.stringify({
+        model: modelo,
+        input: [{ type: 'user_input', content: [{ type: 'text', text: texto, ...(estilo ? { annotations: [{ type: 'speech_metadata', style: estilo }] } : {}) }] }],
+        response_format: { type: 'audio' },
+        generation_config: { speech_config: [{ voice: voz }] },
+      }),
+    });
+  } else {
+    // 3.1 preview (o do AI Studio): generateContent com o perfil de áudio + notas do diretor + transcrição
+    const prompt = (estilo ? estilo.trim() + '\n\n' : '') + '#### TRANSCRIPT\n' + texto;
+    r = await fetch(`${BASE}/models/${modelo}:generateContent`, {
+      method: 'POST', headers: H, signal: AbortSignal.timeout(120000),
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voz } } } },
+      }),
+    });
+  }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const erro = (j.error && (j.error.message || j.error.status)) || `Erro ${r.status} do Gemini`;
+    const fatal = r.status === 401 || (r.status === 403 && /suspend|denied|API key|permission/i.test(erro)) || /API key not valid/i.test(erro);
+    return { erro, status: r.status === 429 ? 429 : fatal ? r.status : 502, fatal, deNovo: [408, 429, 500, 502, 503, 504].includes(r.status) };
+  }
+  const a = acharAudio(j);
+  if (!a) {
+    const motivo = j.candidates && j.candidates[0] && j.candidates[0].finishReason;
+    if (/SAFETY|PROHIBITED|BLOCKLIST/i.test(motivo || '')) return { erro: `O Gemini recusou este texto (${motivo}).`, status: 422, fatal: true };
+    return { erro: 'O Gemini não devolveu áudio' + (motivo ? ` (${motivo})` : '') + '.', status: 502, deNovo: true };
+  }
+  return { wav: paraWav(a.data, a.mime) };
 }

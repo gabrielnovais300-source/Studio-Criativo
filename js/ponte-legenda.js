@@ -2,8 +2,8 @@
 // escreve aqui: ela desenha numa faixa de 1080 px de largura, e a timeline trata essa faixa como um clipe
 // (move, corta, anima). Assim a legenda na timeline sai igual, pixel a pixel, à do "Gravar vídeo final".
 // Usado pelos dois lados: a ponte (monta o projeto) e a timeline (desenha o clipe).
-import { W, H, POS, PALETAS, drawCaption } from './render.js?v=46';
-import { drawCaptionMov, MOV_POS } from './mov.js?v=46';
+import { W, H, POS, PALETAS, drawCaption } from './render.js?v=47';
+import { drawCaptionMov, MOV_POS } from './mov.js?v=47';
 
 // id do estilo na timeline → estilo do estúdio, tamanho da letra medido nos modelos e altura da faixa
 export const ESTILOS = {
