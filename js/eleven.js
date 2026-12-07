@@ -146,3 +146,16 @@ export async function generate({ text, voice_id, model_id = 'eleven_v4', flow_id
   const audio = await fetchGeneration(fid, gen.id, onStep);
   return { ...audio, flow_id: fid, generation_id: gen.id, duration: gen.duration_secs || null, credits: gen.price?.credits ?? null };
 }
+
+// Voice Changer: a narração pronta (WAV) passa para outra voz, com a mesma interpretação, ritmo e pausas.
+// Só no site (a chave do ElevenLabs fica na Vercel). Devolve o MP3 convertido.
+export async function trocarVoz(wavBase64, voice_id, { seed } = {}) {
+  if (!WEB()) throw new ElevenError('not_granted', 'O Voice Changer funciona no site (Vercel) com a chave ELEVENLABS_API_KEY.');
+  try {
+    const buf = await WEB().api('eleven', { acao: 'trocar', voice_id, audio: wavBase64, model_id: 'eleven_multilingual_sts_v2', ...(Number.isInteger(seed) ? { seed } : {}) }, { binario: true });
+    return new Uint8Array(buf);
+  } catch (e) {
+    if (e && e.status === 402) throw new ElevenError('sem_creditos', 'Acabaram os créditos do ElevenLabs (ou a chave não permite o Voice Changer): ' + e.message);
+    throw e;
+  }
+}

@@ -3,7 +3,8 @@ import { exigirSenha, soPost, corpo, temEleven } from './_comum.js';
 export const config = { maxDuration: 300 };
 const BASE = 'https://api.elevenlabs.io';
 
-// Faz o papel do conector do ElevenLabs: lista as vozes da sua conta e gera a narração em MP3.
+// Faz o papel do conector do ElevenLabs: lista as vozes da sua conta, gera a narração em MP3 e troca a voz de
+// uma narração pronta (Voice Changer).
 export default async function handler(req, res) {
   if (!soPost(req, res) || !exigirSenha(req, res)) return;
   if (!temEleven()) { res.status(503).json({ erro: 'Falta a variável ELEVENLABS_API_KEY no projeto da Vercel.' }); return; }
@@ -28,6 +29,36 @@ export default async function handler(req, res) {
       const buf = Buffer.from(await r.arrayBuffer());
       res.setHeader('Content-Type', 'audio/mpeg'); res.setHeader('Cache-Control', 'no-store');
       res.status(200).send(buf); return;
+    }
+    if (b.acao === 'trocar') {
+      // Voice Changer (speech-to-speech): a narração matriz vira a mesma fala na voz escolhida, com a mesma
+      // interpretação, ritmo e pausas. Áudio chega em WAV (base64) e volta em MP3.
+      const voice = String(b.voice_id || '').replace(/[^A-Za-z0-9]/g, '');
+      const audio = Buffer.from(String(b.audio || ''), 'base64');
+      if (!voice || audio.length < 1000) { res.status(400).json({ erro: 'Faltou a voz ou o áudio da narração.' }); return; }
+      let ultimo = null;
+      for (let k = 0; k < 4; k++) {
+        const f = new FormData();
+        f.append('audio', new Blob([audio], { type: 'audio/wav' }), 'narracao.wav');
+        f.append('model_id', String(b.model_id || 'eleven_multilingual_sts_v2'));
+        f.append('remove_background_noise', 'false');
+        if (Number.isInteger(b.seed)) f.append('seed', String(b.seed >>> 0));
+        if (b.voice_settings) f.append('voice_settings', JSON.stringify(b.voice_settings));
+        const r = await fetch(`${BASE}/v1/voice-changer/${voice}?output_format=mp3_44100_128`, { method: 'POST', headers: { ...H, accept: 'audio/mpeg' }, body: f, signal: AbortSignal.timeout(120000) }).catch(e => ({ ok: false, status: 599, json: async () => ({ detail: { message: String(e && e.message || e) } }) }));
+        if (r.ok) {
+          const buf = Buffer.from(await r.arrayBuffer());
+          res.setHeader('Content-Type', 'audio/mpeg'); res.setHeader('Cache-Control', 'no-store'); res.setHeader('X-Tentativas', String(k + 1));
+          res.status(200).send(buf); return;
+        }
+        const j = await r.json().catch(() => ({}));
+        const msg = (j.detail && (j.detail.message || (typeof j.detail === 'string' ? j.detail : j.detail.status))) || `Erro ${r.status} do ElevenLabs`;
+        ultimo = { status: r.status, erro: msg };
+        // créditos acabaram, chave inválida, voz que não existe ou não permite: não adianta repetir
+        if ([400, 401, 402, 403, 404, 422].includes(r.status) || /quota|credits|insufficient/i.test(msg)) break;
+        await new Promise(ok => setTimeout(ok, r.status === 429 ? 5000 * (k + 1) : 2000 * (k + 1)));
+      }
+      const st = ultimo.status === 429 ? 429 : [401, 402, 403].includes(ultimo.status) || /quota|credits/i.test(ultimo.erro) ? 402 : 502;
+      res.status(st).json({ erro: ultimo.erro, codigo: st === 402 ? 'sem_creditos_voz' : undefined }); return;
     }
     res.status(400).json({ erro: 'Ação desconhecida.' });
   } catch (e) {
