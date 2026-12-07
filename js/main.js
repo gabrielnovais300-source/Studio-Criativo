@@ -1,28 +1,28 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=48';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=48';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=48';
-import { Montagem, ligarFora } from './podcast-ui.js?v=48';
-import * as PM from './podcast.js?v=48';
-import { toMono, resample } from './audio.js?v=48';
-import * as asr from './asr.js?v=48';
-import * as ui from './ui.js?v=48';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=48';
-import { marcarTextos } from './textos.js?v=48';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=48';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=48';
-import { analisarComQwen } from './qwen.js?v=48';
-import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=48';
-import * as el from './eleven.js?v=48';
-import * as gem from './gemini.js?v=48';
-import { promptRoteiros, lerRoteiros } from './roteiros.js?v=48';
-import { renderVideo, stickerTimeline, framingFor } from './render.js?v=48';
-import { valorPorMenos } from './mov.js?v=48';
-import { Preview } from './preview.js?v=48';
-import { renderTimeline, setPlayhead } from './timeline.js?v=48';
-import { makeZip } from './zip.js?v=48';
-import { montarProjeto } from './ponte.js?v=48';
-import * as VM from './variacoes.js?v=48';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=49';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=49';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=49';
+import { Montagem, ligarFora } from './podcast-ui.js?v=49';
+import * as PM from './podcast.js?v=49';
+import { toMono, resample } from './audio.js?v=49';
+import * as asr from './asr.js?v=49';
+import * as ui from './ui.js?v=49';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=49';
+import { marcarTextos } from './textos.js?v=49';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=49';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=49';
+import { analisarComQwen } from './qwen.js?v=49';
+import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=49';
+import * as el from './eleven.js?v=49';
+import * as gem from './gemini.js?v=49';
+import { promptRoteiros, lerRoteiros } from './roteiros.js?v=49';
+import { renderVideo, stickerTimeline, framingFor } from './render.js?v=49';
+import { valorPorMenos } from './mov.js?v=49';
+import { Preview } from './preview.js?v=49';
+import { renderTimeline, setPlayhead } from './timeline.js?v=49';
+import { makeZip } from './zip.js?v=49';
+import { montarProjeto } from './ponte.js?v=49';
+import * as VM from './variacoes.js?v=49';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -2148,7 +2148,7 @@ async function abrirTimeline(pronto, origem) {
     clearTimeout(TL.relogio); TL.relogio = setTimeout(() => { if (!$('tlEspera').hidden) { $('tlMsg').textContent = 'A timeline está demorando para abrir.'; $('tlSub').textContent = 'Se não abrir, volte ao estúdio e tente de novo. O criativo continua pronto para gravar.'; } }, 25000);
     const cw = fr.contentWindow;
     if (TL.viva && cw && cw.__fluxcut) await cw.__fluxcut.receber();
-    else { TL.viva = true; fr.src = 'timeline/index.html?v=48'; }
+    else { TL.viva = true; fr.src = 'timeline/index.html?v=49'; }
   } catch (e) { console.error(e); $('tlMsg').textContent = 'Não consegui montar a timeline.'; $('tlSub').textContent = (e && e.message) || String(e); }
 }
 $('btnTl5').addEventListener('click', e => abrirTimeline(null, e.currentTarget));
@@ -2399,7 +2399,7 @@ function chip(id, txt, on) { $(id).textContent = txt; $(id).className = 'chip ' 
 // guardada neste navegador), a legenda da matriz é encaixada na fala nova (mesmo texto, tempos novos) e saem
 // até 12 versões. Cada versão aplica um perfil e uma seleção de takes que evita os trechos e as aberturas das
 // anteriores; a conferência rejeita e refaz a composição antes de gravar.
-const VMS = { vozes: [], escolhidas: new Map(), perfis: new Set(VM.PERFIS.map(p => p.id)), travas: new Set(), musicas: [], pasta: null,
+const VMS = { vozes: [], escolhidas: new Map(), qtd: new Map(), medido: null, perfis: new Set(VM.PERFIS.map(p => p.id)), travas: new Set(), musicas: [], pasta: null,
   rodando: false, pausado: false, cancelado: false, itens: [], ultimoGravarS: 0 };
 // biblioteca no navegador: músicas e vozes já convertidas
 function vmDb() {
@@ -2436,20 +2436,57 @@ $('vmCarregar').addEventListener('click', async () => {
 });
 segInit('vmSexo', () => vmRenderVozes());
 $('vmBusca').addEventListener('input', () => vmRenderVozes());
-$('vmVozes').addEventListener('change', e => { const c = e.target.closest('[data-voz]'); if (!c) return; const v = VMS.vozes.find(x => x.voice_id === c.dataset.voz); if (c.checked && v) VMS.escolhidas.set(v.voice_id, v); else VMS.escolhidas.delete(c.dataset.voz); vmTotal(); });
+$('vmVozes').addEventListener('change', e => { const c = e.target.closest('[data-voz]'); if (!c) return; const v = VMS.vozes.find(x => x.voice_id === c.dataset.voz); if (c.checked && v) VMS.escolhidas.set(v.voice_id, v); else { VMS.escolhidas.delete(c.dataset.voz); VMS.qtd.delete(c.dataset.voz); } vmRenderQtd(); vmTotal(); });
 // perfis e travas
 $('vmPerfis').innerHTML = VM.PERFIS.map(p => `<label><input type="checkbox" data-perfil="${p.id}" checked><span>${p.id} · ${esc(p.nome)}<small>${esc(p.desc)}</small></span></label>`).join('');
-$('vmPerfis').addEventListener('change', e => { const c = e.target.closest('[data-perfil]'); if (!c) return; if (c.checked) VMS.perfis.add(c.dataset.perfil); else VMS.perfis.delete(c.dataset.perfil); vmTotal(); });
+$('vmPerfis').addEventListener('change', e => { const c = e.target.closest('[data-perfil]'); if (!c) return; if (c.checked) VMS.perfis.add(c.dataset.perfil); else VMS.perfis.delete(c.dataset.perfil); VMS.medido = null; vmTotal(); });
 $('vmTravas').innerHTML = Object.entries(VM.TRAVAS).map(([k, n]) => `<label><input type="checkbox" data-trava="${k}"> ${esc(n)}</label>`).join('');
 $('vmTravas').addEventListener('change', e => { const c = e.target.closest('[data-trava]'); if (!c) return; if (c.checked) VMS.travas.add(c.dataset.trava); else VMS.travas.delete(c.dataset.trava); });
-$('vmN').addEventListener('input', vmTotal);
-const vmPerfisUsados = () => VM.PERFIS.filter(p => VMS.perfis.has(p.id)).slice(0, Math.max(1, Math.min(12, +$('vmN').value || 12)));
+$('vmN').addEventListener('input', () => { VMS.medido = null; vmRenderQtd(); vmTotal(); });
+$('vmMeta').addEventListener('change', () => { VMS.medido = null; vmTotal(); });
+// quantos vídeos: um número padrão para todas as vozes, que dá para trocar voz a voz (sem limite de 12: passando
+// dos perfis marcados, eles se repetem com outros takes e outra abertura)
+const VM_MAX = 60;
+const vmPadrao = () => Math.max(1, Math.min(VM_MAX, Math.round(+$('vmN').value) || 12));
+const vmQtdDe = (id) => VMS.qtd.has(id) ? VMS.qtd.get(id) : vmPadrao();
+function vmVersoes(n) {
+  const at = VM.PERFIS.filter(p => VMS.perfis.has(p.id)); if (!at.length) return [];
+  return Array.from({ length: n }, (_, j) => { const p = at[j % at.length], r = Math.floor(j / at.length) + 1; return { ...p, rotulo: r > 1 ? `${p.id} · ${p.nome} (${r}ª vez)` : `${p.id} · ${p.nome}`, rodada: r }; });
+}
+const vmPerfisUsados = () => vmVersoes(vmPadrao());
+function vmRenderQtd() {
+  const L = [...VMS.escolhidas.values()];
+  $('vmQtd').hidden = !L.length;
+  if (!L.length) return;
+  const tot = L.reduce((a, v) => a + vmQtdDe(v.voice_id), 0);
+  $('vmQtd').innerHTML = L.map(v => `<div class="q"><b title="${esc(v.name)}">${esc(v.name)}</b><input type="number" min="1" max="${VM_MAX}" value="${vmQtdDe(v.voice_id)}" data-qtd="${esc(v.voice_id)}" aria-label="Vídeos com a voz ${esc(v.name)}" inputmode="numeric"><button type="button" data-solta="${esc(v.voice_id)}" aria-label="Tirar a voz ${esc(v.name)}">×</button></div>`).join('')
+    + `<div class="tot">Total: ${tot} vídeo${tot > 1 ? 's' : ''}</div>`;
+}
+$('vmQtd').addEventListener('input', e => { const i = e.target.closest('[data-qtd]'); if (!i) return; const n = Math.round(+i.value); if (n >= 1) { VMS.qtd.set(i.dataset.qtd, Math.min(VM_MAX, n)); vmTotal(); const t = $('vmQtd').querySelector('.tot'); if (t) { const tot = [...VMS.escolhidas.keys()].reduce((a, id) => a + vmQtdDe(id), 0); t.textContent = `Total: ${tot} vídeo${tot > 1 ? 's' : ''}`; } } });
+$('vmQtd').addEventListener('click', e => { const b = e.target.closest('[data-solta]'); if (!b) return; VMS.escolhidas.delete(b.dataset.solta); VMS.qtd.delete(b.dataset.solta); vmRenderVozes(); vmRenderQtd(); vmTotal(); });
+// estimativa: quantos vídeos por voz cabem no material sem passar da meta de trechos em comum.
+// Rápida (conta de imagem disponível) até a conferência medir de verdade.
+function vmEstimativa() {
+  if (!S.narration || !S.videos.length) return null;
+  const meta = +$('vmMeta').value || 0.3, D = S.narration.duration;
+  if (VMS.medido && VMS.medido.meta === meta && Math.abs(VMS.medido.dur - D) < 0.05) return { ...VMS.medido, medido: true };
+  const usavel = S.videos.reduce((a, v) => a + v.shots.reduce((b, sh) => b + Math.max(0, sh.end - sh.start), 0), 0);
+  // nem toda imagem serve para cada fala (a peça certa, o detalhe certo): conta só ~2/3 dos takes como livres para
+  // qualquer fala (ajustado pela medição nos 22 vídeos de teste; a conferência mede o seu material de verdade)
+  const k = Math.max(1, 1 + Math.floor((usavel / 1.5 - D) / (D * (1 - meta))));
+  return { porVoz: k, meta, medido: false };
+}
 function vmTotal() {
-  const nv = VMS.escolhidas.size, np = vmPerfisUsados().length, tot = nv * np;
-  $('vmTotal').textContent = nv ? `${nv} voz${nv > 1 ? 'es' : ''} × ${np} = ${tot} criativos` : `${np} versões por voz`;
+  const nv = VMS.escolhidas.size, np = vmPadrao(), tot = [...VMS.escolhidas.keys()].reduce((a, id) => a + vmQtdDe(id), 0);
+  const iguais = [...VMS.escolhidas.keys()].every(id => vmQtdDe(id) === np);
+  $('vmTotal').textContent = nv ? (iguais ? `${nv} voz${nv > 1 ? 'es' : ''} × ${np} = ${tot} vídeos` : `${nv} vozes · ${tot} vídeos`) : `${np} vídeo${np > 1 ? 's' : ''} por voz`;
+  const est = vmEstimativa(), maxPedido = nv ? Math.max(...[...VMS.escolhidas.keys()].map(vmQtdDe)) : np;
+  $('vmEst').innerHTML = !est ? '' : est.medido
+    ? `Medido no seu material: até <b>${est.porVoz}</b> vídeo${est.porVoz > 1 ? 's' : ''} por voz ficam dentro da meta de ${Math.round(100 * est.meta)}% de trechos em comum (conferi ${est.n}).` + (maxPedido > est.porVoz ? ` <span class="ruim">Você pediu ${maxPedido}: do ${est.porVoz + 1}º em diante os vídeos repetem mais imagem.</span>` : '')
+    : `Estimativa: cerca de <b>${est.porVoz}</b> vídeo${est.porVoz > 1 ? 's' : ''} por voz dentro da meta de ${Math.round(100 * est.meta)}% de trechos em comum. "Conferir o material" mede de verdade.` + (maxPedido > est.porVoz ? ` <span class="ruim">Você pediu ${maxPedido}.</span>` : '');
   const pronto = !!(S.narration && S.plan.length);
-  $('vmSimular').disabled = !pronto || VMS.rodando; $('vmIr').disabled = !pronto || !nv || !np || VMS.rodando;
-  $('vmIr').textContent = tot ? `Gerar ${tot} criativos` : 'Gerar';
+  $('vmSimular').disabled = !pronto || VMS.rodando || !VMS.perfis.size; $('vmIr').disabled = !pronto || !nv || !tot || !VMS.perfis.size || VMS.rodando;
+  $('vmIr').textContent = tot ? `Gerar ${tot} vídeo${tot > 1 ? 's' : ''}` : 'Gerar';
   if (pronto && nv) {
     const cred = nv * VM.creditosDaVoz(S.narration.duration), tempo = tot * (VMS.ultimoGravarS || S.narration.duration * 1.6);
     $('vmPastaTxt').textContent = `${nv} ${nv > 1 ? 'conversões' : 'conversão'} no Voice Changer (~${cred.toLocaleString('pt-BR')} créditos do ElevenLabs; vozes já convertidas antes não gastam de novo) · gravação estimada: ~${Math.max(1, Math.round(tempo / 60))} min · nenhuma consulta ao Claude. ` + (VMS.pasta ? `Pasta: ${VMS.pasta.name}.` : 'Sem pasta escolhida, cada vídeo é baixado assim que fica pronto.');
@@ -2545,7 +2582,8 @@ function vmPlanejar(grupo, extra, excluir, meta = 0.3) {
   S.plan = plano;
   afterPlan('');
 }
-const vmProblema = (p) => p.tipo === 'abertura' ? `abertura parecida com a ${String(p.com || '').slice(-5)} (${p.motivo})` : p.tipo === 'sequencia' ? `mesma sequência de takes da ${String(p.com || '').slice(-5)}` : `mais trechos em comum com a ${String(p.com || '').slice(-5)} do que a meta`;
+const vmCurto = (n) => { n = String(n || ''); const v = /VAR\d+/.exec(n); return v ? v[0] + (/anterior/.test(n) ? ' anterior' : '') : n.replace(/^Simulação /, 'versão '); };
+const vmProblema = (p) => p.tipo === 'abertura' ? `abertura parecida com a ${vmCurto(p.com)} (${p.motivo})` : p.tipo === 'sequencia' ? `mesma sequência de takes da ${vmCurto(p.com)}` : `mais trechos em comum com a ${vmCurto(p.com)} do que a meta`;
 const vmUniao = (lista) => { const porVideo = {}, shots = []; for (const x of lista) for (const t of x.trechos) { (porVideo[t.v] = porVideo[t.v] || []).push([t.a, t.b]); shots.push(t.shot); } return { porVideo, shots }; };
 async function vmCompor(nome, grupo, outros) {
   const metas = { ...VM.METAS, sobreposicaoMax: +$('vmMeta').value || 0.3 };
@@ -2626,16 +2664,19 @@ async function vmGravarVersao(it, voz, perfil, musica, comp, chaveMatriz) {
 async function vmRodar({ simular = false, so = null } = {}) {
   if (VMS.rodando) return;
   if (!S.narration || !S.plan.length) { toast('Monte o criativo matriz primeiro (até a seleção dos takes).', 'err'); return; }
-  const perfis = vmPerfisUsados(), vozes = simular ? [{ voice_id: 'matriz', name: 'Matriz' }] : [...VMS.escolhidas.values()];
-  if (!vozes.length || !perfis.length) return;
-  if (!simular && !so && !VMS.pasta && vozes.length * perfis.length > 6 && !(await ui.confirmar({ titulo: 'Baixar um por um?', texto: `Sem uma pasta escolhida, os ${vozes.length * perfis.length} vídeos serão baixados um por um (o navegador pode pedir permissão para vários downloads). Com uma pasta, eles vão direto para lá e dá para retomar se parar.`, ok: 'Baixar um por um' }))) return;
+  const vozes = simular ? [{ voice_id: 'matriz', name: 'Matriz' }] : [...VMS.escolhidas.values()];
+  const nSim = Math.max(vmPadrao(), ...[...VMS.escolhidas.keys()].map(vmQtdDe));
+  const versoesDe = (voz) => vmVersoes(simular ? nSim : vmQtdDe(voz.voice_id));
+  const nTotal = vozes.reduce((a, v) => a + versoesDe(v).length, 0);
+  if (!vozes.length || !nTotal) return;
+  if (!simular && !so && !VMS.pasta && nTotal > 6 && !(await ui.confirmar({ titulo: 'Baixar um por um?', texto: `Sem uma pasta escolhida, os ${nTotal} vídeos serão baixados um por um (o navegador pode pedir permissão para vários downloads). Com uma pasta, eles vão direto para lá e dá para retomar se parar.`, ok: 'Baixar um por um' }))) return;
   pv && pv.pause();
   const matriz = vmFoto(), chaveMatriz = VM.chaveDoAudio(matriz.narration.samples, matriz.narration.sampleRate), produto = $('produto').value.trim() || 'criativo';
   VMS.rodando = true; VMS.pausado = false; VMS.cancelado = false; vmTotal();
   $('vmPausa').hidden = simular; $('vmParar').hidden = false; $('vmPausa').textContent = 'Pausar';
   if (!so) VMS.itens = [];
-  const todos = so ? VMS.itens.filter(x => x.comp && x !== so).map(x => x.comp) : [], total = so ? 1 : vozes.length * perfis.length; let feitos = 0;
-  const resumo = { aberturas: new Set(), sobre: [], faltou: 0, aviso: 0 };
+  const todos = so ? VMS.itens.filter(x => x.comp && x !== so).map(x => x.comp) : [], total = so ? 1 : nTotal; let feitos = 0;
+  const resumo = { aberturas: new Set(), sobre: [], ok: [], faltou: 0, aviso: 0 };
   try {
     for (let iv = 0; iv < vozes.length; iv++) {
       const voz = vozes[iv];
@@ -2648,12 +2689,13 @@ async function vmRodar({ simular = false, so = null } = {}) {
       }
       const grupo = so ? todos.filter(c => c.voz === voz.voice_id) : [], outros = todos.filter(c => c.voz !== voz.voice_id);
       if (so && so.comp) grupo.push({ ...so.comp, nome: so.nome + ' (anterior)' }); // refazer = outra versão: evita a abertura e os trechos da anterior
+      const perfis = versoesDe(voz);
       for (let j = 0; j < perfis.length; j++) {
-        const perfil = perfis[j], nome = simular ? `Simulação ${perfil.id}` : VM.nomeDoCriativo(produto, iv, j);
+        const perfil = perfis[j], nome = simular ? `Simulação ${String(j + 1).padStart(2, '0')}` : VM.nomeDoCriativo(produto, iv, j);
         if (so && so.nome !== nome) continue;
         await vmEsperar();
         let it = VMS.itens.find(x => x.nome === nome);
-        if (!it) { it = { nome, perfil: `${perfil.id} · ${perfil.nome} · ${voz.name}`, voice_id: voz.voice_id, estado: 'fila', txt: 'na fila' }; VMS.itens.push(it); }
+        if (!it) { it = { nome, perfil: `${perfil.rotulo} · ${voz.name}`, voice_id: voz.voice_id, estado: 'fila', txt: 'na fila' }; VMS.itens.push(it); }
         vmRenderRes(); prog('vmPG', feitos / total);
         // retomada: já está na pasta → lê a composição para as próximas não repetirem e segue
         if (!simular && !so && await vmExiste(`${nome}.mp4`)) {
@@ -2665,7 +2707,7 @@ async function vmRodar({ simular = false, so = null } = {}) {
         status('vmSt', `${nome}: montando a seleção (${perfil.nome})…`); prog('vmPA', 0.1);
         const musica = await vmAplicarPerfil(perfil, j, matriz);
         const comp = await vmCompor(nome, grupo, outros); comp.voz = voz.voice_id;
-        resumo.aberturas.add(comp.abertura.map(a => a.shot).join('|')); resumo.sobre.push(comp.conf.maiorSobreposicao); resumo.faltou += S.plan.filter(p => !p || p.faltou).length;
+        resumo.aberturas.add(comp.abertura.map(a => a.shot).join('|')); resumo.sobre.push(comp.conf.maiorSobreposicao); resumo.ok.push(comp.conf.ok); resumo.faltou += S.plan.filter(p => !p || p.faltou).length;
         if (simular) {
           it.estado = comp.conf.ok ? 'ok' : 'aviso'; it.comp = { ...comp, nome };
           it.txt = `${Math.round(100 * comp.conf.maiorSobreposicao)}% em comum no máximo · abre com ${comp.abertura.length} take${comp.abertura.length > 1 ? 's' : ''}${comp.conf.ok ? '' : ' · ' + vmProblema(comp.conf.problemas[0])}`;
@@ -2680,8 +2722,13 @@ async function vmRodar({ simular = false, so = null } = {}) {
       for (const c of grupo) if (!todos.includes(c)) todos.push(c);
     }
     const media = resumo.sobre.length ? resumo.sobre.reduce((a, b) => a + b, 0) / resumo.sobre.length : 0, maior = resumo.sobre.length ? Math.max(...resumo.sobre) : 0;
-    if (simular) vmMostrarMaterial(perfis.length, resumo, media, maior);
-    const msg = simular ? `Conferência pronta: ${resumo.aberturas.size} aberturas diferentes em ${perfis.length} versões.` : so ? `${so.nome} refeito.` : `${feitos} criativos prontos${VMS.pasta ? ` na pasta ${VMS.pasta.name}` : ''}. ${resumo.aviso ? `${resumo.aviso} com aviso (veja a lista).` : 'Todos passaram na conferência.'}`;
+    if (simular) {
+      // até onde dá: o número de vídeos seguidos, desde o primeiro, que ficaram dentro da meta
+      let ate = 0; while (ate < resumo.ok.length && resumo.ok[ate]) ate++;
+      VMS.medido = { porVoz: Math.max(1, ate), n: resumo.ok.length, meta: +$('vmMeta').value || 0.3, dur: S.narration.duration };
+      vmMostrarMaterial(resumo.ok.length, resumo, media, maior);
+    }
+    const msg = simular ? `Conferência pronta: ${VMS.medido.porVoz} de ${resumo.ok.length} vídeos por voz dentro da meta, ${resumo.aberturas.size} aberturas diferentes.` : so ? `${so.nome} refeito.` : `${feitos} criativos prontos${VMS.pasta ? ` na pasta ${VMS.pasta.name}` : ''}. ${resumo.aviso ? `${resumo.aviso} com aviso (veja a lista).` : 'Todos passaram na conferência.'}`;
     status('vmSt', msg, 'ok'); if (!simular) toast(msg, 'ok');
   } catch (e) {
     for (const i of VMS.itens) if (i.estado === 'fazendo' || i.estado === 'fila') { i.estado = i.estado === 'fazendo' ? 'erro' : 'fila'; i.txt = VMS.cancelado ? (i.estado === 'erro' ? 'interrompido' : 'não feito') : 'não feito'; }
@@ -2698,7 +2745,8 @@ function vmMostrarMaterial(n, resumo, media, maior) {
   const nv = Math.max(1, VMS.escolhidas.size), precisa = n * nv * S.narration.duration;
   const linhas = [
     `${S.videos.length} vídeos crus, ${shots} takes, ${num(dur / 60, 1)} min de imagem.`,
-    `Aberturas diferentes nas ${n} versões: ${resumo.aberturas.size}${resumo.aberturas.size < n ? ' <span class="ruim">(faltam takes bons para abrir)</span>' : ''}.`,
+    `<b>Até ${VMS.medido.porVoz} vídeo${VMS.medido.porVoz > 1 ? 's' : ''} por voz ficam dentro da meta</b> de ${Math.round(100 * VMS.medido.meta)}% de trechos em comum (simulei ${n}).`,
+    `Aberturas diferentes nos ${n} vídeos: ${resumo.aberturas.size}${resumo.aberturas.size < n ? ' <span class="ruim">(faltam takes bons para abrir)</span>' : ''}.`,
     `Trechos em comum entre versões da mesma voz: média ${Math.round(100 * media)}%, maior ${Math.round(100 * maior)}%${maior > (+$('vmMeta').value || 0.3) ? ' <span class="ruim">(acima da meta: há pouca imagem para tantas versões)</span>' : ''}.`,
     resumo.faltou ? `<span class="ruim">${resumo.faltou} take(s) ficaram sem imagem em alguma versão.</span>` : 'Nenhum take ficou sem imagem.',
     `Para ${n * nv} criativos sem repetir trecho seriam precisos ~${num(precisa / 60, 1)} min de imagem; há ${num(dur / 60, 1)} min. ${precisa > dur ? 'Os trechos vão se repetir entre vozes diferentes (dentro de cada voz, o limite acima vale).' : 'Dá para não repetir.'}`,

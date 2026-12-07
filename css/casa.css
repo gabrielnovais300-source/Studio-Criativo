@@ -216,3 +216,10 @@ body.tl-aberta{overflow:hidden}
 .vm-res .it .ok{color:var(--ok,#1b7f3b)} .vm-res .it .av{color:#a15c00} .vm-res .it .er{color:var(--err,#b3261e)}
 @media (max-width:640px){.vm-res .it{grid-template-columns:minmax(0,1fr) auto;row-gap:2px}.vm-res .it b{grid-column:1;grid-row:1}.vm-res .it>:last-child{grid-column:2;grid-row:1}.vm-res .it .tx{grid-column:1/-1;grid-row:2}.vm-res .it small{grid-column:1/-1;grid-row:3}}
 .row.wrap{flex-wrap:wrap}
+
+.vm-qtd{display:grid;gap:6px;padding:10px 12px;border-radius:12px;background:var(--soft,#f4f4f7)}
+.vm-qtd .q{display:grid;grid-template-columns:minmax(0,1fr) 96px auto;gap:8px;align-items:center;font-size:13px}
+.vm-qtd .q b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vm-qtd .q input{min-height:40px;padding:6px 10px}
+.vm-qtd .q button{border:0;background:none;cursor:pointer;font-size:18px;min-width:40px;min-height:40px}
+.vm-qtd .tot{font-size:13px;color:var(--mute,#666)}
