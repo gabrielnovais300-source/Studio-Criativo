@@ -6,10 +6,10 @@
 //  · os selos (preço, desconto, oferta, CTA) viram imagens com a mesma entrada e saída;
 //  · a narração (já sem as pausas) entra em zero; a música entra baixa e some no fim.
 // Nada aqui grava vídeo: só descreve a edição para a timeline abrir.
-import { W, H, PALETAS, MOLDURA, cropFor, cover, frameRect, framingFor, stickerDrawers, stickerTimeline, captionGroups, pop, loadFonts } from './render.js?v=49';
-import { stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov } from './mov.js?v=49';
-import { TOL } from './textos.js?v=49';
-import { ESTILOS, idDoEstilo, faixa, ehKaraoke } from './ponte-legenda.js?v=49';
+import { W, H, PALETAS, MOLDURA, cropFor, cover, frameRect, framingFor, stickerDrawers, stickerTimeline, captionGroups, pop, loadFonts } from './render.js?v=50';
+import { stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov } from './mov.js?v=50';
+import { TOL } from './textos.js?v=50';
+import { ESTILOS, idDoEstilo, faixa, ehKaraoke } from './ponte-legenda.js?v=50';
 
 export const VERSAO_PONTE = 1;
 const P = (v) => ({ v, k: [] });

@@ -11,6 +11,7 @@
 //  5. mixagem com fades de potência igual nas bordas, loudness final em LUFS e limitador de pico verdadeiro
 //     (−1 dBTP), para não estourar onde duas vozes se encostam.
 
+import { analisarFala } from './audio.js?v=50';
 export const SR = 48000;
 
 export const PADRAO = {
@@ -119,54 +120,31 @@ export function limitar(x, tetoDb = -1, { antecipaMs = 2, soltaMs = 80 } = {}) {
 // Envelope a cada 5 ms (janela de 10 ms). O limiar se adapta ao chão de ruído e ao pico de CADA take:
 // "fala certa" > hi; a borda da fala se estende enquanto estiver acima de lo (pega "s", "f" e caudas).
 export function analisar(x) {
-  const hop = Math.round(SR * 0.005), win = hop * 2;
-  const n = Math.max(0, Math.floor((x.length - win) / hop) + 1);
-  const db = new Float32Array(n);
+  // onde há fala: o mesmo detector do "Tirar as pausas" (ruído de fundo medido no próprio take, vibração da voz,
+  // consoantes protegidas). Funciona com gravação de celular, ruído de sala, zumbido e respiração entre as frases.
+  const F = analisarFala(x, SR), dur = x.length / SR;
+  if (!F) return { falas: [], vs: 0, ve: dur, chao: -90, topo: -90, hi: -90, lo: -90, dur };
+  const { n, fala, chao, topo } = F, q = F.H / SR, falas = [];
   for (let i = 0; i < n; i++) {
-    let s = 0; const o = i * hop;
-    for (let k = 0; k < win; k++) { const v = x[o + k]; s += v * v; }
-    db[i] = 10 * Math.log10(s / win + 1e-12);
+    if (!fala[i]) continue; let j = i; while (j < n && fala[j]) j++;
+    const r = [clamp(i * q - 0.005, 0, dur), clamp(j * q + 0.005, 0, dur)];
+    if (falas.length && r[0] - falas[falas.length - 1][1] < 0.03) falas[falas.length - 1][1] = r[1]; else falas.push(r);
+    i = j;
   }
-  const chao = pct(db, 0.08), topo = pct(db, 0.985);
-  const hi = Math.max(chao + 0.42 * (topo - chao), topo - 34);
-  const lo = Math.max(chao + 7, topo - 46);
-  const T = i => (i * hop + win / 2) / SR;
-  // trechos acima de hi, unindo buracos de até 70 ms (dentro de palavra)
-  let regs = []; let st = -1, last = -1;
-  for (let i = 0; i < n; i++) {
-    if (db[i] > hi) { if (st < 0) st = i; else if (i - last > 14) { regs.push([st, last]); st = i; } last = i; }
-  }
-  if (st >= 0) regs.push([st, last]);
-  // tira estalos isolados (< 30 ms e fracos)
-  regs = regs.filter(([a, b]) => b - a >= 6 || Math.max(...db.subarray(a, b + 1)) > hi + 10);
-  // estende as bordas enquanto a energia estiver acima de lo (máx. 120 ms antes, 260 ms depois)
-  const ext = regs.map(([a, b], k) => {
-    const lim0 = k ? regs[k - 1][1] + 1 : 0, lim1 = k < regs.length - 1 ? regs[k + 1][0] - 1 : n - 1;
-    // a borda acompanha o som enquanto ele CAI para fora da fala (cauda da sílaba, ataque da consoante). Se voltar a
-    // subir é respiração ou ruído: não é fala, e contar isso deixava uma pausa inteira entre os takes.
-    let a2 = a, pa = db[a]; while (a2 - 1 >= lim0 && a - (a2 - 1) <= 24 && db[a2 - 1] > lo && db[a2 - 1] <= pa + 2) { a2--; pa = Math.min(pa, db[a2]); }
-    let b2 = b, pb = db[b]; while (b2 + 1 <= lim1 && (b2 + 1) - b <= 52 && db[b2 + 1] > lo && db[b2 + 1] <= pb + 2) { b2++; pb = Math.min(pb, db[b2]); }
-    return [T(a2) - hop / SR, T(b2) + hop / SR];
-  });
-  const dur = x.length / SR;
-  const falas = [];
-  for (const [a, b] of ext) { const r = [clamp(a, 0, dur), clamp(b, 0, dur)]; if (falas.length && r[0] - falas[falas.length - 1][1] < 0.03) falas[falas.length - 1][1] = r[1]; else falas.push(r); }
   const vs = falas.length ? falas[0][0] : 0, ve = falas.length ? falas[falas.length - 1][1] : dur;
-  return { falas, vs, ve, chao, topo, hi, lo, dur };
+  return { falas, vs, ve, chao, topo, hi: topo - 34, lo: chao + 4, dur };
 }
 
 // ---------- um áudio só, comprido: separa nas pausas ----------
-// Pausa = 30 dB ou mais abaixo da voz por pausaMin ou mais (silêncio ou respiração). Cada parte vai do meio de uma
+// Pausa = trecho sem fala (silêncio, ruído ou respiração) de pausaMin ou mais. Cada parte vai do meio de uma
 // pausa ao meio da seguinte; parte curta demais gruda na vizinha. Devolve [[amostraInicial, amostraFinal], …]
 // (uma parte só = não havia pausa para separar).
 export function dividirNasPausas(x, { pausaMin = 0.15, parteMin = 0.45 } = {}) {
-  const H = Math.round(SR * 0.005), n = Math.floor(x.length / H); if (n < 40) return [[0, x.length]];
-  const db = new Float32Array(n);
-  for (let i = 0; i < n; i++) { let e = 0; for (let k = i * H, f = k + H; k < f; k++) e += x[k] * x[k]; db[i] = 10 * Math.log10(e / H + 1e-12); }
-  const voz = pct(db, 0.95) - 30, minF = Math.round(pausaMin / 0.005);
-  let i0 = 0; while (i0 < n && db[i0] <= voz) i0++; let i1 = n - 1; while (i1 > i0 && db[i1] <= voz) i1--;
+  const F = analisarFala(x, SR); if (!F) return [[0, x.length]];
+  const { n, H, fala } = F, minF = Math.round(pausaMin / 0.01);
+  let i0 = 0; while (i0 < n && !fala[i0]) i0++; let i1 = n - 1; while (i1 > i0 && !fala[i1]) i1--;
   const cortes = [];
-  for (let i = i0; i <= i1; i++) { if (db[i] > voz) continue; let j = i; while (j <= i1 && db[j] <= voz) j++; if (j - i >= minF) cortes.push(Math.round((i + j) / 2) * H); i = j; }
+  for (let i = i0; i <= i1; i++) { if (fala[i]) continue; let j = i; while (j <= i1 && !fala[j]) j++; if (j - i >= minF) cortes.push(Math.round((i + j) / 2) * H); i = j; }
   const partes = []; let a = 0;
   for (const c of cortes) { if ((c - a) / SR >= parteMin) { partes.push([a, c]); a = c; } }
   if (partes.length && (x.length - a) / SR < parteMin) partes[partes.length - 1][1] = x.length; else partes.push([a, x.length]);

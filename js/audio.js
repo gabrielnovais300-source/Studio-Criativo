@@ -68,41 +68,95 @@ export function speechRegions(x, sr, { minSilMs = 120 } = {}) {
 // última sílaba, a entrada da próxima e keepMs no total; o meio sai, com micro crossfade (sem estalo).
 // A régua antiga usava o piso de ruído do arquivo: em voz gerada (piso em −85 dB) qualquer respiração contava como
 // fala e a pausa ficava inteira.
-export function compactPauses(x, sr, { minSilenceMs = 150, keepMs = 80, fadeMs = 8, trimEnds = true } = {}) {
-  const H = Math.round(sr * 0.005), n = Math.floor(x.length / H); if (n < 20) return x.slice();
-  const db = new Float32Array(n);
-  for (let i = 0; i < n; i++) { let e = 0; for (let k = i * H, f = k + H; k < f; k++) e += x[k] * x[k]; db[i] = 10 * Math.log10(e / H + 1e-12); }
-  const top = percentile(db, 0.95), voz = top - 30, cauda = top - 42;
-  const minF = Math.max(2, Math.round(minSilenceMs / 5)), g0 = Math.max(2, Math.round(keepMs / 10)), gMax = g0 + 6; // respiro por lado: keep/2 … keep/2 + 30 ms
-  let i0 = 0; while (i0 < n && db[i0] <= voz) i0++;
-  let i1 = n - 1; while (i1 > i0 && db[i1] <= voz) i1--;
-  if (i0 >= i1) return x.slice();
-  const cortes = [];                                          // [quadro inicial, quadro final) que saem
-  for (let i = i0; i <= i1; i++) {
-    if (db[i] > voz) continue;
-    let j = i; while (j <= i1 && db[j] <= voz) j++;           // pausa = [i, j)
-    if (j - i >= minF) {
-      let a = 0; while (a < gMax && i + a < j && db[i + a] > cauda) a++;        // cauda da sílaba que acabou
-      let b = 0; while (b < gMax && j - 1 - b > i && db[j - 1 - b] > cauda) b++; // entrada da sílaba que vem
-      const ca = i + Math.min(gMax, Math.max(g0, a + 3)), cb = j - Math.min(gMax, Math.max(g0, b + 3));
-      if (cb - ca >= 4) cortes.push([ca, cb]);
-    }
-    i = j;
-  }
-  const ini = trimEnds ? Math.max(0, i0 - 6) * H : 0, fim = trimEnds ? Math.min(n, i1 + 1 + 16) * H : x.length;
-  const pieces = []; let pos = ini;
-  for (const [a, b] of cortes) { pieces.push(x.subarray(pos, a * H)); pos = b * H; }
-  pieces.push(x.subarray(pos, fim));
+export function compactPauses(x, sr, opts = {}) {
+  const { fadeMs = 8 } = opts;
+  const r = acharPausas(x, sr, opts); if (!r) return x.slice();
+  const pieces = []; let pos = r.ini;
+  for (const [a, b] of r.cortes) { pieces.push(x.subarray(pos, a)); pos = b; }
+  pieces.push(x.subarray(pos, r.fim));
   return crossfadeJoin(pieces.filter(p => p.length), Math.round(sr * fadeMs / 1000));
 }
-// Quantas pausas (≥ minMs, 30 dB abaixo da voz) há no áudio e quanto somam: para conferir o resultado.
-export function medirPausas(x, sr, minMs = 150) {
-  const H = Math.round(sr * 0.005), n = Math.floor(x.length / H); if (n < 20) return { n: 0, seg: 0, maior: 0 };
+// Onde cortar: { ini, fim, cortes: [[a, b) em amostras] } (null = não mexe).
+// Funciona com gravação de verdade (ruído de sala, ventilador, celular, eco, respiração):
+//  1. mede o ruído de fundo do próprio áudio e o nível da voz;
+//  2. acha os núcleos de fala pela VIBRAÇÃO da voz (sílabas sonoras são periódicas; ruído e respiração não são);
+//  3. protege o começo e o fim de cada palavra (consoantes como "s", "f", "ch", "p" não vibram, mas são fala):
+//     a proteção segue enquanto o som está bem acima do ruído de fundo, até 250 ms;
+//  4. o que sobra entre uma fala e outra (silêncio, ruído, respiração) sai, deixando um respiro curto de cada lado.
+export function acharPausas(x, sr, { minSilenceMs = 150, keepMs = 80, trimEnds = true, ajuste } = {}) {
+  const F = analisarFala(x, sr, ajuste); if (!F) return null;
+  const { n, H, fala } = F;
+  let i0 = 0; while (i0 < n && !fala[i0]) i0++;
+  let i1 = n - 1; while (i1 > i0 && !fala[i1]) i1--;
+  if (i0 >= i1) return null;
+  const minF = Math.max(2, Math.round(minSilenceMs / 10)), lado = Math.max(2, Math.round(keepMs / 20)); // respiro por lado (quadros de 10 ms)
+  const cortes = [];
+  for (let i = i0; i <= i1; i++) {
+    if (fala[i]) continue;
+    let j = i; while (j <= i1 && !fala[j]) j++;               // pausa = [i, j)
+    if (j - i >= minF) { const a = i + lado, b = j - lado; if (b - a >= 3) cortes.push([a * H, b * H]); }
+    i = j;
+  }
+  const ini = trimEnds ? Math.max(0, i0 - 3) * H : 0, fim = trimEnds ? Math.min(n, i1 + 1 + 8) * H : x.length;
+  return { ini, fim, cortes };
+}
+
+// Fala quadro a quadro (10 ms): { n, H, fala: Uint8Array, db, chao, topo }
+export const AJUSTE_FALA = { per: 0.5, forte: 38, alto: 14, cons: 30, consChao: 4, juntar: 12, protege: 25, sobe: 99, folga: 3 };
+export function medirSom(x, sr) {
+  const H = Math.round(sr * 0.01), n = Math.floor(x.length / H); if (n < 20) return null;
   const db = new Float32Array(n);
   for (let i = 0; i < n; i++) { let e = 0; for (let k = i * H, f = k + H; k < f; k++) e += x[k] * x[k]; db[i] = 10 * Math.log10(e / H + 1e-12); }
-  const voz = percentile(db, 0.95) - 30; let i0 = 0; while (i0 < n && db[i0] <= voz) i0++; let i1 = n - 1; while (i1 > i0 && db[i1] <= voz) i1--;
+  const topo = percentile(db, 0.95), chao = Math.min(percentile(db, 0.08), topo - 12);
+  // vibração da voz: autocorrelação normalizada em 8 kHz, tom entre 70 e 400 Hz, janela de 30 ms (só onde há som)
+  const d = Math.max(1, Math.round(sr / 8000)), sr8 = sr / d, m = Math.floor(x.length / d), y = new Float32Array(m);
+  for (let i = 0; i < m; i++) { let s = 0; for (let k = 0; k < d; k++) s += x[i * d + k]; y[i] = s / d; }
+  const W = Math.round(sr8 * 0.03), lMin = Math.floor(sr8 / 400), lMax = Math.ceil(sr8 / 70), per = new Float32Array(n);
+  const calc = Math.max(chao + 3, topo - 45);
+  for (let i = 0; i < n; i++) {
+    if (db[i] < calc) continue;
+    const c = Math.round((i + 0.5) * H / d) - (W >> 1); if (c < 0 || c + W + lMax >= m) continue;
+    let e0 = 0; for (let k = 0; k < W; k++) e0 += y[c + k] * y[c + k];
+    let best = 0;
+    for (let L = lMin; L <= lMax; L++) { let r = 0, e1 = 0; for (let k = 0; k < W; k++) { r += y[c + k] * y[c + k + L]; e1 += y[c + k + L] * y[c + k + L]; } const v = r / Math.sqrt(e0 * e1 + 1e-20); if (v > best) best = v; }
+    per[i] = best;
+  }
+  return { n, H, db, per, chao, topo };
+}
+export function decidirFala(M, aj = AJUSTE_FALA) {
+  aj = { ...AJUSTE_FALA, ...(aj || {}) };
+  const { n, db, per, chao, topo } = M, faixa = Math.max(12, topo - chao);
+  const forte = Math.max(chao + 0.3 * faixa, topo - aj.forte), alto = topo - aj.alto; // forte: pode ser sílaba; alto: é fala, vibrando ou não
+  // núcleos: som forte e vibrando (sílaba sonora), ou muito alto
+  const fala = new Uint8Array(n);
+  for (let i = 0; i < n; i++) if (db[i] >= forte && (per[i] >= aj.per || db[i] >= alto)) fala[i] = 1;
+  // tira núcleos isolados de 10–20 ms (estalo, ruído tonal curto)
+  for (let i = 0; i < n; i++) if (fala[i]) { let j = i; while (j < n && fala[j]) j++; if (j - i < 3) for (let k = i; k < j; k++) fala[k] = 2; i = j; }
+  for (let i = 0; i < n; i++) if (fala[i] === 2) fala[i] = 0;
+  // une sílabas da mesma palavra (vão curto entre núcleos: oclusiva, transição)
+  for (let i = 0; i < n; i++) if (!fala[i]) { let j = i; while (j < n && !fala[j]) j++; if (i > 0 && j < n && j - i <= aj.juntar) for (let k = i; k < j; k++) fala[k] = 1; i = j; }
+  // protege consoantes no começo e no fim da palavra: segue enquanto o som está acima do ruído de fundo e não volta
+  // a subir (se sobe de novo, já é outra coisa: respiração, estalo, ruído)
+  const cons = Math.max(chao + aj.consChao, topo - aj.cons), ext = new Uint8Array(fala);
+  for (let i = 0; i < n; i++) {
+    if (!fala[i]) continue;
+    // (atravessa quedas curtas, de até `folga` quadros, dentro da mesma consoante)
+    const ok = (k) => { for (let f = 0; f <= aj.folga; f++) { const kk = k + f * passo; if (kk >= 0 && kk < n && !fala[kk] && db[kk] >= cons) return true; } return false; };
+    let passo = -1;
+    if (i === 0 || !fala[i - 1]) { let mn = db[i]; for (let k = i - 1, q = 0; k >= 0 && q < aj.protege && !fala[k] && ok(k) && db[k] <= mn + aj.sobe; k--, q++) { ext[k] = 1; mn = Math.min(mn, db[k]); } }
+    passo = 1;
+    if (i === n - 1 || !fala[i + 1]) { let mn = db[i]; for (let k = i + 1, q = 0; k < n && q < aj.protege && !fala[k] && ok(k) && db[k] <= mn + aj.sobe; k++, q++) { ext[k] = 1; mn = Math.min(mn, db[k]); } }
+  }
+  return { ...M, fala: ext };
+}
+export function analisarFala(x, sr, aj) { const M = medirSom(x, sr); return M ? decidirFala(M, aj) : null; }
+
+// Quantas pausas (≥ minMs) há entre uma fala e outra e quanto somam: para conferir o resultado.
+export function medirPausas(x, sr, minMs = 150) {
+  const F = analisarFala(x, sr); if (!F) return { n: 0, seg: 0, maior: 0 };
+  const { n, fala } = F; let i0 = 0; while (i0 < n && !fala[i0]) i0++; let i1 = n - 1; while (i1 > i0 && !fala[i1]) i1--;
   let q = 0, soma = 0, maior = 0;
-  for (let i = i0; i <= i1; i++) { if (db[i] > voz) continue; let j = i; while (j <= i1 && db[j] <= voz) j++; const ms = (j - i) * 5; if (ms >= minMs) { q++; soma += ms; } if (ms > maior) maior = ms; i = j; }
+  for (let i = i0; i <= i1; i++) { if (fala[i]) continue; let j = i; while (j <= i1 && !fala[j]) j++; const ms = (j - i) * 10; if (ms >= minMs) { q++; soma += ms; } if (ms > maior) maior = ms; i = j; }
   return { n: q, seg: +(soma / 1000).toFixed(2), maior };
 }
 
