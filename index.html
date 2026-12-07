@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estúdio de Criativos</title>
-<link rel="stylesheet" href="css/app.css?v=50">
-<link rel="stylesheet" href="css/hud.css?v=50">
-<link rel="stylesheet" href="css/casa.css?v=50">
+<link rel="stylesheet" href="css/app.css?v=51">
+<link rel="stylesheet" href="css/hud.css?v=51">
+<link rel="stylesheet" href="css/casa.css?v=51">
 <script>{let t=null;try{t=localStorage.getItem('estudio-tema')}catch{}document.documentElement.dataset.theme=t==='dark'?'dark':'light'}</script>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -141,7 +141,7 @@
       <label class="drop" id="dropNarr"><input type="file" id="narrFiles" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.webm" multiple>
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="#i-mic"/></svg>
         <b id="narrDropTxt">Solte os áudios aqui ou clique para escolher</b><small id="narrDropDica">Um arquivo por frase (ex.: os do ElevenLabs). Eu tiro os silêncios, encaixo um no outro com atropelamento e crossfade, e você ajusta na linha do tempo.</small></label>
-      <label class="opt-sil" for="tirarPausas"><input type="checkbox" id="tirarPausas" checked><span><b>Tirar as pausas entre as frases</b> <span class="mute">· automático</span><small>Corto toda pausa de mais de 0,15 s (silêncio ou respiração) e deixo só um respiro curto entre as frases. Nenhuma palavra é cortada.</small></span></label>
+      <label class="opt-sil" for="tirarPausas"><input type="checkbox" id="tirarPausas" checked><span><b>Tirar as pausas entre as frases</b> <span class="mute">· automático</span><small>Tiro a respiração entre as frases e encaixo uma na outra com atropelamento; pausa só de silêncio com mais de 0,15 s vira um respiro curto. Nenhuma palavra é cortada.</small></span></label>
       <div class="fila" id="filaBox" hidden><div class="fila-t"><b id="filaTit">Criativos desta leva</b><span class="mute sm">Cada áudio vira um criativo, com os seus takes e sem repetir trecho de vídeo entre eles.</span></div><ol id="filaLista"></ol></div>
       <label class="opt-sil" for="pedacos"><input type="checkbox" id="pedacos"><span><b>Os arquivos são pedaços de uma narração só</b> <span class="mute">· opcional</span><small>Sem marcar, cada arquivo enviado é um criativo (C1, C2, C3…). Marque se você gravou uma narração em vários pedaços: eles entram em ordem de nome e viram um criativo só.</small></span></label>
       <div class="status" id="stNarr2" role="status"></div>
@@ -491,9 +491,12 @@
 <aside class="insp" id="insp" aria-label="Detalhes da etapa">
   <div class="ipane" data-for="s1">
     <div class="card"><h3>Arquivo</h3><dl class="dl" id="narrInfo"><dt>Duração</dt><dd>—</dd><dt>Origem</dt><dd>—</dd></dl></div>
-    <div class="card"><h3>Velocidade da voz</h3>
+    <div class="card"><h3>Ritmo da voz</h3>
       <label class="inl" hidden><input type="checkbox" id="compactar"> Cortar pausas longas (narração mais corrida)</label>
       <div class="row" hidden><div class="f1"><label for="pausaMin">Pausa mínima (ms)</label><input type="number" id="pausaMin" value="150" min="80" max="1000" step="10"></div><div class="f1"><label for="respiro">Respiro (ms)</label><input type="number" id="respiro" value="80" min="0" max="400" step="10"></div></div>
+      <label for="atropeloFr">Atropelamento entre as frases: <b id="atropeloVal">60 ms</b></label>
+      <input type="range" id="atropeloFr" min="0" max="150" step="10" value="60">
+      <p class="note">Com “Tirar as pausas” ligado: onde há respiração entre uma frase e outra, ela sai e a frase seguinte entra por cima do fim da anterior. 0 = encostadas, sem sobrepor.</p>
       <label for="velocidade">Velocidade: <b id="velVal">1,00×</b> <span class="mute">(sem mudar o tom)</span></label>
       <input type="range" id="velocidade" min="0.85" max="1.45" step="0.01" value="1">
       <div class="row mt8"><button class="btn sm" id="btnReprocess" disabled>Aplicar</button></div>
@@ -550,7 +553,7 @@
 </div>
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="anuncio" class="sr" aria-live="polite"></div>
-<script src="js/web.js?v=50"></script>
-<script type="module" src="js/main.js?v=50"></script>
+<script src="js/web.js?v=51"></script>
+<script type="module" src="js/main.js?v=51"></script>
 </body>
 </html>

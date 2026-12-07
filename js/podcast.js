@@ -11,7 +11,7 @@
 //  5. mixagem com fades de potência igual nas bordas, loudness final em LUFS e limitador de pico verdadeiro
 //     (−1 dBTP), para não estourar onde duas vozes se encostam.
 
-import { analisarFala } from './audio.js?v=50';
+import { analisarFala, acharPausas } from './audio.js?v=51';
 export const SR = 48000;
 
 export const PADRAO = {
@@ -140,11 +140,10 @@ export function analisar(x) {
 // pausa ao meio da seguinte; parte curta demais gruda na vizinha. Devolve [[amostraInicial, amostraFinal], …]
 // (uma parte só = não havia pausa para separar).
 export function dividirNasPausas(x, { pausaMin = 0.15, parteMin = 0.45 } = {}) {
-  const F = analisarFala(x, SR); if (!F) return [[0, x.length]];
-  const { n, H, fala } = F, minF = Math.round(pausaMin / 0.01);
-  let i0 = 0; while (i0 < n && !fala[i0]) i0++; let i1 = n - 1; while (i1 > i0 && !fala[i1]) i1--;
-  const cortes = [];
-  for (let i = i0; i <= i1; i++) { if (fala[i]) continue; let j = i; while (j <= i1 && !fala[j]) j++; if (j - i >= minF) cortes.push(Math.round((i + j) / 2) * H); i = j; }
+  // pausa de silêncio com pausaMin ou mais, ou pausa com respiração de qualquer tamanho (o mesmo critério do
+  // "Tirar as pausas" com atropelamento): cada uma vira um ponto de corte, no meio dela
+  const r = acharPausas(x, SR, { minSilenceMs: pausaMin * 1000, atropela: true, trimEnds: false }); if (!r) return [[0, x.length]];
+  const cortes = r.cortes.map(([a, b]) => Math.round((a + b) / 2));
   const partes = []; let a = 0;
   for (const c of cortes) { if ((c - a) / SR >= parteMin) { partes.push([a, c]); a = c; } }
   if (partes.length && (x.length - a) / SR < parteMin) partes[partes.length - 1][1] = x.length; else partes.push([a, x.length]);

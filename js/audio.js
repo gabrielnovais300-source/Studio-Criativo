@@ -68,13 +68,50 @@ export function speechRegions(x, sr, { minSilMs = 120 } = {}) {
 // última sílaba, a entrada da próxima e keepMs no total; o meio sai, com micro crossfade (sem estalo).
 // A régua antiga usava o piso de ruído do arquivo: em voz gerada (piso em −85 dB) qualquer respiração contava como
 // fala e a pausa ficava inteira.
+// atropeloMs (opcional): onde a pausa tinha respiração (o ar entre uma frase e outra), ela sai inteira e a frase
+// seguinte começa esse tanto antes de a anterior terminar (as duas se somam ali, como na montagem). Pausa só de
+// silêncio continua como antes: as curtas ficam, as longas viram um respiro curto. Sem atropeloMs, toda pausa longa
+// vira respiro curto, com crossfade.
 export function compactPauses(x, sr, opts = {}) {
-  const { fadeMs = 8 } = opts;
-  const r = acharPausas(x, sr, opts); if (!r) return x.slice();
-  const pieces = []; let pos = r.ini;
-  for (const [a, b] of r.cortes) { pieces.push(x.subarray(pos, a)); pos = b; }
+  const { fadeMs = 8, atropeloMs = null, info } = opts;
+  const atropela = atropeloMs !== null && atropeloMs !== undefined;
+  const r = acharPausas(x, sr, { ...opts, atropela }); if (!r) return x.slice();
+  if (info) { info.cortes = r.cortes.length; info.ar = r.cortes.filter(c => c[2] === 'ar').length; }
+  const pieces = [], juntas = []; let pos = r.ini;
+  for (const c of r.cortes) { pieces.push(x.subarray(pos, c[0])); juntas.push(c); pos = c[1]; }
   pieces.push(x.subarray(pos, r.fim));
-  return crossfadeJoin(pieces.filter(p => p.length), Math.round(sr * fadeMs / 1000));
+  const fade = Math.round(sr * fadeMs / 1000);
+  if (!atropela) return crossfadeJoin(pieces.filter(p => p.length), fade);
+  return encaixarFalas(pieces, juntas.map(c => ({ margem: c[3], atropela: c[2] === 'ar' })), Math.round(sr * atropeloMs / 1000), fade, Math.round(sr * 0.015));
+}
+// Emenda as partes. Em cada junta com `atropela`, a parte anterior termina e a seguinte começa com `margem`
+// amostras de respiro: a fala da seguinte começa `atropelo` amostras antes de a fala da anterior acabar; o respiro
+// final some em cosseno, o inicial entra em seno (até `entrada` amostras) e o resto soma por cima. Nas outras juntas,
+// só um crossfade de `fade` amostras.
+export function encaixarFalas(pieces, juntas, atropelo, fade, entrada) {
+  if (pieces.length < 2) return pieces[0] ? pieces[0].slice() : new Float32Array(1);
+  const J = (i) => juntas[i - 1] || { margem: 0, atropela: false };
+  const sob = pieces.map((p, i) => {
+    if (i === 0) return 0;
+    const j = J(i), quer = j.atropela ? 2 * j.margem + atropelo : fade;
+    return Math.max(0, Math.min(Math.max(fade, quer), pieces[i - 1].length - 1, p.length - 1));
+  });
+  const total = pieces.reduce((s, p, i) => s + p.length - sob[i], 0), out = new Float32Array(Math.max(1, total));
+  let pos = 0;
+  pieces.forEach((p, i) => {
+    const o0 = pos - sob[i], last = i === pieces.length - 1;
+    const ji = i === 0 ? null : J(i), jo = last ? null : J(i + 1);
+    const fi = !ji ? 0 : Math.max(1, Math.min(ji.atropela ? Math.min(entrada, ji.margem) : sob[i], p.length));
+    const fo = !jo ? 0 : Math.max(1, Math.min(jo.atropela ? jo.margem : fade, p.length));
+    for (let k = 0; k < p.length; k++) {
+      let w = 1;
+      if (k < fi) w = Math.sin((k + 0.5) / fi * Math.PI / 2);
+      if (fo && k >= p.length - fo) w *= Math.cos((k - (p.length - fo) + 0.5) / fo * Math.PI / 2);
+      out[o0 + k] += p[k] * w;
+    }
+    pos = o0 + p.length;
+  });
+  return out.subarray(0, pos);
 }
 // Onde cortar: { ini, fim, cortes: [[a, b) em amostras] } (null = não mexe).
 // Funciona com gravação de verdade (ruído de sala, ventilador, celular, eco, respiração):
@@ -83,18 +120,29 @@ export function compactPauses(x, sr, opts = {}) {
 //  3. protege o começo e o fim de cada palavra (consoantes como "s", "f", "ch", "p" não vibram, mas são fala):
 //     a proteção segue enquanto o som está bem acima do ruído de fundo, até 250 ms;
 //  4. o que sobra entre uma fala e outra (silêncio, ruído, respiração) sai, deixando um respiro curto de cada lado.
-export function acharPausas(x, sr, { minSilenceMs = 150, keepMs = 80, trimEnds = true, ajuste } = {}) {
+export function acharPausas(x, sr, { minSilenceMs = 150, keepMs = 80, trimEnds = true, ajuste, atropela = false } = {}) {
   const F = analisarFala(x, sr, ajuste); if (!F) return null;
-  const { n, H, fala } = F;
+  const { n, H, fala, db, per, agudo, chao } = F;
   let i0 = 0; while (i0 < n && !fala[i0]) i0++;
   let i1 = n - 1; while (i1 > i0 && !fala[i1]) i1--;
   if (i0 >= i1) return null;
   const minF = Math.max(2, Math.round(minSilenceMs / 10)), lado = Math.max(2, Math.round(keepMs / 20)); // respiro por lado (quadros de 10 ms)
+  // pausa com ar: no miolo dela (fora 20 ms de cada ponta), a maior parte é respiração — som sem vibração e sem
+  // chiado, bem acima do silêncio de verdade. Pausa de silêncio só tem a cauda da sílaba e depois cai no fundo.
+  const piso = Math.max(percentile(db, 0.02) + 12, F.topo - 45);
+  const comAr = (i, j) => {
+    if (!agudo) return false; const a = i + 2, b = j - 2; if (b - a < 4) return false;
+    let q = 0; for (let k = a; k < b; k++) if (db[k] >= piso && per[k] < 0.5 && agudo[k] < 0.45) q++;
+    return q >= 4 && q >= 0.6 * (b - a);
+  };
   const cortes = [];
   for (let i = i0; i <= i1; i++) {
     if (fala[i]) continue;
     let j = i; while (j <= i1 && !fala[j]) j++;               // pausa = [i, j)
-    if (j - i >= minF) { const a = i + lado, b = j - lado; if (b - a >= 3) cortes.push([a * H, b * H]); }
+    if (atropela && comAr(i, j)) {                             // sai inteira; as frases se encaixam por cima
+      const l = Math.min(lado, Math.floor((j - i - 1) / 2)), a = i + l, b = j - l;
+      if (l >= 0 && b > a) cortes.push([a * H, b * H, 'ar', l * H]);
+    } else if (j - i >= minF) { const a = i + lado, b = j - lado; if (b - a >= 3) cortes.push([a * H, b * H, 'si', lado * H]); }
     i = j;
   }
   const ini = trimEnds ? Math.max(0, i0 - 3) * H : 0, fim = trimEnds ? Math.min(n, i1 + 1 + 8) * H : x.length;
@@ -102,12 +150,30 @@ export function acharPausas(x, sr, { minSilenceMs = 150, keepMs = 80, trimEnds =
 }
 
 // Fala quadro a quadro (10 ms): { n, H, fala: Uint8Array, db, chao, topo }
-export const AJUSTE_FALA = { per: 0.5, forte: 38, alto: 14, cons: 30, consChao: 4, juntar: 12, protege: 25, sobe: 99, folga: 3 };
+// resp: respiração ≥ resp quadros (sem vibração, abaixo de topo − respAlto, pouco chiado agudo) sai como pausa,
+// mesmo grudada numa palavra; respMargem quadros ficam junto da sílaba (0 = não procura respiração)
+export const AJUSTE_FALA = { per: 0.5, forte: 38, alto: 14, cons: 30, consChao: 4, juntar: 12, protege: 25, sobe: 99, folga: 3, resp: 12, respAlto: 12, respAgudo: 0.45, respMargem: 3, respMargemAntes: 5, rabo: 1 };
 export function medirSom(x, sr) {
   const H = Math.round(sr * 0.01), n = Math.floor(x.length / H); if (n < 20) return null;
   const db = new Float32Array(n);
   for (let i = 0; i < n; i++) { let e = 0; for (let k = i * H, f = k + H; k < f; k++) e += x[k] * x[k]; db[i] = 10 * Math.log10(e / H + 1e-12); }
   const topo = percentile(db, 0.95), chao = Math.min(percentile(db, 0.08), topo - 12);
+  // chiado agudo (fração da energia acima de 4 kHz): alto em s, x, ch; baixo na respiração
+  let agudo = null;
+  if (sr >= 12000) {
+    agudo = new Float32Array(n);
+    const w0 = 2 * Math.PI * 4000 / sr, cw = Math.cos(w0), al = Math.sin(w0) / (2 * Math.SQRT1_2), a0 = 1 + al;
+    const b0 = (1 + cw) / 2 / a0, b1 = -(1 + cw) / a0, b2 = b0, a1 = -2 * cw / a0, a2 = (1 - al) / a0;
+    let x1 = 0, x2 = 0, y1 = 0, y2 = 0, u1 = 0, u2 = 0, v1 = 0, v2 = 0; // dois estágios: 4ª ordem
+    for (let i = 0; i < n; i++) {
+      let e = 0;
+      for (let k = i * H, f = k + H; k < f; k++) {
+        const s0 = x[k], y0 = b0 * s0 + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = s0; y2 = y1; y1 = y0;
+        const v0 = b0 * y0 + b1 * u1 + b2 * u2 - a1 * v1 - a2 * v2; u2 = u1; u1 = y0; v2 = v1; v1 = v0; e += v0 * v0;
+      }
+      agudo[i] = Math.min(1, (e / H) / (Math.pow(10, db[i] / 10) + 1e-12));
+    }
+  }
   // vibração da voz: autocorrelação normalizada em 8 kHz, tom entre 70 e 400 Hz, janela de 30 ms (só onde há som)
   const d = Math.max(1, Math.round(sr / 8000)), sr8 = sr / d, m = Math.floor(x.length / d), y = new Float32Array(m);
   for (let i = 0; i < m; i++) { let s = 0; for (let k = 0; k < d; k++) s += x[i * d + k]; y[i] = s / d; }
@@ -121,7 +187,7 @@ export function medirSom(x, sr) {
     for (let L = lMin; L <= lMax; L++) { let r = 0, e1 = 0; for (let k = 0; k < W; k++) { r += y[c + k] * y[c + k + L]; e1 += y[c + k + L] * y[c + k + L]; } const v = r / Math.sqrt(e0 * e1 + 1e-20); if (v > best) best = v; }
     per[i] = best;
   }
-  return { n, H, db, per, chao, topo };
+  return { n, H, db, per, chao, topo, agudo };
 }
 export function decidirFala(M, aj = AJUSTE_FALA) {
   aj = { ...AJUSTE_FALA, ...(aj || {}) };
@@ -146,6 +212,26 @@ export function decidirFala(M, aj = AJUSTE_FALA) {
     if (i === 0 || !fala[i - 1]) { let mn = db[i]; for (let k = i - 1, q = 0; k >= 0 && q < aj.protege && !fala[k] && ok(k) && db[k] <= mn + aj.sobe; k--, q++) { ext[k] = 1; mn = Math.min(mn, db[k]); } }
     passo = 1;
     if (i === n - 1 || !fala[i + 1]) { let mn = db[i]; for (let k = i + 1, q = 0; k < n && q < aj.protege && !fala[k] && ok(k) && db[k] <= mn + aj.sobe; k++, q++) { ext[k] = 1; mn = Math.min(mn, db[k]); } }
+  }
+  // respiração e rabo surdo: som sem vibração, mais baixo que a fala e sem chiado agudo (s, x, ch ficam). Sai como
+  // pausa quando é longo demais para ser consoante (≥ resp quadros) ou quando encosta numa pausa (o fim da frase
+  // que só respira, o ar antes de começar a falar); fica uma margem curta junto da sílaba.
+  if (aj.resp && M.agudo) {
+    const lim = topo - aj.respAlto, ag = M.agudo, nuc = new Uint8Array(n);
+    for (let i = 0; i < n; i++) if (db[i] >= forte && (per[i] >= aj.per || db[i] >= alto)) nuc[i] = 1;
+    const cand = (k) => ext[k] && !nuc[k] && per[k] < aj.per && db[k] < lim && ag[k] < aj.respAgudo;
+    const fim = new Uint8Array(ext);
+    for (let i = 0; i < n; i++) {
+      if (!cand(i)) continue;
+      let j = i; while (j < n && cand(j)) j++;
+      const antes = i > 0 && ext[i - 1], depois = j < n && ext[j];
+      if (j - i >= aj.resp || (aj.rabo && (!antes || !depois))) {
+        const a = antes ? i + aj.respMargem : i, b = depois ? j - (aj.respMargemAntes ?? aj.respMargem) : j;
+        for (let k = a; k < b; k++) fim[k] = 0;
+      }
+      i = j;
+    }
+    return { ...M, fala: fim };
   }
   return { ...M, fala: ext };
 }
@@ -249,8 +335,8 @@ export async function buildNarration(files, opts, onStep = () => {}) {
   let x = parts.length === 1 ? parts[0] : crossfadeJoin(parts, Math.round(SR * 0.01));
   let pausas = null;
   if (opts.compactar) { onStep('Tirando as pausas entre as frases…'); const antes = x.length; const m0 = medirPausas(x, SR, opts.pausaMinMs ?? 150);
-    x = compactPauses(x, SR, { minSilenceMs: opts.pausaMinMs ?? 150, keepMs: opts.respiroMs ?? 80 }); const m1 = medirPausas(x, SR, opts.pausaMinMs ?? 150);
-    pausas = { n: m0.n, seg: +((antes - x.length) / SR).toFixed(2), sobraram: m1.n, maior: m1.maior }; }
+    const info = {}; x = compactPauses(x, SR, { minSilenceMs: opts.pausaMinMs ?? 150, keepMs: opts.respiroMs ?? 80, atropeloMs: opts.atropeloMs ?? null, info }); const m1 = medirPausas(x, SR, opts.pausaMinMs ?? 150);
+    pausas = { n: Math.max(m0.n, info.cortes || 0), ar: info.ar || 0, atropelo: opts.atropeloMs ?? null, seg: +((antes - x.length) / SR).toFixed(2), sobraram: m1.n, maior: m1.maior }; }
   if (opts.velocidade && Math.abs(opts.velocidade - 1) > 0.005) { onStep('Ajustando velocidade sem mudar o tom…'); await new Promise(r => setTimeout(r, 0)); x = timeStretch(x, SR, opts.velocidade); }
   if (opts.normalizar !== false) x = normalizeVoice(x, SR, -16);
   return { samples: x, sampleRate: SR, duration: x.length / SR, pausas };
