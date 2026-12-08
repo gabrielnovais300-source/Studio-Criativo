@@ -1,7 +1,7 @@
 // Linha do tempo multi-faixa da etapa Edição: tempo, legenda, takes, selos e voz, com cursor.
-import { peaks } from './audio.js?v=51';
-import { thumbAt } from './video.js?v=51';
-import { valorPorMenos } from './mov.js?v=51';
+import { peaks } from './audio.js?v=52';
+import { thumbAt } from './video.js?v=52';
+import { valorPorMenos } from './mov.js?v=52';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const $ = (id) => document.getElementById(id);
@@ -13,7 +13,7 @@ export function stickerLabel(s, cfg) {
   if (s.k === 'desconto') return `${cfg.desconto}% OFF`;
   if (s.k === 'oferta') return `${cfg.oferta.top} ${cfg.oferta.big}`.trim();
   if (s.k === 'pormenos') return `POR MENOS DE R$${valorPorMenos(cfg)}`;
-  return `${cfg.ctaTop || 'CLIQUE EM'} SAIBA MAIS`;
+  return `${cfg.ctaTop || 'CLIQUE EM'} ${cfg.ctaBig || 'SAIBA MAIS'}`;
 }
 
 export function renderTimeline(S, { pps, selected = -1, stickers = null, stl = null }) {

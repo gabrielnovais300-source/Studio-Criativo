@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estúdio de Criativos</title>
-<link rel="stylesheet" href="css/app.css?v=51">
-<link rel="stylesheet" href="css/hud.css?v=51">
-<link rel="stylesheet" href="css/casa.css?v=51">
+<link rel="stylesheet" href="css/app.css?v=52">
+<link rel="stylesheet" href="css/hud.css?v=52">
+<link rel="stylesheet" href="css/casa.css?v=52">
 <script>{let t=null;try{t=localStorage.getItem('estudio-tema')}catch{}document.documentElement.dataset.theme=t==='dark'?'dark':'light'}</script>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -329,6 +329,16 @@
         <button class="model" data-v="caixa_alta" aria-pressed="false"><span class="demo" style="font-weight:900">CAIXA ALTA</span>C2 · Caixa alta</button>
         <button class="model" data-v="karaoke" aria-pressed="false"><span class="demo" style="font-weight:900">OLHA <span style="color:var(--acc-tx);font-size:19px">ESSE</span></span>C1 · Karaokê</button>
         <button class="model" data-v="karaoke_cor" aria-pressed="false"><span class="demo" style="font-weight:900">OLHA <span style="color:var(--acc-tx)">ESSE</span></span>C2 · Karaokê</button>
+        <button class="model" data-v="caixa_branca" aria-pressed="false"><span class="demo"><span style="font-weight:800;background:#fff;color:#141414;padding:1px 6px;border-radius:5px;box-shadow:0 1px 3px rgba(0,0,0,.25)">Frase curta</span></span>Caixa branca</button>
+        <button class="model" data-v="faixa" aria-pressed="false"><span class="demo"><span style="font-weight:900;background:#141414;color:#fff;padding:1px 6px;border-left:3px solid var(--acc-tx)">FAIXA</span></span>Faixa escura</button>
+        <button class="model" data-v="amarela" aria-pressed="false"><span class="demo"><span style="font-weight:900;color:#FFD60A;background:#141414;padding:1px 6px;border-radius:4px">AMARELA</span></span>Amarela</button>
+        <button class="model" data-v="destaque" aria-pressed="false"><span class="demo" style="font-weight:900">OLHA <span style="background:var(--acc-tx);color:#fff;padding:0 3px;border-radius:3px">ESSE</span></span>Marca-texto</button>
+        <button class="model" data-v="palavra" aria-pressed="false"><span class="demo" style="font-family:Anton,sans-serif;font-weight:400;font-size:19px;letter-spacing:.02em">UMA</span>Uma palavra por vez</button>
+        <button class="model" data-v="impacto" aria-pressed="false"><span class="demo" style="font-family:'Bebas Neue',sans-serif;font-weight:400;font-size:21px;line-height:1">OLHA <span style="color:var(--acc-tx)">ESSE</span></span>Impacto</button>
+        <button class="model" data-v="neon" aria-pressed="false"><span class="demo"><span style="font-style:italic;font-weight:800;color:#fff;background:#1d1d1d;padding:1px 6px;border-radius:4px;text-shadow:0 0 6px var(--acc-tx),0 0 3px var(--acc-tx)">neon</span></span>Neon</button>
+        <button class="model" data-v="elegante" aria-pressed="false"><span class="demo" style="font-family:'Playfair Display',serif;font-style:italic;font-weight:800;font-size:17px">Elegante</span>Elegante</button>
+        <button class="model" data-v="manuscrita" aria-pressed="false"><span class="demo" style="font-family:Caveat,cursive;font-weight:700;font-size:22px;line-height:1">Manuscrita</span>Manuscrita</button>
+        <button class="model" data-v="contorno_cor" aria-pressed="false"><span class="demo"><span style="font-weight:900;color:#fff;background:#1d1d1d;padding:1px 6px;border-radius:4px;text-shadow:-1px -1px 0 var(--acc-tx),1px -1px 0 var(--acc-tx),-1px 1px 0 var(--acc-tx),1px 1px 0 var(--acc-tx)">CONTORNO</span></span>Contorno colorido</button>
         <button class="model" data-v="nenhuma" aria-pressed="false"><span class="demo">—</span>Sem legenda</button>
       </div>
         <div id="legEd" class="leged">
@@ -388,17 +398,37 @@
   <div class="gate" data-gate hidden></div>
   <div class="grid">
     <div class="card c7">
-      <label id="lblLeg" class="t0">Modelo da legenda</label>
+      <label id="lblVis" class="t0">Visuais prontos <span class="mute sm">· legenda, cor e selos de uma vez</span></label>
+      <div class="visuais" id="visuais" role="group" aria-labelledby="lblVis"></div>
+      <div class="row bottom mt6 visnovo"><div class="f1"><label for="visNome" class="sr">Nome do visual</label><input type="text" id="visNome" placeholder="Nome para o seu visual (opcional)" autocomplete="off"></div><button class="btn sm" id="visSalvar" type="button">Salvar o visual atual</button></div>
+      <label class="mt10" id="lblAmostra">Amostra do acabamento</label>
+      <div class="amostra" id="amostra" role="group" aria-labelledby="lblAmostra">
+        <figure><canvas id="am1" width="270" height="480" aria-label="Amostra da legenda"></canvas><figcaption>Legenda</figcaption></figure>
+        <figure><canvas id="am2" width="270" height="480" aria-label="Amostra do preço"></canvas><figcaption>Preço</figcaption></figure>
+        <figure><canvas id="am3" width="270" height="480" aria-label="Amostra do CTA"></canvas><figcaption>CTA</figcaption></figure>
+      </div>
+      <p class="mute xs mt6" id="amostraNota">Com as escolhas de agora. Sem preço preenchido, a amostra usa R$ 94,90.</p>
+      <label id="lblLeg" class="mt10">Modelo da legenda</label>
       <div class="models" id="legenda" role="group" aria-labelledby="lblLeg">
         <button class="model" data-v="mov" aria-pressed="true"><span class="demo" style="font-family:Poppins,sans-serif;font-style:italic;font-weight:600;letter-spacing:-.02em">frase curta!</span>Seu criativo (.mov)</button>
         <button class="model" data-v="italico" aria-pressed="false"><span class="demo" style="font-style:italic;font-weight:700">frase curta</span>C1 · Itálico</button>
         <button class="model" data-v="caixa_alta" aria-pressed="false"><span class="demo" style="font-weight:900">CAIXA ALTA</span>C2 · Caixa alta</button>
         <button class="model" data-v="karaoke" aria-pressed="false"><span class="demo" style="font-weight:900">OLHA <span style="color:var(--acc-tx);font-size:19px">ESSE</span></span>C1 · Karaokê</button>
         <button class="model" data-v="karaoke_cor" aria-pressed="false"><span class="demo" style="font-weight:900">OLHA <span style="color:var(--acc-tx)">ESSE</span></span>C2 · Karaokê</button>
+        <button class="model" data-v="caixa_branca" aria-pressed="false"><span class="demo"><span style="font-weight:800;background:#fff;color:#141414;padding:1px 6px;border-radius:5px;box-shadow:0 1px 3px rgba(0,0,0,.25)">Frase curta</span></span>Caixa branca</button>
+        <button class="model" data-v="faixa" aria-pressed="false"><span class="demo"><span style="font-weight:900;background:#141414;color:#fff;padding:1px 6px;border-left:3px solid var(--acc-tx)">FAIXA</span></span>Faixa escura</button>
+        <button class="model" data-v="amarela" aria-pressed="false"><span class="demo"><span style="font-weight:900;color:#FFD60A;background:#141414;padding:1px 6px;border-radius:4px">AMARELA</span></span>Amarela</button>
+        <button class="model" data-v="destaque" aria-pressed="false"><span class="demo" style="font-weight:900">OLHA <span style="background:var(--acc-tx);color:#fff;padding:0 3px;border-radius:3px">ESSE</span></span>Marca-texto</button>
+        <button class="model" data-v="palavra" aria-pressed="false"><span class="demo" style="font-family:Anton,sans-serif;font-weight:400;font-size:19px;letter-spacing:.02em">UMA</span>Uma palavra por vez</button>
+        <button class="model" data-v="impacto" aria-pressed="false"><span class="demo" style="font-family:'Bebas Neue',sans-serif;font-weight:400;font-size:21px;line-height:1">OLHA <span style="color:var(--acc-tx)">ESSE</span></span>Impacto</button>
+        <button class="model" data-v="neon" aria-pressed="false"><span class="demo"><span style="font-style:italic;font-weight:800;color:#fff;background:#1d1d1d;padding:1px 6px;border-radius:4px;text-shadow:0 0 6px var(--acc-tx),0 0 3px var(--acc-tx)">neon</span></span>Neon</button>
+        <button class="model" data-v="elegante" aria-pressed="false"><span class="demo" style="font-family:'Playfair Display',serif;font-style:italic;font-weight:800;font-size:17px">Elegante</span>Elegante</button>
+        <button class="model" data-v="manuscrita" aria-pressed="false"><span class="demo" style="font-family:Caveat,cursive;font-weight:700;font-size:22px;line-height:1">Manuscrita</span>Manuscrita</button>
+        <button class="model" data-v="contorno_cor" aria-pressed="false"><span class="demo"><span style="font-weight:900;color:#fff;background:#1d1d1d;padding:1px 6px;border-radius:4px;text-shadow:-1px -1px 0 var(--acc-tx),1px -1px 0 var(--acc-tx),-1px 1px 0 var(--acc-tx),1px 1px 0 var(--acc-tx)">CONTORNO</span></span>Contorno colorido</button>
         <button class="model" data-v="nenhuma" aria-pressed="false"><span class="demo">—</span>Sem legenda</button>
       </div>
       <div class="row bottom mt4">
-        <div><label id="lblPal">Cor dos selos</label><div class="seg" id="paleta" role="group" aria-labelledby="lblPal"><button data-v="rosa" aria-pressed="true">Magenta</button><button data-v="verde" aria-pressed="false">Verde</button><button data-v="preto" aria-pressed="false">Preto</button></div></div>
+        <div><label id="lblPal">Cor dos selos: <b id="corNome">Magenta</b></label><div class="cores" id="paleta" role="group" aria-labelledby="lblPal"><button data-v="rosa" aria-pressed="true" title="Magenta" aria-label="Magenta"><i style="background:#EB008C"></i></button><button data-v="verde" aria-pressed="false" title="Verde" aria-label="Verde"><i style="background:#0D702A"></i></button><button data-v="preto" aria-pressed="false" title="Preto" aria-label="Preto"><i style="background:#141414"></i></button><button data-v="vermelho" aria-pressed="false" title="Vermelho" aria-label="Vermelho"><i style="background:#E10600"></i></button><button data-v="laranja" aria-pressed="false" title="Laranja" aria-label="Laranja"><i style="background:#FF6B00"></i></button><button data-v="amarelo" aria-pressed="false" title="Amarelo" aria-label="Amarelo"><i style="background:#FFC300"></i></button><button data-v="azul" aria-pressed="false" title="Azul" aria-label="Azul"><i style="background:#0A5BFF"></i></button><button data-v="roxo" aria-pressed="false" title="Roxo" aria-label="Roxo"><i style="background:#7A1FE0"></i></button><button data-v="dourado" aria-pressed="false" title="Dourado" aria-label="Dourado"><i style="background:#B8862B"></i></button><button data-v="turquesa" aria-pressed="false" title="Turquesa" aria-label="Turquesa"><i style="background:#00A6A6"></i></button><button data-v="pers" aria-pressed="false" title="Outra cor" aria-label="Outra cor"><i id="corPersDot" style="background:#00B3FF"></i></button><input type="color" id="corPers" value="#00B3FF" aria-label="Escolher a outra cor" title="Escolher a outra cor"></div></div>
         <div><label id="lblEnq">Enquadramento</label><div class="seg" id="enquadrar" role="group" aria-labelledby="lblEnq"><button data-v="produto" aria-pressed="true">Produto em destaque</button><button data-v="inteiro" aria-pressed="false">Imagem inteira</button></div></div>
         <label class="inl mb12"><input type="checkbox" id="moldura"> Vídeo em moldura</label>
       </div>
@@ -408,6 +438,11 @@
       <label class="inl"><input type="checkbox" id="cta" checked> Selo "CLIQUE EM / SAIBA MAIS"</label>
       <div class="row bottom"><label class="inl mb12"><input type="checkbox" id="descOn"> Selo de desconto: <b id="descTxt">50% OFF</b></label>
         <div class="f1"><label for="descQuando">Quando o selo de desconto aparece</label><select id="descQuando"><option value="auto">Como no modelo escolhido</option><option value="fala">Quando a narração falar do desconto</option><option value="todo">O vídeo todo</option><option value="inicio">Só nos primeiros segundos</option></select></div></div>
+      <h4 class="mt14 selos-tit">Estilo dos selos</h4>
+      <div class="row"><div class="f1"><label for="ctaEstilo">CTA</label><select id="ctaEstilo"><option value="caixa">Caixas (modelo)</option><option value="botao">Botão com cursor</option><option value="pulso">Botão pulsando</option><option value="seta">Seta para o botão</option><option value="fita">Faixa inclinada</option></select></div><div class="f1"><label for="ctaTexto">Texto do CTA</label><select id="ctaTexto"><option value="auto">Como a narração fala (Clique em Saiba mais)</option><option value="compre">Compre agora</option><option value="garanta">Garanta o seu</option><option value="aproveite">Aproveite agora</option><option value="peca">Peça já o seu</option><option value="toque">Toque em Saiba mais</option><option value="ultimas">Últimas unidades</option><option value="link">Clique no link</option><option value="pers">Escrever o meu</option></select></div></div>
+      <div class="row" id="ctaPersBox" hidden><div class="f1"><label for="ctaTopTxt">CTA: linha de cima</label><input type="text" id="ctaTopTxt" placeholder="CLIQUE EM" autocomplete="off"></div><div class="f1"><label for="ctaBigTxt">CTA: linha grande</label><input type="text" id="ctaBigTxt" placeholder="SAIBA MAIS" autocomplete="off"></div></div>
+      <div class="row"><div class="f1"><label for="precoEstilo">Preço</label><select id="precoEstilo"><option value="caixa">Caixas (modelo)</option><option value="de_por">De / Por</option><option value="etiqueta">Etiqueta</option><option value="explosao">Explosão</option><option value="parcelado">Parcelado</option><option value="minimal">Só os números</option><option value="cupom">Cupom</option></select></div><div class="f1"><label for="descEstilo">Desconto</label><select id="descEstilo"><option value="caixa">Caixas (modelo)</option><option value="selo">Selo redondo</option><option value="fita">Faixa inclinada</option></select></div></div>
+      <div class="row"><div class="f1" id="precoDeBox"><label for="precoDe">Preço "De" (R$)</label><input type="text" id="precoDe" placeholder="pelo desconto" inputmode="decimal"></div><div class="f1" id="parcelasBox"><label for="parcelas">Parcelas</label><input type="text" id="parcelas" placeholder="3" inputmode="numeric"></div><div class="f1" id="chamadaBox"><label for="precoChamada">Chamada do preço</label><input type="text" id="precoChamada" placeholder="POR APENAS" autocomplete="off"></div></div>
       <div class="row bottom">
         <div class="f2"><label for="musica">Música (opcional)</label><label class="drop slim" id="dropMus"><input type="file" id="musica" accept="audio/*"><b id="musName">Escolher música</b></label></div>
         <div class="f1"><label for="musVol">Volume: <b id="musVolVal">-20 dB</b></label><input type="range" id="musVol" min="-36" max="-8" value="-20"></div>
@@ -439,7 +474,7 @@
     </div>
     <div class="card c12 vm" id="vmCard">
       <div class="row between"><h3>Variações em massa</h3><span class="badge-st" id="vmTotal">—</span></div>
-      <p class="mute sm">Parte deste criativo (a matriz): a narração vira cada voz escolhida no Voice Changer do ElevenLabs, uma vez por voz, e cada voz ganha a quantidade de vídeos que você pedir, com abertura, takes e acabamento diferentes. O roteiro, o preço e a oferta não mudam. Nenhuma IA decide a edição: são as regras de seleção do estúdio com 12 perfis fixos (passando de 12 vídeos, os perfis se repetem com outros takes).</p>
+      <p class="mute sm">Parte deste criativo (a matriz): a narração vira cada voz escolhida no Voice Changer do ElevenLabs, uma vez por voz, e cada voz ganha a quantidade de vídeos que você pedir, com abertura, takes e acabamento diferentes. O roteiro, o preço e a oferta não mudam. Nenhuma IA decide a edição: são as regras de seleção do estúdio com 24 perfis de acabamento, mais os visuais que você salvar acima (passando do número de perfis marcados, eles se repetem com outros takes).</p>
       <div class="vm-grid">
         <div class="vm-col">
           <label class="t0" for="vmBusca">Vozes</label>
@@ -553,7 +588,7 @@
 </div>
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="anuncio" class="sr" aria-live="polite"></div>
-<script src="js/web.js?v=51"></script>
-<script type="module" src="js/main.js?v=51"></script>
+<script src="js/web.js?v=52"></script>
+<script type="module" src="js/main.js?v=52"></script>
 </body>
 </html>

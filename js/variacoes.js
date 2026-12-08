@@ -1,5 +1,6 @@
 // Variações em massa: regras fixas, sem IA decidindo a edição.
-// Cada voz ganha até 12 versões. Cada versão = um perfil de acabamento (legenda, cores, moldura, enquadramento,
+// Cada voz ganha as versões pedidas. Cada versão = um perfil de acabamento (legenda, cores, estilos de CTA, preço e
+// desconto, moldura, enquadramento,
 // ritmo dos cortes, música) + uma seleção de takes que evita os trechos e as aberturas das versões anteriores.
 // A escolha dos takes continua sendo a do estúdio (as mesmas regras de fala × imagem): o motor só diz o que
 // evitar e confere o resultado. Nada aqui troca o roteiro, o preço, a oferta ou o produto.
@@ -18,9 +19,24 @@ export const PERFIS = [
   { id: 'V10', nome: 'Alta retenção', desc: 'Trocas frequentes, karaokê', cfg: { ritmo: 'rapido', legenda: 'karaoke', paleta: 'verde', moldura: false, enquadrar: 'produto', descQuando: 'inicio' } },
   { id: 'V11', nome: 'Conversacional', desc: 'Fluido, imagem inteira', cfg: { ritmo: 'auto', legenda: 'italico', paleta: 'rosa', moldura: false, enquadrar: 'inteiro' } },
   { id: 'V12', nome: 'Comercial', desc: 'Moldura, preto, caixa alta', cfg: { ritmo: 'padrao', legenda: 'caixa_alta', paleta: 'preto', moldura: true, enquadrar: 'produto' } },
+  // com os estilos novos de legenda e de selo (presets.js)
+  { id: 'V13', nome: 'Redes', desc: 'Caixa branca, botão com cursor, etiqueta', cfg: { ritmo: 'rapido', legenda: 'caixa_branca', paleta: 'vermelho', moldura: false, enquadrar: 'produto', ctaEstilo: 'botao', precoEstilo: 'etiqueta', descEstilo: 'selo' } },
+  { id: 'V14', nome: 'Black Friday', desc: 'Amarela, preto, De/Por, faixas', cfg: { ritmo: 'rapido', legenda: 'amarela', paleta: 'preto', moldura: false, enquadrar: 'produto', ctaEstilo: 'fita', precoEstilo: 'de_por', descEstilo: 'fita', descQuando: 'todo' } },
+  { id: 'V15', nome: 'Liquidação', desc: 'Impacto, vermelho, preço em explosão', cfg: { ritmo: 'rapido', legenda: 'impacto', paleta: 'vermelho', moldura: false, enquadrar: 'produto', ctaEstilo: 'pulso', precoEstilo: 'explosao', descEstilo: 'selo' } },
+  { id: 'V16', nome: 'Premium dourado', desc: 'Elegante, cortes calmos, só os números', cfg: { ritmo: 'calmo', legenda: 'elegante', paleta: 'dourado', moldura: false, enquadrar: 'inteiro', ctaEstilo: 'seta', precoEstilo: 'minimal', descEstilo: 'caixa' } },
+  { id: 'V17', nome: 'Delicado', desc: 'Manuscrita, magenta, cupom', cfg: { ritmo: 'padrao', legenda: 'manuscrita', paleta: 'rosa', moldura: false, enquadrar: 'inteiro', ctaEstilo: 'botao', precoEstilo: 'cupom', descEstilo: 'selo' } },
+  { id: 'V18', nome: 'Neon', desc: 'Brilho roxo, botão pulsando', cfg: { ritmo: 'rapido', legenda: 'neon', paleta: 'roxo', moldura: false, enquadrar: 'produto', ctaEstilo: 'pulso', precoEstilo: 'minimal', descEstilo: 'fita' } },
+  { id: 'V19', nome: 'Parcelado', desc: 'Faixa escura, azul, preço em parcelas', cfg: { ritmo: 'padrao', legenda: 'faixa', paleta: 'azul', moldura: false, enquadrar: 'produto', ctaEstilo: 'botao', precoEstilo: 'parcelado', descEstilo: 'caixa' } },
+  { id: 'V20', nome: 'Marca-texto', desc: 'Palavra destacada, verde, De/Por', cfg: { ritmo: 'padrao', legenda: 'destaque', paleta: 'verde', moldura: false, enquadrar: 'produto', ctaEstilo: 'seta', precoEstilo: 'de_por', descEstilo: 'selo' } },
+  { id: 'V21', nome: 'Palavra por palavra', desc: 'Uma palavra por vez, laranja', cfg: { ritmo: 'rapido', legenda: 'palavra', paleta: 'laranja', moldura: false, enquadrar: 'produto', ctaEstilo: 'fita', precoEstilo: 'explosao', descEstilo: 'fita', descQuando: 'inicio' } },
+  { id: 'V22', nome: 'Contorno', desc: 'Contorno turquesa, imagem inteira', cfg: { ritmo: 'auto', legenda: 'contorno_cor', paleta: 'turquesa', moldura: false, enquadrar: 'inteiro', ctaEstilo: 'caixa', precoEstilo: 'etiqueta', descEstilo: 'selo' } },
+  { id: 'V23', nome: 'Oferta amarela', desc: 'Moldura, impacto, cupom', cfg: { ritmo: 'rapido', legenda: 'impacto', paleta: 'amarelo', moldura: true, enquadrar: 'produto', ctaEstilo: 'seta', precoEstilo: 'cupom', descEstilo: 'fita' } },
+  { id: 'V24', nome: 'Sóbrio', desc: 'Faixa escura, preto, cortes calmos', cfg: { ritmo: 'calmo', legenda: 'faixa', paleta: 'preto', moldura: false, enquadrar: 'inteiro', ctaEstilo: 'seta', precoEstilo: 'minimal', descEstilo: 'selo' } },
 ];
 // o que pode ser travado (fica igual ao matriz em todas as versões)
-export const TRAVAS = { legenda: 'Legenda', paleta: 'Cores', moldura: 'Moldura', enquadrar: 'Enquadramento', ritmo: 'Ritmo dos cortes', descQuando: 'Hora do desconto', musica: 'Música' };
+export const TRAVAS = { legenda: 'Legenda', paleta: 'Cores', ctaEstilo: 'Estilo do CTA', ctaTexto: 'Texto do CTA', precoEstilo: 'Estilo do preço', descEstilo: 'Estilo do desconto', moldura: 'Moldura', enquadrar: 'Enquadramento', ritmo: 'Ritmo dos cortes', descQuando: 'Hora do desconto', musica: 'Música' };
+// campos que seguem a trava de outro (a cor própria vai com as cores, os textos do CTA com o texto do CTA...)
+const TRAVA_DE = { corPers: 'paleta', ctaTopTxt: 'ctaTexto', ctaBigTxt: 'ctaTexto', precoChamada: 'precoEstilo' };
 
 // metas (configuráveis)
 export const METAS = { abertura: 3, sobreposicaoMax: 0.30, hashMin: 12, tentativas: 4 };
@@ -28,7 +44,7 @@ export const METAS = { abertura: 3, sobreposicaoMax: 0.30, hashMin: 12, tentativ
 // ajustes de um perfil, respeitando as travas
 export function ajustesDoPerfil(perfil, travas = {}) {
   const out = {};
-  for (const [k, v] of Object.entries(perfil.cfg || {})) if (!travas[k] && v != null) out[k] = v;
+  for (const [k, v] of Object.entries(perfil.cfg || {})) if (!travas[TRAVA_DE[k] || k] && v != null) out[k] = v;
   return out;
 }
 

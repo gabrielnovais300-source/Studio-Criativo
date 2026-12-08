@@ -6,14 +6,14 @@ import { mediaEvents } from '../engine/media.js';
 
 let L = null, preencher = null, fontes = false;
 try {
-  L = await import('../../../js/ponte-legenda.js?v=51');
-  ({ preencher } = await import('../../../js/textos.js?v=51'));
+  L = await import('../../../js/ponte-legenda.js?v=52');
+  ({ preencher } = await import('../../../js/textos.js?v=52'));
 } catch (e) { console.warn('[estúdio] estilos de legenda do estúdio indisponíveis', e); }
 
 // as letras do estúdio (Montserrat e Poppins dos modelos): depois de carregadas, a legenda é redesenhada
 if (L && typeof document !== 'undefined' && document.fonts) {
   document.fonts.ready
-    .then(() => Promise.all(['900 93px Montserrat', '800 97px Montserrat', 'italic 700 86px Montserrat', 'italic 600 106px Poppins'].map((f) => document.fonts.load(f).catch(() => null))))
+    .then(() => Promise.all(['900 93px Montserrat', '800 97px Montserrat', 'italic 700 86px Montserrat', 'italic 600 106px Poppins', '400 128px "Bebas Neue"', '400 150px Anton', 'italic 800 82px "Playfair Display"', '700 104px Caveat'].map((f) => document.fonts.load(f).catch(() => null))))
     .then(() => { fontes = true; mediaEvents.emit('updated', 'fonts'); });
 }
 
@@ -27,7 +27,8 @@ export function legendaDoEstudio(clip, local, cache) {
   const ws = C.words || [], texto = ws.length ? ws.map((w) => w.text).join(' ') : (T.content || '');
   const cur = L.ehKaraoke(C.style) ? L.palavraDaVez(ws, local) : -1;
   const entrada = L.ESTILOS[C.style].estilo === 'mov' ? 1 : L.fatorDeEntrada(C.entrada, local);
-  const key = JSON.stringify([C.style, texto, cur, escala, C.highlight, fontes, ws.length ? 0 : clip.duration, entrada]);
+  const extra = L.chaveExtra ? L.chaveExtra(C.style, ws, local) : 0;
+  const key = JSON.stringify([C.style, texto, cur, escala, C.highlight, fontes, ws.length ? 0 : clip.duration, entrada, extra]);
   const ent = cache.get(clip.id);
   if (ent && ent.key === key) return ent.src;
   const F = L.faixa(C.style, escala);

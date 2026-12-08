@@ -6,7 +6,8 @@
 //   "POR MENOS DE R$100": fixo embaixo (1263–1515) do fim do desconto até "acaba neste domingo"
 //   "CLIQUE EM / SAIBA MAIS" com cursor: em cima (650–955) da fala do CTA até o fim
 // A legenda some enquanto o preço, o desconto e a frase do CTA estão na tela (o selo diz a mesma coisa).
-import { matchTokens } from './text.js?v=51';
+import { matchTokens } from './text.js?v=52';
+import { paletaDe, misturar, precoNum, partesDoPreco } from './presets.js?v=52';
 
 const W = 1080, H = 1920;
 export const MOV_PAL = {
@@ -82,7 +83,7 @@ export function valorPorMenos(cfg) {
 }
 
 export function stickerDrawersMov(g, cfg) {
-  const pal = MOV_PAL[cfg.paleta] || MOV_PAL.rosa;
+  const pal = MOV_PAL[cfg.paleta] || (({ cor }) => ({ cor, cor2: misturar(cor, '#ffffff', 0.12) }))(paletaDe(cfg));
   const out = {};
   // desenha centrado em (cx, cy), escala s e rotação rot (graus); o desenho usa coordenadas absolutas do .mov
   const at = (ox, oy, cx, cy, s, rot, fn) => { g.save(); g.translate(cx, cy); if (rot) g.rotate(rot * Math.PI / 180); g.scale(s, s); g.translate(-ox, -oy); fn(); g.restore(); };
@@ -109,7 +110,7 @@ export function stickerDrawersMov(g, cfg) {
   };
 
   if (cfg.preco) { // R$ · inteiro · ,centavos — contorno: preto 9, rosa 21, preto 7 (de dentro para fora)
-    const [re, ce] = String(cfg.preco).replace(/\s/g, '').split(/[,.]/);
+    const { re, ce } = partesDoPreco(precoNum(cfg.preco) || 0);
     const P = [{ st: T.rs, t: 'R$', base: 898 }, { st: T.int, t: re, base: 929 }];
     if (ce) P.push({ st: T.cent, t: ',' + ce, base: 897 });
     const GAPS = [8, 4];
@@ -207,7 +208,7 @@ export function stickerTimelineMov(blocks, cfg, audioDur) {
   const ocultar = [];   // intervalos sem legenda (o selo fala no lugar dela)
   let tPreco = null, tPrecoFim = null, tDescFim = null;
   if (cfg.preco) {
-    const inteiro = (String(cfg.preco).split(/[,.]/)[0] || '').replace(/\D/g, '');
+    const inteiro = String(Math.floor(precoNum(cfg.preco) || 0) || '');
     const alvo = inteiro ? matchTokens(inteiro)[0] : '';
     let i = alvo ? blocks.findIndex(b => new RegExp('\\b' + alvo + '\\b').test(txt(b))) : -1;
     if (i < 0) i = blocks.findIndex(b => has(b, /\b(reais|conto|preco)\b/));

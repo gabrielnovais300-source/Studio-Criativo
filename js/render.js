@@ -2,17 +2,15 @@
 // Cada take toca o trecho escolhido do vídeo cru, recortado pra 9:16; por cima, legenda e selos
 // opcionais no estilo dos criativos; por baixo, narração (+ música opcional, mais baixa).
 import { Muxer, ArrayBufferTarget } from '../vendor/mp4-muxer.mjs';
-import { openVideo, seek } from './video.js?v=51';
-import { matchTokens } from './text.js?v=51';
-import { textosNoTrecho, semTexto, cobrirLetreiros } from './textos.js?v=51';
-import { drawCaptionMov, stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov, MOV_POS } from './mov.js?v=51';
+import { openVideo, seek } from './video.js?v=52';
+import { matchTokens } from './text.js?v=52';
+import { textosNoTrecho, semTexto, cobrirLetreiros } from './textos.js?v=52';
+import { drawCaptionMov, stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov, MOV_POS } from './mov.js?v=52';
+import { CORES, paletaDe, legendaNova, ehLegendaNova, legendaPorPalavra, selosNovos, movimentoDoSelo, FONTES_NOVAS, precoNum, partesDoPreco } from './presets.js?v=52';
 
 export const W = 1080, H = 1920;
-export const PALETAS = {
-  rosa: { cor: '#EB008C', borda: false, fundo: '#8E0B57' },   // cor medida nos criativos femininos (235, 0, 140)
-  verde: { cor: '#0D702A', borda: true, fundo: '#718477' },   // cor medida nos criativos masculinos (13, 112, 42)
-  preto: { cor: '#141414', borda: true, fundo: '#2A2A2A' },
-};
+export const PALETAS = CORES; // rosa, verde e preto medidos nos modelos + as cores novas (presets.js); 'pers' = cor própria (paletaDe)
+export { paletaDe };
 const ROTULO = '#202020';
 const MS = (w, px, it = false) => `${it ? 'italic ' : ''}${w} ${px}px Montserrat, "Arial Black", Arial, sans-serif`;
 const CAP = 0.72; // altura das maiúsculas da Montserrat em relação ao tamanho da fonte
@@ -92,7 +90,7 @@ function drawFramed(g, v, crop, dx, dy, dw, dh) {
 // moldura (modelo dos criativos com o vídeo dentro de um quadro branco)
 export const MOLDURA = { x: 75, y: 128, w: 930, h: 1653 };
 export function drawVideoLayer(g, v, crop, cfg) {
-  const pal = PALETAS[cfg?.paleta] || PALETAS.rosa;
+  const pal = paletaDe(cfg);
   if (cfg && cfg.moldura) {
     const M = MOLDURA, b = 8;
     g.fillStyle = pal.fundo; g.fillRect(0, 0, W, H);
@@ -130,7 +128,7 @@ function shadowed(g, fn) { g.save(); g.shadowColor = 'rgba(0,0,0,.35)'; g.shadow
 // variante "caixa": rótulo pequeno em caixa preta + texto grande branco com contorno numa caixa colorida
 // variante "contorno" (modelos com legenda karaokê): rótulo só com contorno, sem caixa preta
 export function stickerDrawers(g, cfg) {
-  const pal = PALETAS[cfg.paleta] || PALETAS.rosa;
+  const pal = paletaDe(cfg);
   const cont = cfg.variante === 'contorno';
   const out = {};
   const label = (text, cx, top, font, h, padX) => {
@@ -154,7 +152,7 @@ export function stickerDrawers(g, cfg) {
     });
   }
   if (cfg.preco) { // R$ (contorno) + 87 (caixa grande) + ,90 (caixa menor)
-    const [re, ce] = String(cfg.preco).replace(/\s/g, '').split(/[,.]/);
+    const pp = partesDoPreco(precoNum(cfg.preco) || 0), re = pp.re, ce = pp.ce; // "1.299,90" → 1.299 e 90
     const fR = MS(900, 128), fM = MS(900, 235), fC = MS(900, 117);
     out.preco = (cx, cy, s) => at(cx, cy, s * (cont ? 1.12 : 1), () => {
       const wR = tw(g, 'R$', fR), wM = tw(g, re, fM), wC = ce ? tw(g, ',' + ce, fC) : 0;
@@ -188,7 +186,8 @@ export function stickerDrawers(g, cfg) {
       if (t1) label(t1, 0, -276 / 2, MS(800, 68), 97, 30);
     });
   }
-  return out;
+  // estilos novos de CTA, preço e desconto (presets.js) entram no lugar do desenho do modelo
+  return Object.assign(out, selosNovos(g, cfg, pal));
 }
 
 // ---------- quando e onde cada selo aparece ----------
@@ -206,7 +205,7 @@ export function stickerTimeline(blocks, cfg, audioDur, legenda) {
   const tCta = iCta >= 0 ? blocks[iCta].start : (cfg.cta !== false && audioDur > 4 ? audioDur - 2.6 : audioDur + 1);
   let tPreco = null, tPrecoFim = null;
   if (cfg.preco) {
-    const inteiro = (String(cfg.preco).split(/[,.]/)[0] || '').replace(/\D/g, '');
+    const inteiro = String(Math.floor(precoNum(cfg.preco) || 0) || '');
     const alvo = inteiro ? matchTokens(inteiro)[0] : '';
     let i = alvo ? blocks.findIndex(b => new RegExp('\\b' + alvo + '\\b').test(txt(b))) : -1;
     if (i < 0) i = blocks.findIndex(b => has(b, /\b(apenas|reais|conto|preco)\b/));
@@ -219,8 +218,10 @@ export function stickerTimeline(blocks, cfg, audioDur, legenda) {
   }
   // faixa de baixo: desconto fica o vídeo todo; a oferta entra no gancho e quando a fala cita a oferta
   // karaokê quebra em 2 linhas: a faixa de baixo desce um pouco para não encostar na legenda
-  const kar = /^karaoke/.test(legenda || '');
-  const yOf = kar ? 0.75 : POS.oferta, yD = kar ? Math.max(0.695, cfg.paleta === 'verde' ? POS.descontoVerde : 0) : cfg.paleta === 'verde' ? POS.descontoVerde : POS.desconto;
+  const kar = /^karaoke/.test(legenda || '') || ehLegendaNova(legenda); // legendas que podem ter 2 linhas
+  let yOf = kar ? 0.75 : POS.oferta;
+  let yD = kar ? Math.max(0.695, cfg.paleta === 'verde' ? POS.descontoVerde : 0) : cfg.paleta === 'verde' ? POS.descontoVerde : POS.desconto;
+  if (cfg.descEstilo === 'selo') yD = Math.max(yD, 0.745); // o selo redondo é mais alto: desce para não cobrir a legenda
   const hasOf = cfg.oferta && (cfg.oferta.top || cfg.oferta.big);
   // selo de desconto opcional: 'todo' (o vídeo todo, como nos modelos C1/C2), 'fala' (quando a narração cita o
   // desconto) ou 'inicio' (primeiros segundos)
@@ -275,6 +276,7 @@ function capFont(style, px) {
   return MS(900, px);
 }
 export function drawCaption(g, text, t, a, b, style, y, words, pal, escala = 1, entrada) {
+  if (ehLegendaNova(style)) { legendaNova(g, text, t, a, b, style, y, words, pal, escala, entrada); return; }
   const up = style !== 'italico';
   const txt = up ? text.toLocaleUpperCase('pt-BR') : text;
   const kar = style === 'karaoke' || style === 'karaoke_cor';
@@ -321,9 +323,17 @@ export function drawCaption(g, text, t, a, b, style, y, words, pal, escala = 1, 
   g.restore();
 }
 
+// a legenda sai da tela enquanto o preço aparece (o selo ocupa o lugar dela) e, com os CTAs novos (mais altos),
+// enquanto a frase do CTA é falada (o selo já diz a mesma coisa). Usado no vídeo final, na prévia e na timeline.
+export function legendaEscondida(st, t, grupo, cfg) {
+  if (st.tPreco !== null && t >= st.tPreco && t < st.tPrecoFim) return true;
+  if (!grupo || !cfg || cfg.cta === false || !cfg.ctaEstilo || cfg.ctaEstilo === 'caixa' || t < st.tCta) return false;
+  return grupo.end > st.tCta && grupo.start >= st.tCta - 0.4 && /\b(clique|clica|clicar|toque|toca|saiba|saibam)\b/.test(matchTokens(grupo.text).join(' '));
+}
+
 // karaokê usa frases um pouco maiores (como nos modelos): junta blocos vizinhos da mesma frase até ~22 letras
 export function captionGroups(blocks, style) {
-  if (!/^karaoke/.test(style || '')) return blocks;
+  if (!legendaPorPalavra(style)) return blocks;
   const out = [];
   for (const b of blocks) {
     const last = out[out.length - 1];
@@ -370,22 +380,24 @@ async function pickVideoCodec(fps) {
 // ---------- camada de cima (selos + legenda), usada na gravação e na prévia ----------
 export function makeOverlay(g, { blocks, stickers, legenda, dur }) {
   if (legenda === 'mov' || (stickers && stickers.variante === 'mov')) return makeOverlayMov(g, { blocks, stickers, legenda, dur });
-  const pal = PALETAS[stickers?.paleta] || PALETAS.rosa;
+  const pal = paletaDe(stickers);
   const capStyle = legenda || 'nenhuma';
   const cfg = stickers ? { ...stickers, variante: /^karaoke/.test(capStyle) ? 'contorno' : 'caixa' } : null;
   const draws = cfg ? stickerDrawers(g, cfg) : {};
   const st = cfg ? stickerTimeline(blocks, cfg, dur, capStyle) : { tl: [], tPreco: null, tPrecoFim: null, tCta: dur + 1 };
   const caps = captionGroups(blocks, capStyle);
   const yCap = /^karaoke/.test(capStyle) ? POS.karaoke : POS.legenda;
+  const movs = Object.fromEntries(['cta', 'preco', 'desconto'].map(k => [k, movimentoDoSelo(k, cfg)]));
   const fn = (t) => {
-    if (capStyle !== 'nenhuma' && !(st.tPreco !== null && t >= st.tPreco && t < st.tPrecoFim)) { // o preço ocupa o lugar da legenda
+    if (capStyle !== 'nenhuma') { // o preço (e a frase do CTA, nos CTAs novos) ocupa o lugar da legenda
       const b = caps.find(b => t >= b.start && t < b.end);
-      if (b) drawCaption(g, b.text, t, b.start, b.end, capStyle, H * yCap, b.words, pal, stickers?.moldura && !/^karaoke/.test(capStyle) ? 0.8 : 1);
+      if (b && !legendaEscondida(st, t, b, cfg)) drawCaption(g, b.text, t, b.start, b.end, capStyle, H * yCap, b.words, pal, stickers?.moldura && !/^karaoke/.test(capStyle) ? 0.8 : 1);
     }
     for (const s of st.tl) {
       if (t < s.a || t >= s.b || !draws[s.k]) continue;
       let sc = s.re ? 1 : pop(t - s.a); if (s.b - t < 0.12 && s.b < dur) sc *= Math.max(0.05, (s.b - t) / 0.12);
-      draws[s.k](W / 2, H * s.y, sc * (s.esc || 1));
+      const m = movs[s.k] ? movs[s.k](t - s.a) : null;
+      draws[s.k](W / 2, H * s.y + (m ? m.dy : 0), sc * (s.esc || 1) * (m ? m.s : 1), m ? m.rot : 0);
     }
   };
   fn.timeline = st;
@@ -395,9 +407,10 @@ export function makeOverlay(g, { blocks, stickers, legenda, dur }) {
 // modelo do .mov do usuário: legenda Poppins itálica + selos medidos no criativo dele (ver mov.js)
 function makeOverlayMov(g, { blocks, stickers, legenda, dur }) {
   const cfg = stickers || { cta: true };
-  const draws = stickerDrawersMov(g, cfg);
+  const draws = { ...stickerDrawersMov(g, cfg), ...selosNovos(g, cfg) }; // estilos novos de selo valem aqui também
   const st = stickerTimelineMov(blocks, cfg, dur);
   const comLegenda = legenda !== 'nenhuma';
+  const movs = Object.fromEntries(['cta', 'preco', 'desconto'].map(k => [k, movimentoDoSelo(k, cfg)]));
   const fn = (t) => {
     if (comLegenda) {
       const b = blocks.find(b => t >= b.start && t < b.end);
@@ -407,17 +420,38 @@ function makeOverlayMov(g, { blocks, stickers, legenda, dur }) {
       if (t < s.a || t >= s.b || !draws[s.k]) continue;
       const pin = entradaMov(t - s.a), pout = s.b < dur ? saidaMov(s.b - t) : 1;
       const sc = pin * pout; if (sc < 0.02) continue;
-      const rot = -8 * (1 - pin) - 28 * (1 - pout);
-      draws[s.k](W / 2, H * s.y, sc * (s.esc || 1), rot);
+      const rot = -8 * (1 - pin) - 28 * (1 - pout), m = movs[s.k] ? movs[s.k](t - s.a) : null;
+      draws[s.k](W / 2, H * s.y + (m ? m.dy : 0), sc * (s.esc || 1) * (m ? m.s : 1), rot + (m ? m.rot : 0));
     }
   };
   fn.timeline = st;
   return fn;
 }
 
+// amostra de um painel do acabamento (Exportar): 'leg' = legenda + faixa de baixo, 'preco', 'cta'
+export function amostraPainel(g, painel, stickers, legenda) {
+  const mov = legenda === 'mov';
+  const cfg = { ...stickers, preco: stickers.preco || '94,90', variante: mov ? 'mov' : /^karaoke/.test(legenda || '') ? 'contorno' : 'caixa' };
+  const draws = mov ? { ...stickerDrawersMov(g, cfg), ...selosNovos(g, cfg) } : stickerDrawers(g, cfg), pal = paletaDe(cfg);
+  if (painel === 'leg') {
+    const texto = 'Olha esse achado que chegou hoje', ws = texto.split(' ').map((_, i) => ({ start: i * 0.3, end: i * 0.3 + 0.28 }));
+    if (mov) drawCaptionMov(g, texto, MOV_POS.legenda * H, stickers.moldura ? 0.86 : 1);
+    else if (legenda && legenda !== 'nenhuma') {
+      const grupo = captionGroups([{ text: texto, start: 0, end: 2.4, words: ws }], legenda)[0];
+      drawCaption(g, grupo.text, 0.95, grupo.start, grupo.end, legenda, H * POS.legenda, grupo.words, pal, stickers.moldura && !/^karaoke/.test(legenda) ? 0.8 : 1, 1);
+      const kar = /^karaoke/.test(legenda) || ehLegendaNova(legenda), temOf = cfg.oferta && (cfg.oferta.top || cfg.oferta.big);
+      let yD = kar ? Math.max(0.695, cfg.paleta === 'verde' ? POS.descontoVerde : 0) : cfg.paleta === 'verde' ? POS.descontoVerde : POS.desconto;
+      if (cfg.descEstilo === 'selo') yD = Math.max(yD, 0.745);
+      if (draws.desconto) draws.desconto(W / 2, H * yD, 1, 0);
+      else if (temOf && draws.oferta) draws.oferta(W / 2, H * (kar ? 0.75 : POS.oferta), 1, 0);
+    }
+  } else if (painel === 'preco' && draws.preco) draws.preco(W / 2, H * (mov ? MOV_POS.preco : POS.preco), 1, 0);
+  else if (painel === 'cta' && draws.cta) draws.cta(W / 2, H * (mov ? MOV_POS.cta : POS.cta), 1, 0);
+}
+
 export async function loadFonts() {
   await document.fonts.ready;
-  for (const f of ['italic 700 86px Montserrat', '900 93px Montserrat', '800 97px Montserrat', 'italic 600 106px Poppins', 'italic 800 200px Poppins', '800 160px Poppins', '900 160px Poppins']) { try { await document.fonts.load(f); } catch {} }
+  for (const f of ['italic 700 86px Montserrat', '900 93px Montserrat', '800 97px Montserrat', 'italic 600 106px Poppins', 'italic 800 200px Poppins', '800 160px Poppins', '900 160px Poppins', ...FONTES_NOVAS]) { try { await document.fonts.load(f); } catch {} }
 }
 
 // ---------- montagem ----------

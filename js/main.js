@@ -1,28 +1,29 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=51';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=51';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=51';
-import { Montagem, ligarFora } from './podcast-ui.js?v=51';
-import * as PM from './podcast.js?v=51';
-import { toMono, resample } from './audio.js?v=51';
-import * as asr from './asr.js?v=51';
-import * as ui from './ui.js?v=51';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=51';
-import { marcarTextos } from './textos.js?v=51';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=51';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=51';
-import { analisarComQwen } from './qwen.js?v=51';
-import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=51';
-import * as el from './eleven.js?v=51';
-import * as gem from './gemini.js?v=51';
-import { promptRoteiros, lerRoteiros } from './roteiros.js?v=51';
-import { renderVideo, stickerTimeline, framingFor } from './render.js?v=51';
-import { valorPorMenos } from './mov.js?v=51';
-import { Preview } from './preview.js?v=51';
-import { renderTimeline, setPlayhead } from './timeline.js?v=51';
-import { makeZip } from './zip.js?v=51';
-import { montarProjeto } from './ponte.js?v=51';
-import * as VM from './variacoes.js?v=51';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=52';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=52';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=52';
+import { Montagem, ligarFora } from './podcast-ui.js?v=52';
+import * as PM from './podcast.js?v=52';
+import { toMono, resample } from './audio.js?v=52';
+import * as asr from './asr.js?v=52';
+import * as ui from './ui.js?v=52';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=52';
+import { marcarTextos } from './textos.js?v=52';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=52';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=52';
+import { analisarComQwen } from './qwen.js?v=52';
+import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=52';
+import * as el from './eleven.js?v=52';
+import * as gem from './gemini.js?v=52';
+import { promptRoteiros, lerRoteiros } from './roteiros.js?v=52';
+import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=52';
+import * as PR from './presets.js?v=52';
+import { valorPorMenos } from './mov.js?v=52';
+import { Preview } from './preview.js?v=52';
+import { renderTimeline, setPlayhead } from './timeline.js?v=52';
+import { makeZip } from './zip.js?v=52';
+import { montarProjeto } from './ponte.js?v=52';
+import * as VM from './variacoes.js?v=52';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -47,6 +48,7 @@ const hist = ui.criarHistorico({
 });
 function go(s, focus = false) {
   curStep = s; ui.mostrar(s, { focar: focus });
+  if (s === 's6') try { acabamentoMudou(); } catch {}
   if (s === 's2' && S.narration && !(S.words && S.words.length) && !S.blocks.length && !alignBusy && !pipeRunning && S.legModo !== 'colar') {
     if ($('cortarSil').checked && mt.takes.length) status('stAlign', 'Você marcou "Recortar os silêncios": na Narração, confira o recorte e clique em "Usar e transcrever".', '');
     else alignNow().catch(() => {});
@@ -112,7 +114,7 @@ $('btnTema').addEventListener('click', () => {
 });
 
 // ---------- persistência leve (texto e ajustes; arquivos não ficam salvos) ----------
-const FIELDS = ['produto', 'roteiro', 'rtBrief', 'gTag', 'maxChars', 'advMs', 'preMs', 'postMs', 'minDurMs', 'pausaMin', 'respiro', 'atropeloFr', 'velocidade', 'preco', 'desconto', 'porMenos', 'ofTop', 'ofBig', 'ritmo', 'musVol', 'modelo', 'fps', 'descQuando'];
+const FIELDS = ['produto', 'roteiro', 'rtBrief', 'gTag', 'maxChars', 'advMs', 'preMs', 'postMs', 'minDurMs', 'pausaMin', 'respiro', 'atropeloFr', 'velocidade', 'preco', 'desconto', 'porMenos', 'ofTop', 'ofBig', 'ritmo', 'musVol', 'modelo', 'fps', 'descQuando', 'ctaEstilo', 'ctaTexto', 'ctaTopTxt', 'ctaBigTxt', 'precoEstilo', 'descEstilo', 'precoDe', 'parcelas', 'precoChamada', 'corPers'];
 const manual = new Set(); // ajustes que a pessoa fez à mão (não sobrescrevo)
 function save() {
   try {
@@ -1574,7 +1576,7 @@ function renderQA() {
   // só bloqueia o que impede fisicamente de gravar; o resto é conferência (o estúdio resolve sozinho ao gravar)
   S.qaBloqueia = !S.narration || !S.plan.length || !encOk;
   const dur = S.narration ? S.narration.duration : 0, mb = dur * (9e6 + 192e3) / 8 / 1048576;
-  $('expResumo').innerHTML = S.plan.length ? `<dt>Duração</dt><dd>${num(dur, 2)} s</dd><dt>Takes</dt><dd>${S.slots.length}</dd><dt>Legenda</dt><dd>${esc({ mov: 'Seu criativo (.mov)', italico: 'C1 · Itálico', caixa_alta: 'C2 · Caixa alta', karaoke: 'C1 · Karaokê', karaoke_cor: 'C2 · Karaokê', nenhuma: 'Sem legenda' }[document.querySelector('#legenda [aria-pressed=true]')?.dataset.v] || '')}</dd><dt>Selos</dt><dd>${esc([$('preco').value && 'R$ ' + $('preco').value, $('desconto').value && $('desconto').value + '% OFF', segVal('legenda') === 'mov' && valorPorMenos(stickerCfg()) && 'Por menos de R$ ' + valorPorMenos(stickerCfg()), segVal('legenda') !== 'mov' && $('ofTop').value && ($('ofTop').value + ' / ' + $('ofBig').value), $('cta').checked && 'Saiba Mais'].filter(Boolean).join(' · ') || 'nenhum')}</dd><dt>Quadros</dt><dd>${esc($('fps').value)} fps, 1080×1920</dd><dt>Tamanho</dt><dd>cerca de ${num(mb, 1)} MB</dd>` : '<dt>Duração</dt><dd>—</dd>';
+  $('expResumo').innerHTML = S.plan.length ? `<dt>Duração</dt><dd>${num(dur, 2)} s</dd><dt>Takes</dt><dd>${S.slots.length}</dd><dt>Legenda</dt><dd>${esc(PR.NOMES_LEGENDA[document.querySelector('#legenda [aria-pressed=true]')?.dataset.v] || '')}</dd><dt>Selos</dt><dd>${esc([$('preco').value && 'R$ ' + $('preco').value, $('desconto').value && $('desconto').value + '% OFF', segVal('legenda') === 'mov' && valorPorMenos(stickerCfg()) && 'Por menos de R$ ' + valorPorMenos(stickerCfg()), segVal('legenda') !== 'mov' && $('ofTop').value && ($('ofTop').value + ' / ' + $('ofBig').value), $('cta').checked && 'Saiba Mais'].filter(Boolean).join(' · ') || 'nenhum')}</dd><dt>Quadros</dt><dd>${esc($('fps').value)} fps, 1080×1920</dd><dt>Tamanho</dt><dd>cerca de ${num(mb, 1)} MB</dd>` : '<dt>Duração</dt><dd>—</dd>';
   refreshButtons();
 }
 function renderReport() {
@@ -1801,8 +1803,97 @@ const pps = () => +$('zoom').value;
 let pv = null;
 function stickerCfg() {
   const mov = segVal('legenda') === 'mov';
-  return { paleta: segVal('paleta'), preco: $('preco').value.trim(), desconto: $('descOn').checked ? ($('desconto').value.trim().replace(/\D/g, '') || '50') : '', descQuando: $('descQuando').value, porMenos: $('porMenos').value.trim().replace(/\D/g, ''), oferta: mov ? { top: '', big: '' } : { top: $('ofTop').value.trim(), big: $('ofBig').value.trim() }, cta: $('cta').checked, ctaTop: S.offer?.ctaTop || 'CLIQUE EM', moldura: $('moldura').checked, enquadrar: segVal('enquadrar') || 'produto', variante: mov ? 'mov' : undefined };
+  const ct = PR.textosDoCta($('ctaTexto').value, { auto: S.offer?.ctaTop || 'CLIQUE EM', top: $('ctaTopTxt').value, big: $('ctaBigTxt').value });
+  return { paleta: segVal('paleta'), corPers: $('corPers').value, preco: $('preco').value.trim(), desconto: $('descOn').checked ? ($('desconto').value.trim().replace(/\D/g, '') || '50') : '', descQuando: $('descQuando').value, porMenos: $('porMenos').value.trim().replace(/\D/g, ''), oferta: mov ? { top: '', big: '' } : { top: $('ofTop').value.trim(), big: $('ofBig').value.trim() }, cta: $('cta').checked, ctaTop: ct.top, ctaBig: ct.big, moldura: $('moldura').checked, enquadrar: segVal('enquadrar') || 'produto', variante: mov ? 'mov' : undefined,
+    ctaEstilo: $('ctaEstilo').value || 'caixa', precoEstilo: $('precoEstilo').value || 'caixa', descEstilo: $('descEstilo').value || 'caixa', precoDe: $('precoDe').value.trim(), parcelas: $('parcelas').value.trim(), precoChamada: $('precoChamada').value.trim() };
 }
+
+// ---------- presets de acabamento: visuais prontos, cores, estilos dos selos e amostra ----------
+const VIS_CAMPOS = ['ctaEstilo', 'ctaTexto', 'ctaTopTxt', 'ctaBigTxt', 'precoEstilo', 'descEstilo', 'precoChamada'];
+function meusVisuais() { try { const a = JSON.parse(localStorage.getItem('estudio-visuais') || '[]'); return Array.isArray(a) ? a.filter(v => v && v.cfg).map((v, i) => ({ ...v, id: v.id || 'MV' + (i + 1) })) : []; } catch { return []; } }
+function guardarVisuais(a) { try { localStorage.setItem('estudio-visuais', JSON.stringify(a)); } catch {} }
+// o visual da tela agora (só o que um visual guarda)
+function visualAtual() {
+  const o = { legenda: segVal('legenda'), paleta: segVal('paleta') };
+  if (o.paleta === 'pers') o.corPers = $('corPers').value;
+  for (const k of VIS_CAMPOS) o[k] = $(k).value;
+  return o;
+}
+function aplicarVisual(cfg, { avisar = true } = {}) {
+  if (cfg.legenda) { segSet('legenda', cfg.legenda); segSet('legendaSync', cfg.legenda); manual.add('legenda'); }
+  if (cfg.paleta) { segSet('paleta', cfg.paleta); manual.add('paleta'); }
+  if (cfg.corPers) $('corPers').value = cfg.corPers;
+  for (const k of VIS_CAMPOS) if (cfg[k] != null && $(k)) $(k).value = cfg[k];
+  if (cfg.moldura != null) $('moldura').checked = !!cfg.moldura;
+  if (cfg.enquadrar) segSet('enquadrar', cfg.enquadrar);
+  acabamentoMudou(); save();
+  if (avisar) toast('Visual aplicado: legenda, cor e selos trocados. O preço e os textos da oferta continuam os seus.', 'ok');
+}
+const corDoVisual = (c) => PR.paletaDe(c.paleta === 'pers' ? { paleta: 'pers', corPers: c.corPers } : c.paleta || 'rosa').cor;
+function igualAoVisual(c, a) {
+  for (const k of ['legenda', 'paleta', 'ctaEstilo', 'precoEstilo', 'descEstilo']) if (c[k] != null && c[k] !== a[k] && !(k.endsWith('Estilo') && (c[k] || 'caixa') === (a[k] || 'caixa'))) return false;
+  if (c.paleta === 'pers' && c.corPers && c.corPers.toLowerCase() !== String(a.corPers || '').toLowerCase()) return false;
+  for (const k of ['ctaTexto']) if (c[k] != null && c[k] !== a[k]) return false;
+  return true;
+}
+function renderVisuais() {
+  const a = visualAtual(), meus = meusVisuais();
+  $('visuais').innerHTML = PR.VISUAIS.map(v => `<button class="vis" type="button" data-vis="${esc(v.id)}" aria-pressed="${igualAoVisual(v.cfg, a)}" style="--c:${corDoVisual(v.cfg)}" title="${esc(PR.NOMES_LEGENDA[v.cfg.legenda] || '')} · CTA ${esc(PR.CTA_ESTILOS[v.cfg.ctaEstilo] || '')} · preço ${esc(PR.PRECO_ESTILOS[v.cfg.precoEstilo] || '')}"><i></i>${esc(v.nome)}</button>`).join('')
+    + meus.map((v, i) => `<span class="vis meu" role="group" aria-label="${esc(v.nome)}"><button class="vis-ap" type="button" data-meu="${i}" aria-pressed="${igualAoVisual(v.cfg, a)}" style="border:0;background:none;padding:0;display:inline-flex;align-items:center;gap:7px;font:inherit;color:inherit;cursor:pointer;--c:${corDoVisual(v.cfg)}"><i style="width:18px;height:18px;border-radius:50%;background:${corDoVisual(v.cfg)};display:inline-block"></i>${esc(v.nome)}</button><button class="x" type="button" data-apagar="${i}" aria-label="Apagar o visual ${esc(v.nome)}" title="Apagar">×</button></span>`).join('');
+  $('visuais').querySelectorAll('.vis.meu').forEach(el => el.classList.toggle('on', el.querySelector('[data-meu]').getAttribute('aria-pressed') === 'true'));
+}
+$('visuais').addEventListener('click', e => {
+  const v = e.target.closest('[data-vis]'), m = e.target.closest('[data-meu]'), x = e.target.closest('[data-apagar]');
+  if (x) { const a = meusVisuais(), i = +x.dataset.apagar, nome = a[i]?.nome; a.splice(i, 1); guardarVisuais(a); renderVisuais(); if (typeof vmRenderPerfis === 'function') vmRenderPerfis(); toast(`Apaguei o visual "${nome}".`, ''); return; }
+  if (v) { const P = PR.VISUAIS.find(q => q.id === v.dataset.vis); if (P) aplicarVisual(P.cfg); return; }
+  if (m) { const P = meusVisuais()[+m.dataset.meu]; if (P) aplicarVisual(P.cfg); }
+});
+$('visSalvar').addEventListener('click', () => {
+  const a = meusVisuais(), nome = $('visNome').value.trim().slice(0, 40) || `Meu visual ${a.length + 1}`;
+  const i = a.findIndex(v => v.nome.toLowerCase() === nome.toLowerCase()), item = { id: i >= 0 ? a[i].id : 'MV' + Date.now().toString(36), nome, cfg: visualAtual() };
+  if (i >= 0) a[i] = item; else a.push(item);
+  guardarVisuais(a); $('visNome').value = ''; renderVisuais(); if (typeof vmRenderPerfis === 'function') vmRenderPerfis();
+  toast(i >= 0 ? `Atualizei o visual "${nome}".` : `Visual "${nome}" salvo. Ele também entra nas variações em massa.`, 'ok');
+});
+// campos que mudam conforme o estilo escolhido
+function acabamentoUi() {
+  const pe = $('precoEstilo').value;
+  $('ctaPersBox').hidden = $('ctaTexto').value !== 'pers';
+  $('precoDeBox').hidden = pe !== 'de_por'; $('parcelasBox').hidden = pe !== 'parcelado'; $('chamadaBox').hidden = !['de_por', 'etiqueta', 'explosao', 'minimal', 'cupom'].includes(pe);
+  $('precoChamada').placeholder = pe === 'etiqueta' ? 'SÓ HOJE' : pe === 'minimal' ? 'opcional' : 'POR APENAS';
+  const p = segVal('paleta'); $('corNome').textContent = PR.paletaDe({ paleta: p, corPers: $('corPers').value }).nome; $('corPersDot').style.background = $('corPers').value;
+}
+// amostra: legenda, preço e CTA com as escolhas de agora, sobre um quadro do primeiro vídeo
+let amT = 0, amFundo = { url: null, img: null };
+async function fundoDaAmostra() {
+  const v = S.videos.find(x => x.shots && x.shots.length); let url = null;
+  if (v) { const sh = v.shots[Math.min(1, v.shots.length - 1)]; url = thumbAt(v, (sh.start + sh.end) / 2) || null; }
+  if (url === amFundo.url) return amFundo.img;
+  amFundo = { url, img: null }; if (!url) return null;
+  amFundo.img = await new Promise(ok => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => ok(null); i.src = url; });
+  return amFundo.img;
+}
+function desenharAmostra() {
+  clearTimeout(amT);
+  amT = setTimeout(async () => {
+    try {
+      const cfg = stickerCfg(), leg = segVal('legenda'), fundo = await fundoDaAmostra();
+      [['am1', 'leg'], ['am2', 'preco'], ['am3', 'cta']].forEach(([id, painel]) => {
+        const c = $(id), g = c.getContext('2d'), k = c.width / RW;
+        g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); g.setTransform(k, 0, 0, k, 0, 0);
+        if (fundo) { const s = Math.max(RW / fundo.width, RH / fundo.height); g.drawImage(fundo, (RW - fundo.width * s) / 2, (RH - fundo.height * s) / 2, fundo.width * s, fundo.height * s); g.fillStyle = 'rgba(0,0,0,.12)'; g.fillRect(0, 0, RW, RH); }
+        else { const gr = g.createLinearGradient(0, 0, 0, RH); gr.addColorStop(0, '#5b5f6b'); gr.addColorStop(1, '#2a2c33'); g.fillStyle = gr; g.fillRect(0, 0, RW, RH); }
+        if (painel === 'cta' && !cfg.cta) { g.fillStyle = 'rgba(255,255,255,.8)'; g.font = '600 60px Inter, sans-serif'; g.textAlign = 'center'; g.fillText('CTA desligado', RW / 2, RH / 2); return; }
+        amostraPainel(g, painel, cfg, leg);
+      });
+    } catch (e) { console.warn('amostra', e); }
+  }, 60);
+}
+function acabamentoMudou() { acabamentoUi(); renderVisuais(); desenharAmostra(); schedulePreview(); }
+for (const id of ['ctaEstilo', 'ctaTexto', 'ctaTopTxt', 'ctaBigTxt', 'precoEstilo', 'descEstilo', 'precoDe', 'parcelas', 'precoChamada', 'preco', 'desconto', 'descOn', 'cta', 'moldura', 'ofTop', 'ofBig'])
+  $(id).addEventListener(/^(ctaEstilo|ctaTexto|precoEstilo|descEstilo|descOn|cta|moldura)$/.test(id) ? 'change' : 'input', acabamentoMudou);
+$('corPers').addEventListener('input', () => { segSet('paleta', 'pers'); manual.add('paleta'); acabamentoMudou(); save(); });
+for (const id of ['legenda', 'legendaSync', 'paleta', 'enquadrar']) $(id).addEventListener('click', () => setTimeout(acabamentoMudou, 0));
 function drawTimeline() {
   if (!S.narration || !S.slots.length) return;
   const cfg = stickerCfg(); const stl = stickerTimeline(S.blocks, cfg, S.narration.duration, segVal('legenda'));
@@ -2149,7 +2240,7 @@ async function abrirTimeline(pronto, origem) {
     clearTimeout(TL.relogio); TL.relogio = setTimeout(() => { if (!$('tlEspera').hidden) { $('tlMsg').textContent = 'A timeline está demorando para abrir.'; $('tlSub').textContent = 'Se não abrir, volte ao estúdio e tente de novo. O criativo continua pronto para gravar.'; } }, 25000);
     const cw = fr.contentWindow;
     if (TL.viva && cw && cw.__fluxcut) await cw.__fluxcut.receber();
-    else { TL.viva = true; fr.src = 'timeline/index.html?v=51'; }
+    else { TL.viva = true; fr.src = 'timeline/index.html?v=52'; }
   } catch (e) { console.error(e); $('tlMsg').textContent = 'Não consegui montar a timeline.'; $('tlSub').textContent = (e && e.message) || String(e); }
 }
 $('btnTl5').addEventListener('click', e => abrirTimeline(null, e.currentTarget));
@@ -2359,6 +2450,7 @@ function chip(id, txt, on) { $(id).textContent = txt; $(id).className = 'chip ' 
     if ($('modeloAsr').value === 'large-v3') { $('modeloAsr').value = 'turbo'; asr.setModelo('turbo'); }
   }).catch(() => {});
   fillVoices(o?.voz); if (o?.modelo) $('modelo').value = o.modelo; rotStats();
+  try { acabamentoUi(); renderVisuais(); desenharAmostra(); } catch (e) { console.warn(e); }
   $('velVal').textContent = num(+$('velocidade').value) + '×'; $('atropeloVal').textContent = $('atropeloFr').value + ' ms'; $('musVolVal').textContent = $('musVol').value + ' dB';
   if (S.lastGen && S.lastGen.flow_id) { $('btnGenLast').hidden = false; $('btnGenLast').title = `Última: ${S.lastGen.voz}`; }
   updateProj();
@@ -2400,7 +2492,7 @@ function chip(id, txt, on) { $(id).textContent = txt; $(id).className = 'chip ' 
 // guardada neste navegador), a legenda da matriz é encaixada na fala nova (mesmo texto, tempos novos) e saem
 // até 12 versões. Cada versão aplica um perfil e uma seleção de takes que evita os trechos e as aberturas das
 // anteriores; a conferência rejeita e refaz a composição antes de gravar.
-const VMS = { vozes: [], escolhidas: new Map(), qtd: new Map(), medido: null, perfis: new Set(VM.PERFIS.map(p => p.id)), travas: new Set(), musicas: [], pasta: null,
+const VMS = { vozes: [], escolhidas: new Map(), qtd: new Map(), medido: null, perfis: new Set(VM.PERFIS.map(p => p.id)), vistos: new Set(), travas: new Set(), musicas: [], pasta: null,
   rodando: false, pausado: false, cancelado: false, itens: [], ultimoGravarS: 0 };
 // biblioteca no navegador: músicas e vozes já convertidas
 function vmDb() {
@@ -2439,7 +2531,18 @@ segInit('vmSexo', () => vmRenderVozes());
 $('vmBusca').addEventListener('input', () => vmRenderVozes());
 $('vmVozes').addEventListener('change', e => { const c = e.target.closest('[data-voz]'); if (!c) return; const v = VMS.vozes.find(x => x.voice_id === c.dataset.voz); if (c.checked && v) VMS.escolhidas.set(v.voice_id, v); else { VMS.escolhidas.delete(c.dataset.voz); VMS.qtd.delete(c.dataset.voz); } vmRenderQtd(); vmTotal(); });
 // perfis e travas
-$('vmPerfis').innerHTML = VM.PERFIS.map(p => `<label><input type="checkbox" data-perfil="${p.id}" checked><span>${p.id} · ${esc(p.nome)}<small>${esc(p.desc)}</small></span></label>`).join('');
+// perfis: os 24 fixos + os visuais que a pessoa salvou no Exportar (entram marcados)
+function vmTodosPerfis() {
+  return [...VM.PERFIS, ...meusVisuais().map(v => ({ id: v.id, nome: v.nome, desc: 'Seu visual salvo', cfg: v.cfg, meu: true }))];
+}
+function vmRenderPerfis() {
+  const L = vmTodosPerfis();
+  for (const p of L) if (p.meu && !VMS.vistos.has(p.id)) { VMS.vistos.add(p.id); VMS.perfis.add(p.id); }
+  for (const id of [...VMS.perfis]) if (!L.some(p => p.id === id)) VMS.perfis.delete(id);
+  $('vmPerfis').innerHTML = L.map(p => `<label${p.meu ? ' class="meu"' : ''}><input type="checkbox" data-perfil="${esc(p.id)}"${VMS.perfis.has(p.id) ? ' checked' : ''}><span>${p.meu ? '★' : esc(p.id)} · ${esc(p.nome)}<small>${esc(p.desc)}</small></span></label>`).join('');
+  VMS.medido = null; try { vmTotal(); } catch {}
+}
+vmRenderPerfis();
 $('vmPerfis').addEventListener('change', e => { const c = e.target.closest('[data-perfil]'); if (!c) return; if (c.checked) VMS.perfis.add(c.dataset.perfil); else VMS.perfis.delete(c.dataset.perfil); VMS.medido = null; vmTotal(); });
 $('vmTravas').innerHTML = Object.entries(VM.TRAVAS).map(([k, n]) => `<label><input type="checkbox" data-trava="${k}"> ${esc(n)}</label>`).join('');
 $('vmTravas').addEventListener('change', e => { const c = e.target.closest('[data-trava]'); if (!c) return; if (c.checked) VMS.travas.add(c.dataset.trava); else VMS.travas.delete(c.dataset.trava); });
@@ -2451,8 +2554,8 @@ const VM_MAX = 60;
 const vmPadrao = () => Math.max(1, Math.min(VM_MAX, Math.round(+$('vmN').value) || 12));
 const vmQtdDe = (id) => VMS.qtd.has(id) ? VMS.qtd.get(id) : vmPadrao();
 function vmVersoes(n) {
-  const at = VM.PERFIS.filter(p => VMS.perfis.has(p.id)); if (!at.length) return [];
-  return Array.from({ length: n }, (_, j) => { const p = at[j % at.length], r = Math.floor(j / at.length) + 1; return { ...p, rotulo: r > 1 ? `${p.id} · ${p.nome} (${r}ª vez)` : `${p.id} · ${p.nome}`, rodada: r }; });
+  const at = vmTodosPerfis().filter(p => VMS.perfis.has(p.id)); if (!at.length) return [];
+  return Array.from({ length: n }, (_, j) => { const p = at[j % at.length], r = Math.floor(j / at.length) + 1, nm = p.meu ? p.nome : `${p.id} · ${p.nome}`; return { ...p, rotulo: r > 1 ? `${nm} (${r}ª vez)` : nm, rodada: r }; });
 }
 const vmPerfisUsados = () => vmVersoes(vmPadrao());
 function vmRenderQtd() {
@@ -2513,12 +2616,14 @@ async function vmExiste(nome) { if (!VMS.pasta) return false; try { await VMS.pa
 function vmFoto() {
   return { narration: S.narration, narrFiles: S.narrFiles, narrOrigem: S.narrOrigem, narrGerada: S.narrGerada, words: S.words, transcript: S.transcript, transcriptFix: S.transcriptFix, blocks: S.blocks, blocksManual: S.blocksManual, legSrc: S.legSrc,
     legModo: S.legModo, blocosTxt: $('blocos').value, slots: S.slots, plan: S.plan, render: S.render, music: S.music, musicFile: S.musicFile, pausas: S.pausasTiradas,
-    ui: { legenda: segVal('legenda'), paleta: segVal('paleta'), enquadrar: segVal('enquadrar'), moldura: $('moldura').checked, ritmo: $('ritmo').value, descQuando: $('descQuando').value } };
+    ui: { legenda: segVal('legenda'), paleta: segVal('paleta'), enquadrar: segVal('enquadrar'), moldura: $('moldura').checked, ritmo: $('ritmo').value, descQuando: $('descQuando').value, corPers: $('corPers').value, ...Object.fromEntries(VIS_CAMPOS.map(k => [k, $(k).value])) } };
 }
 function vmAplicarUi(u) {
   if (u.legenda) { segSet('legenda', u.legenda); segSet('legendaSync', u.legenda); }
   if (u.paleta) segSet('paleta', u.paleta); if (u.enquadrar) segSet('enquadrar', u.enquadrar);
   if (u.moldura != null) $('moldura').checked = u.moldura; if (u.ritmo) $('ritmo').value = u.ritmo; if (u.descQuando) $('descQuando').value = u.descQuando;
+  if (u.corPers) $('corPers').value = u.corPers; for (const k of VIS_CAMPOS) if (u[k] != null) $(k).value = u[k];
+  try { acabamentoUi(); } catch {}
 }
 function vmVoltar(f) {
   Object.assign(S, { narration: f.narration, narrFiles: f.narrFiles, narrOrigem: f.narrOrigem, narrGerada: f.narrGerada, words: f.words, transcript: f.transcript, transcriptFix: f.transcriptFix, blocks: f.blocks, blocksManual: f.blocksManual, legSrc: f.legSrc,

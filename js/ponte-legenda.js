@@ -2,8 +2,9 @@
 // escreve aqui: ela desenha numa faixa de 1080 px de largura, e a timeline trata essa faixa como um clipe
 // (move, corta, anima). Assim a legenda na timeline sai igual, pixel a pixel, à do "Gravar vídeo final".
 // Usado pelos dois lados: a ponte (monta o projeto) e a timeline (desenha o clipe).
-import { W, H, POS, PALETAS, drawCaption } from './render.js?v=51';
-import { drawCaptionMov, MOV_POS } from './mov.js?v=51';
+import { W, H, POS, drawCaption } from './render.js?v=52';
+import { LEGENDAS_NOVAS, legendaPorPalavra, paletaDe, chaveDaLegenda } from './presets.js?v=52';
+import { drawCaptionMov, MOV_POS } from './mov.js?v=52';
 
 // id do estilo na timeline → estilo do estúdio, tamanho da letra medido nos modelos e altura da faixa
 export const ESTILOS = {
@@ -12,10 +13,14 @@ export const ESTILOS = {
   est_karaoke: { nome: 'Estúdio · Karaokê (palavra maior)', estilo: 'karaoke', base: 70, alt: 5.2 },
   est_karaoke_cor: { nome: 'Estúdio · Karaokê (só a cor)', estilo: 'karaoke_cor', base: 70, alt: 4.4 },
   est_mov: { nome: 'Estúdio · Modelo do .mov', estilo: 'mov', base: 106, cima: 2.4, baixo: 0.7 },
+  // estilos novos (presets.js)
+  ...Object.fromEntries(Object.entries(LEGENDAS_NOVAS).map(([k, v]) => ['est_' + k, { nome: 'Estúdio · ' + v.nome, estilo: k, base: v.base, alt: v.alt }])),
 };
 export const idDoEstilo = (legenda) => Object.keys(ESTILOS).find(k => ESTILOS[k].estilo === legenda) || null;
 export const ehEstilo = (id) => !!ESTILOS[id];
-export const ehKaraoke = (id) => /^karaoke/.test(ESTILOS[id]?.estilo || '');
+export const ehKaraoke = (id) => legendaPorPalavra(ESTILOS[id]?.estilo || ''); // acompanha a palavra falada
+// o que mais muda o desenho com o tempo (o "pop" da legenda palavra por palavra), para quem guarda o desenho
+export const chaveExtra = (id, palavras, t) => chaveDaLegenda(ESTILOS[id]?.estilo || '', palavras, t);
 
 // Faixa onde a legenda é desenhada: largura do quadro, altura que cabe 2 linhas com contorno e sombra.
 // ancora = altura da legenda no quadro (a dos modelos); y0 = onde essa altura cai dentro da faixa.
@@ -49,7 +54,7 @@ export function desenharLegenda(g, id, o) {
   const esc = o.escala || 1, F = faixa(id, esc);
   if (!o.texto) return F;
   if (E.estilo === 'mov') { drawCaptionMov(g, o.texto, F.y0, esc); return F; }
-  const pal = { ...(PALETAS[o.paleta] || PALETAS.rosa) }; if (o.cor) pal.cor = o.cor;
+  const pal = { ...paletaDe(o.paleta || 'rosa') }; if (o.cor) pal.cor = o.cor;
   drawCaption(g, o.texto, o.t || 0, 0, o.dur || 1, E.estilo, F.y0, o.palavras || [], pal, esc, o.entrada ?? 1);
   return F;
 }

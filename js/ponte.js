@@ -6,10 +6,11 @@
 //  · os selos (preço, desconto, oferta, CTA) viram imagens com a mesma entrada e saída;
 //  · a narração (já sem as pausas) entra em zero; a música entra baixa e some no fim.
 // Nada aqui grava vídeo: só descreve a edição para a timeline abrir.
-import { W, H, PALETAS, MOLDURA, cropFor, cover, frameRect, framingFor, stickerDrawers, stickerTimeline, captionGroups, pop, loadFonts } from './render.js?v=51';
-import { stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov } from './mov.js?v=51';
-import { TOL } from './textos.js?v=51';
-import { ESTILOS, idDoEstilo, faixa, ehKaraoke } from './ponte-legenda.js?v=51';
+import { W, H, paletaDe, MOLDURA, cropFor, cover, frameRect, framingFor, stickerDrawers, stickerTimeline, captionGroups, pop, loadFonts, legendaEscondida } from './render.js?v=52';
+import { stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov } from './mov.js?v=52';
+import { selosNovos, movimentoDoSelo, LEGENDAS_NOVAS } from './presets.js?v=52';
+import { TOL } from './textos.js?v=52';
+import { ESTILOS, idDoEstilo, faixa, ehKaraoke } from './ponte-legenda.js?v=52';
 
 export const VERSAO_PONTE = 1;
 const P = (v) => ({ v, k: [] });
@@ -79,7 +80,7 @@ export function regioesDoLetreiro(vw, vh, crop, destino, visivel) {
 
 // ---------- legenda: em que quadros cada frase aparece ----------
 // Repete a conta do desenho final quadro a quadro (inclusive a regra de a legenda sair enquanto o preço aparece).
-export function legendasPorQuadro({ blocks, legenda, st, nF, fps }) {
+export function legendasPorQuadro({ blocks, legenda, st, nF, fps, cfg: cfgL = null }) {
   if (!legenda || legenda === 'nenhuma') return { grupos: [], trechos: [] };
   const mov = legenda === 'mov';
   const grupos = mov ? blocks : captionGroups(blocks, legenda);
@@ -89,7 +90,7 @@ export function legendasPorQuadro({ blocks, legenda, st, nF, fps }) {
     if (f < nF) {
       const t = f / fps;
       if (mov) { i = grupos.findIndex(b => t >= b.start && t < b.end); if (i >= 0 && movHides(st, t, grupos[i])) i = -1; }
-      else if (!(st.tPreco !== null && t >= st.tPreco && t < st.tPrecoFim)) i = grupos.findIndex(b => t >= b.start && t < b.end);
+      else { i = grupos.findIndex(b => t >= b.start && t < b.end); if (i >= 0 && legendaEscondida(st, t, grupos[i], cfgL)) i = -1; }
     }
     if (i !== cur) { if (cur >= 0) trechos.push({ i: cur, f0, f1: f }); cur = i; f0 = f; }
   }
@@ -124,23 +125,24 @@ export function selosPorQuadro({ blocks, stickers, legenda, dur, nF, fps }) {
   const mov = legenda === 'mov' || (stickers && stickers.variante === 'mov');
   const tela = novaTela(W, H), g = tela.getContext('2d');
   let draws, st;
-  if (mov) { const cfg = stickers || { cta: true }; draws = stickerDrawersMov(g, cfg); st = stickerTimelineMov(blocks, cfg, dur); }
+  if (mov) { const cfg = stickers || { cta: true }; draws = { ...stickerDrawersMov(g, cfg), ...selosNovos(g, cfg) }; st = stickerTimelineMov(blocks, cfg, dur); }
   else {
     const cfg = stickers ? { ...stickers, variante: /^karaoke/.test(legenda || '') ? 'contorno' : 'caixa' } : null;
     draws = cfg ? stickerDrawers(g, cfg) : {}; st = cfg ? stickerTimeline(blocks, cfg, dur, legenda || 'nenhuma') : { tl: [], tPreco: null, tPrecoFim: null, tCta: dur + 1 };
   }
-  const itens = [];
+  const itens = [], cfgM = mov ? (stickers || { cta: true }) : stickers;
   st.tl.forEach((s, ordem) => {
     if (!draws[s.k]) return;
-    let f0 = -1, f1 = -1; const esc = [], rot = [];
+    let f0 = -1, f1 = -1; const esc = [], rot = [], dys = [], mv = movimentoDoSelo(s.k, cfgM);
     for (let f = 0; f < nF; f++) {
       const t = f / fps; if (t < s.a || t >= s.b) continue;
       if (f0 < 0) f0 = f; f1 = f + 1;
-      if (mov) { const pin = entradaMov(t - s.a), pout = s.b < dur ? saidaMov(s.b - t) : 1, sc = pin * pout; esc.push(sc < 0.02 ? 0 : 100 * sc); rot.push(sc < 0.02 ? 0 : -8 * (1 - pin) - 28 * (1 - pout)); }
-      else { let sc = s.re ? 1 : pop(t - s.a); if (s.b - t < 0.12 && s.b < dur) sc *= Math.max(0.05, (s.b - t) / 0.12); esc.push(100 * sc); rot.push(0); }
+      const m = mv ? mv(t - s.a) : null; dys.push(m ? m.dy : 0);
+      if (mov) { const pin = entradaMov(t - s.a), pout = s.b < dur ? saidaMov(s.b - t) : 1, sc = pin * pout; esc.push(sc < 0.02 ? 0 : 100 * sc * (m ? m.s : 1)); rot.push(sc < 0.02 ? 0 : -8 * (1 - pin) - 28 * (1 - pout) + (m ? m.rot : 0)); }
+      else { let sc = s.re ? 1 : pop(t - s.a); if (s.b - t < 0.12 && s.b < dur) sc *= Math.max(0.05, (s.b - t) / 0.12); esc.push(100 * sc * (m ? m.s : 1)); rot.push(m ? m.rot : 0); }
     }
     if (f0 < 0) return;
-    itens.push({ k: s.k, y: s.y, mult: s.esc || 1, f0, f1, esc, rot, ordem });
+    itens.push({ k: s.k, y: s.y, mult: s.esc || 1, f0, f1, esc, rot, dys, ordem });
   });
   // uma imagem por selo diferente (o mesmo selo pode entrar mais de uma vez)
   const imagens = new Map();
@@ -159,7 +161,7 @@ export function selosPorQuadro({ blocks, stickers, legenda, dur, nF, fps }) {
 }
 // moldura (modelo com o vídeo num quadro branco): fundo + sombra + borda, com um buraco onde o vídeo aparece
 function telaDaMoldura(stickers) {
-  const pal = PALETAS[stickers?.paleta] || PALETAS.rosa, M = MOLDURA, b = 8;
+  const pal = paletaDe(stickers), M = MOLDURA, b = 8;
   const c = novaTela(W, H), g = c.getContext('2d');
   g.fillStyle = pal.fundo; g.fillRect(0, 0, W, H);
   g.save(); g.shadowColor = 'rgba(0,0,0,.35)'; g.shadowBlur = 24; g.shadowOffsetY = 10;
@@ -231,7 +233,7 @@ export async function montarProjeto(e) {
 
   // --- selos e legenda (mesmas contas do desenho final) ---
   const selos = selosPorQuadro({ blocks: e.blocks, stickers: cfg, legenda, dur, nF, fps });
-  const leg = legendasPorQuadro({ blocks: e.blocks, legenda, st: selos.st, nF, fps });
+  const leg = legendasPorQuadro({ blocks: e.blocks, legenda, st: selos.st, nF, fps, cfg });
 
   // trilhas de selos: cada selo vai na primeira em que não encosta em outro (faixa de baixo e meio aparecem juntos)
   const faixasSelo = [];
@@ -284,9 +286,9 @@ export async function montarProjeto(e) {
   // --- legenda ---
   const idEst = idDoEstilo(legenda), E = idEst ? ESTILOS[idEst] : null;
   if (E) {
-    const kar = ehKaraoke(idEst), mov = E.estilo === 'mov';
+    const kar = /^karaoke/.test(E.estilo), mov = E.estilo === 'mov'; // (a moldura diminui as legendas que não são karaokê, como no vídeo final)
     const escala = mov ? (moldura ? 0.86 : 1) : (moldura && !kar ? 0.8 : 1);
-    const F = faixa(idEst, escala), pal = PALETAS[cfg?.paleta] || PALETAS.rosa;
+    const F = faixa(idEst, escala), pal = paletaDe(cfg), fN = LEGENDAS_NOVAS[E.estilo]?.fonte;
     leg.trechos.forEach((tc, n) => {
       const b = leg.grupos[tc.i], { start, duration } = intervalo(tc.f0, tc.f1, fps);
       const words = palavrasDoGrupo(b, start);
@@ -297,7 +299,7 @@ export async function montarProjeto(e) {
       clips[id] = clipe(id, 'caption', { trackId: 'trk_e_leg', name: curto(b.text, 40), start, duration,
         props: { y: P(F.ancora - H / 2), anchorY: P(F.y0 - F.h / 2) },
         extra: {
-          text: { content: String(b.text || '').trim(), font: mov ? 'Poppins' : 'Montserrat', size: r4(E.base * escala), weight: mov ? 600 : E.estilo === 'italico' ? 700 : 900, italic: mov || E.estilo === 'italico', color: '#ffffff', stroke: '#000000', strokeWidth: kar ? 7 : 3.5,
+          text: { content: String(b.text || '').trim(), font: fN ? fN[0] : mov ? 'Poppins' : 'Montserrat', size: r4(E.base * escala), weight: fN ? fN[1] : mov ? 600 : E.estilo === 'italico' ? 700 : 900, italic: fN ? fN[2] : mov || E.estilo === 'italico', color: '#ffffff', stroke: '#000000', strokeWidth: kar ? 7 : 3.5,
             bg: '#000000', bgOpacity: 0, align: 'center', shadow: 0, shadowColor: '#000000', lineHeight: 1.15, letterSpacing: 0, animIn: 'none', animOut: 'none', animDur: 0.08 },
           caption: { words, style: idEst, highlight: pal.cor, maxWords: Math.max(1, words.length), ...(entrada ? { entrada } : {}) },
           estudio: { bloco: tc.i, f0: tc.f0, f1: tc.f1 },
@@ -318,7 +320,7 @@ export async function montarProjeto(e) {
     const { start, duration } = intervalo(it.f0, it.f1, fps);
     const id = `clp_e_sl${String(it.ordem + 1).padStart(2, '0')}`;
     clips[id] = clipe(id, 'image', { trackId: 'trk_e_selo' + it.faixa, assetId: aid, name: NOME_SELO[it.k] || it.k, start, duration, fit: 'none',
-      props: { y: P(H * it.y - H / 2), anchorX: P(W / 2 - (im.x0 + im.w / 2)), anchorY: P(H * it.y - (im.y0 + im.h / 2)), scaleX: keyframes(it.esc, fps), scaleY: P(100), rotation: keyframes(it.rot, fps, 0) },
+      props: { y: it.dys && it.dys.some(v => v) ? keyframes(it.dys.map(v => H * it.y - H / 2 + v), fps) : P(H * it.y - H / 2), anchorX: P(W / 2 - (im.x0 + im.w / 2)), anchorY: P(H * it.y - (im.y0 + im.h / 2)), scaleX: keyframes(it.esc, fps), scaleY: P(100), rotation: keyframes(it.rot, fps, 0) },
       extra: { estudio: { selo: it.k, f0: it.f0, f1: it.f1 } } });
   }
 
