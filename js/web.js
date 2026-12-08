@@ -43,7 +43,7 @@
         if (j && j.codigo === 'sem_creditos') { const e = new Error(m); e.code = 'sem_creditos'; e.org = j.org || null; e.chave = j.chave || ''; e.status = r.status; throw e; }
         if (!m && r.status === 504) m = 'O site demorou demais para responder (tempo esgotado na Vercel).';
         if (r.status === 401) m = 'Senha de acesso do estúdio não confere (variável ACESSO na Vercel).';
-        const e = new Error(m || `Falha ${r.status}`); e.code = r.status === 429 ? 'rate_limited' : r.status === 413 ? 'prompt_too_large' : 'server'; e.status = r.status; throw e;
+        const e = new Error(m || `Falha ${r.status}`); e.code = r.status === 429 ? 'rate_limited' : r.status === 413 ? 'prompt_too_large' : 'server'; e.status = r.status; e.codigo = j && j.codigo; throw e;
       }
       return binario ? await r.arrayBuffer() : await r.json();
     }

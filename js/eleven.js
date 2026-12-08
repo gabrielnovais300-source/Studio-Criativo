@@ -44,10 +44,12 @@ export function errorText(e) {
     capability_disabled: 'Conectores não funcionam nesta visualização. Abra o app no Claude pelo computador.',
     cancelled: 'Cancelado.',
     gen_failed: 'O ElevenLabs não conseguiu gerar a narração.',
+    voz_recusada: 'O ElevenLabs recusou esta voz',
+    sem_creditos: 'Acabaram os créditos do ElevenLabs.',
     timeout: 'A geração demorou demais.',
     transfer: 'O áudio chegou incompleto.',
   }[c];
-  if (m) return m + (c === 'gen_failed' && e.message ? ` (${e.message})` : '');
+  if (m) return m + ((c === 'gen_failed' || c === 'voz_recusada') && e.message ? ` (${String(e.message).slice(0, 200)})` : '');
   if (c === 'tool_error') return 'O ElevenLabs recusou o pedido' + (e.message ? `: ${String(e.message).slice(0, 220)}` : '.');
   return 'Falha ao falar com o ElevenLabs' + (e && e.message ? `: ${String(e.message).slice(0, 220)}` : '.');
 }
@@ -58,13 +60,18 @@ async function call(tool, input) {
   return r && r.payload !== undefined ? r.payload : r;
 }
 
-// vozes em português do Brasil
+// vozes da conta. No site: todas (as suas, as prontas e as salvas da biblioteca), com idioma e sotaque; pelo
+// conector: as da biblioteca em português do Brasil. pt = fala português de origem (as outras falam com sotaque).
+const falaPt = (v) => /(^|[\s,-])(pt|pt-br|portugu[eê]s|portuguese|brazil|brasil|brazilian)([\s,-]|$)/i.test([v.language, v.accent].join(' ')) || /portugu|brasil|brazil/i.test(v.desc || '');
 export async function listVoices({ gender, search } = {}) {
-  if (WEB()) { const r = await WEB().api('eleven', { acao: 'vozes', gender, search }); return (r.voices || []).map(v => ({ voice_id: String(v.voice_id), name: String(v.name || v.voice_id), desc: String(v.description || ''), gender: v.gender || '' })); }
+  if (WEB()) {
+    const r = await WEB().api('eleven', { acao: 'vozes', gender, search });
+    return (r.voices || []).map(v => { const o = { voice_id: String(v.voice_id), name: String(v.name || v.voice_id), desc: String(v.description || ''), gender: String(v.gender || ''), accent: String(v.accent || ''), language: String(v.language || ''), category: String(v.category || '') }; o.pt = falaPt(o); return o; });
+  }
   const input = { languages: ['pt'], accent: 'brazilian', page_size: 40 };
   if (gender) input.gender = gender; if (search) input.search = search;
   const p = await call('creative_list_voices', input);
-  return (p && Array.isArray(p.voices) ? p.voices : []).map(v => ({ voice_id: String(v.voice_id), name: String(v.name || v.voice_id), desc: String(v.description || ''), gender: v.labels?.gender || '' }));
+  return (p && Array.isArray(p.voices) ? p.voices : []).map(v => ({ voice_id: String(v.voice_id), name: String(v.name || v.voice_id), desc: String(v.description || ''), gender: v.labels?.gender || '', accent: 'brazilian', language: 'pt', pt: true }));
 }
 
 // ≈ 1 crédito por caractere (foi o que a narração do Shorts Celi gastou: 653 caracteres → 653 créditos)
@@ -123,7 +130,11 @@ export async function generate({ text, voice_id, model_id = 'eleven_v4', flow_id
     try {
       const buf = await WEB().api('eleven', { acao: 'tts', text, voice_id, model_id }, { binario: true });
       return { bytes: new Uint8Array(buf), ext: 'mp3', type: 'audio/mpeg', flow_id: null, generation_id: null, duration: null, credits: estimateCredits(text) };
-    } catch (e) { throw new ElevenError(e.code || 'gen_failed', e.message || ''); }
+    } catch (e) {
+      if (e && (e.status === 402 || e.codigo === 'sem_creditos_voz')) throw new ElevenError('sem_creditos', 'Acabaram os créditos do ElevenLabs: ' + (e.message || ''));
+      if (e && (e.status === 422 || e.codigo === 'voz_recusada')) throw new ElevenError('voz_recusada', e.message || '');
+      throw new ElevenError(e.code || 'gen_failed', e.message || '');
+    }
     finally { clearInterval(tick); }
   }
   const input = { prompt: text, model_id, voice_id, generations_count: 1 };

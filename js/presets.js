@@ -456,22 +456,26 @@ export function movimentoDoSelo(k, cfg) {
 }
 
 // ---------- visuais prontos ----------
-// combinações de legenda, cor e estilo de cada selo (o que não está aqui fica como está na tela)
+// combinações de legenda, cor e estilo de cada selo (o que não está aqui fica como está na tela).
+// publico: F = feminino, M = masculino, A = os dois
 export const VISUAIS = [
-  { id: 'classico', nome: 'Clássico magenta', cfg: { legenda: 'caixa_alta', paleta: 'rosa', ctaEstilo: 'caixa', precoEstilo: 'caixa', descEstilo: 'caixa' } },
-  { id: 'redes', nome: 'Caixa branca + botão', cfg: { legenda: 'caixa_branca', paleta: 'vermelho', ctaEstilo: 'botao', precoEstilo: 'etiqueta', descEstilo: 'selo' } },
-  { id: 'black', nome: 'Black Friday', cfg: { legenda: 'amarela', paleta: 'preto', ctaEstilo: 'fita', precoEstilo: 'de_por', descEstilo: 'fita' } },
-  { id: 'liquida', nome: 'Liquidação', cfg: { legenda: 'impacto', paleta: 'vermelho', ctaEstilo: 'pulso', precoEstilo: 'explosao', descEstilo: 'selo' } },
-  { id: 'premium', nome: 'Premium dourado', cfg: { legenda: 'elegante', paleta: 'dourado', ctaEstilo: 'seta', precoEstilo: 'minimal', descEstilo: 'caixa' } },
-  { id: 'delicado', nome: 'Delicado', cfg: { legenda: 'manuscrita', paleta: 'rosa', ctaEstilo: 'botao', precoEstilo: 'cupom', descEstilo: 'selo' } },
-  { id: 'neon', nome: 'Neon roxo', cfg: { legenda: 'neon', paleta: 'roxo', ctaEstilo: 'pulso', precoEstilo: 'minimal', descEstilo: 'fita' } },
-  { id: 'parcelado', nome: 'Parcelado azul', cfg: { legenda: 'faixa', paleta: 'azul', ctaEstilo: 'botao', precoEstilo: 'parcelado', descEstilo: 'caixa' } },
-  { id: 'marca', nome: 'Marca-texto verde', cfg: { legenda: 'destaque', paleta: 'verde', ctaEstilo: 'seta', precoEstilo: 'de_por', descEstilo: 'selo' } },
-  { id: 'palavra', nome: 'Palavra por palavra', cfg: { legenda: 'palavra', paleta: 'laranja', ctaEstilo: 'fita', precoEstilo: 'explosao', descEstilo: 'fita' } },
-  { id: 'turquesa', nome: 'Contorno turquesa', cfg: { legenda: 'contorno_cor', paleta: 'turquesa', ctaEstilo: 'caixa', precoEstilo: 'etiqueta', descEstilo: 'selo' } },
-  { id: 'karaoke', nome: 'Karaokê laranja', cfg: { legenda: 'karaoke', paleta: 'laranja', ctaEstilo: 'pulso', precoEstilo: 'caixa', descEstilo: 'caixa' } },
-  { id: 'amarelo', nome: 'Amarelo oferta', cfg: { legenda: 'impacto', paleta: 'amarelo', ctaEstilo: 'seta', precoEstilo: 'cupom', descEstilo: 'fita' } },
-  { id: 'italico', nome: 'Itálico + De/Por', cfg: { legenda: 'italico', paleta: 'verde', ctaEstilo: 'botao', precoEstilo: 'de_por', descEstilo: 'fita' } },
-  { id: 'sobrio', nome: 'Sóbrio preto', cfg: { legenda: 'faixa', paleta: 'preto', ctaEstilo: 'seta', precoEstilo: 'minimal', descEstilo: 'selo' } },
-  { id: 'mov', nome: 'Seu criativo (.mov)', cfg: { legenda: 'mov', paleta: 'rosa', ctaEstilo: 'caixa', precoEstilo: 'caixa', descEstilo: 'caixa' } },
+  { id: 'classico', publico: 'F', nome: 'Clássico magenta', cfg: { legenda: 'caixa_alta', paleta: 'rosa', ctaEstilo: 'caixa', precoEstilo: 'caixa', descEstilo: 'caixa' } },
+  { id: 'classico_m', publico: 'M', nome: 'Clássico verde', cfg: { legenda: 'caixa_alta', paleta: 'verde', ctaEstilo: 'caixa', precoEstilo: 'caixa', descEstilo: 'caixa' } },
+  { id: 'urbano', publico: 'M', nome: 'Urbano', cfg: { legenda: 'impacto', paleta: 'preto', ctaEstilo: 'seta', precoEstilo: 'minimal', descEstilo: 'selo' } },
+  { id: 'esportivo', publico: 'M', nome: 'Esportivo azul', cfg: { legenda: 'palavra', paleta: 'azul', ctaEstilo: 'pulso', precoEstilo: 'explosao', descEstilo: 'fita' } },
+  { id: 'redes', publico: 'A', nome: 'Caixa branca + botão', cfg: { legenda: 'caixa_branca', paleta: 'vermelho', ctaEstilo: 'botao', precoEstilo: 'etiqueta', descEstilo: 'selo' } },
+  { id: 'black', publico: 'A', nome: 'Black Friday', cfg: { legenda: 'amarela', paleta: 'preto', ctaEstilo: 'fita', precoEstilo: 'de_por', descEstilo: 'fita' } },
+  { id: 'liquida', publico: 'A', nome: 'Liquidação', cfg: { legenda: 'impacto', paleta: 'vermelho', ctaEstilo: 'pulso', precoEstilo: 'explosao', descEstilo: 'selo' } },
+  { id: 'premium', publico: 'F', nome: 'Premium dourado', cfg: { legenda: 'elegante', paleta: 'dourado', ctaEstilo: 'seta', precoEstilo: 'minimal', descEstilo: 'caixa' } },
+  { id: 'delicado', publico: 'F', nome: 'Delicado', cfg: { legenda: 'manuscrita', paleta: 'rosa', ctaEstilo: 'botao', precoEstilo: 'cupom', descEstilo: 'selo' } },
+  { id: 'neon', publico: 'F', nome: 'Neon roxo', cfg: { legenda: 'neon', paleta: 'roxo', ctaEstilo: 'pulso', precoEstilo: 'minimal', descEstilo: 'fita' } },
+  { id: 'parcelado', publico: 'M', nome: 'Parcelado azul', cfg: { legenda: 'faixa', paleta: 'azul', ctaEstilo: 'botao', precoEstilo: 'parcelado', descEstilo: 'caixa' } },
+  { id: 'marca', publico: 'M', nome: 'Marca-texto verde', cfg: { legenda: 'destaque', paleta: 'verde', ctaEstilo: 'seta', precoEstilo: 'de_por', descEstilo: 'selo' } },
+  { id: 'palavra', publico: 'A', nome: 'Palavra por palavra', cfg: { legenda: 'palavra', paleta: 'laranja', ctaEstilo: 'fita', precoEstilo: 'explosao', descEstilo: 'fita' } },
+  { id: 'turquesa', publico: 'A', nome: 'Contorno turquesa', cfg: { legenda: 'contorno_cor', paleta: 'turquesa', ctaEstilo: 'caixa', precoEstilo: 'etiqueta', descEstilo: 'selo' } },
+  { id: 'karaoke', publico: 'A', nome: 'Karaokê laranja', cfg: { legenda: 'karaoke', paleta: 'laranja', ctaEstilo: 'pulso', precoEstilo: 'caixa', descEstilo: 'caixa' } },
+  { id: 'amarelo', publico: 'A', nome: 'Amarelo oferta', cfg: { legenda: 'impacto', paleta: 'amarelo', ctaEstilo: 'seta', precoEstilo: 'cupom', descEstilo: 'fita' } },
+  { id: 'italico', publico: 'M', nome: 'Itálico + De/Por', cfg: { legenda: 'italico', paleta: 'verde', ctaEstilo: 'botao', precoEstilo: 'de_por', descEstilo: 'fita' } },
+  { id: 'sobrio', publico: 'M', nome: 'Sóbrio preto', cfg: { legenda: 'faixa', paleta: 'preto', ctaEstilo: 'seta', precoEstilo: 'minimal', descEstilo: 'selo' } },
+  { id: 'mov', publico: 'A', nome: 'Seu criativo (.mov)', cfg: { legenda: 'mov', paleta: 'rosa', ctaEstilo: 'caixa', precoEstilo: 'caixa', descEstilo: 'caixa' } },
 ];

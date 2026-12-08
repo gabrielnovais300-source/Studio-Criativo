@@ -2,11 +2,11 @@
 // Cada take toca o trecho escolhido do vídeo cru, recortado pra 9:16; por cima, legenda e selos
 // opcionais no estilo dos criativos; por baixo, narração (+ música opcional, mais baixa).
 import { Muxer, ArrayBufferTarget } from '../vendor/mp4-muxer.mjs';
-import { openVideo, seek } from './video.js?v=52';
-import { matchTokens } from './text.js?v=52';
-import { textosNoTrecho, semTexto, cobrirLetreiros } from './textos.js?v=52';
-import { drawCaptionMov, stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov, MOV_POS } from './mov.js?v=52';
-import { CORES, paletaDe, legendaNova, ehLegendaNova, legendaPorPalavra, selosNovos, movimentoDoSelo, FONTES_NOVAS, precoNum, partesDoPreco } from './presets.js?v=52';
+import { openVideo, seek } from './video.js?v=53';
+import { matchTokens } from './text.js?v=53';
+import { textosNoTrecho, semTexto, cobrirLetreiros } from './textos.js?v=53';
+import { drawCaptionMov, stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov, MOV_POS } from './mov.js?v=53';
+import { CORES, paletaDe, legendaNova, ehLegendaNova, legendaPorPalavra, selosNovos, movimentoDoSelo, FONTES_NOVAS, precoNum, partesDoPreco } from './presets.js?v=53';
 
 export const W = 1080, H = 1920;
 export const PALETAS = CORES; // rosa, verde e preto medidos nos modelos + as cores novas (presets.js); 'pers' = cor própria (paletaDe)

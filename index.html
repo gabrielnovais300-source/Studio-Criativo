@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estúdio de Criativos</title>
-<link rel="stylesheet" href="css/app.css?v=52">
-<link rel="stylesheet" href="css/hud.css?v=52">
-<link rel="stylesheet" href="css/casa.css?v=52">
+<link rel="stylesheet" href="css/app.css?v=53">
+<link rel="stylesheet" href="css/hud.css?v=53">
+<link rel="stylesheet" href="css/casa.css?v=53">
 <script>{let t=null;try{t=localStorage.getItem('estudio-tema')}catch{}document.documentElement.dataset.theme=t==='dark'?'dark':'light'}</script>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -184,6 +184,7 @@
       </div>
       <div id="genEleven" hidden>
         <div class="row mt4"><div class="f2"><label for="voz">Voz</label><select id="voz"></select></div><div class="f1"><label for="modelo">Modelo</label><select id="modelo"></select></div></div>
+        <p class="note">Quer este roteiro em todas as vozes femininas ou masculinas da sua conta? Gere com uma voz, monte o criativo e use <b>Variações em massa</b>, no Exportar: cada voz do público lê o mesmo roteiro e ganha X variantes de vídeo.</p>
       </div>
       <div class="row mt12"><button class="btn pri big" id="btnGen">Gerar narração</button><button class="btn" id="btnVozes" hidden>Mais vozes em português</button><button class="btn" id="btnGenLast" hidden>Trazer a última gerada</button></div>
       <p class="note" id="genNote"></p>
@@ -398,8 +399,10 @@
   <div class="gate" data-gate hidden></div>
   <div class="grid">
     <div class="card c7">
-      <label id="lblVis" class="t0">Visuais prontos <span class="mute sm">· legenda, cor e selos de uma vez</span></label>
+      <div class="row between wrap vis-topo"><label id="lblVis" class="t0">Visuais prontos <span class="mute sm">· legenda, cor e selos de uma vez</span></label>
+        <div class="row gap6"><span class="mute sm" id="lblPubVis">Público</span><div class="seg sm" id="publicoVis" role="group" aria-labelledby="lblPubVis"><button data-v="M" aria-pressed="true">Feminino</button><button data-v="H" aria-pressed="false">Masculino</button></div></div></div>
       <div class="visuais" id="visuais" role="group" aria-labelledby="lblVis"></div>
+      <label class="inl sm"><input type="checkbox" id="visTodos"> Mostrar também os do outro público</label>
       <div class="row bottom mt6 visnovo"><div class="f1"><label for="visNome" class="sr">Nome do visual</label><input type="text" id="visNome" placeholder="Nome para o seu visual (opcional)" autocomplete="off"></div><button class="btn sm" id="visSalvar" type="button">Salvar o visual atual</button></div>
       <label class="mt10" id="lblAmostra">Amostra do acabamento</label>
       <div class="amostra" id="amostra" role="group" aria-labelledby="lblAmostra">
@@ -474,19 +477,26 @@
     </div>
     <div class="card c12 vm" id="vmCard">
       <div class="row between"><h3>Variações em massa</h3><span class="badge-st" id="vmTotal">—</span></div>
-      <p class="mute sm">Parte deste criativo (a matriz): a narração vira cada voz escolhida no Voice Changer do ElevenLabs, uma vez por voz, e cada voz ganha a quantidade de vídeos que você pedir, com abertura, takes e acabamento diferentes. O roteiro, o preço e a oferta não mudam. Nenhuma IA decide a edição: são as regras de seleção do estúdio com 24 perfis de acabamento, mais os visuais que você salvar acima (passando do número de perfis marcados, eles se repetem com outros takes).</p>
+      <p class="mute sm">Parte deste criativo (a matriz): cada voz do público lê o mesmo roteiro no ElevenLabs (ou a narração troca de voz no Voice Changer), e cada voz ganha X variantes de vídeo, com abertura, takes e acabamento diferentes. O roteiro, o preço e a oferta não mudam. Nenhuma IA decide a edição: são as regras de seleção do estúdio com 26 perfis de acabamento (os do público do criativo entram marcados), mais os visuais que você salvar acima (passando do número de perfis marcados, eles se repetem com outros takes).</p>
       <div class="vm-grid">
         <div class="vm-col">
-          <label class="t0" for="vmBusca">Vozes</label>
-          <div class="row"><input type="text" id="vmBusca" placeholder="Buscar voz" class="f1" aria-label="Buscar voz" autocomplete="off"><div class="seg" id="vmSexo" role="group" aria-label="Filtrar vozes"><button data-v="T" aria-pressed="true">Todas</button><button data-v="female" aria-pressed="false">Femininas</button><button data-v="male" aria-pressed="false">Masculinas</button></div></div>
+          <label class="t0" id="lblVmFonte">Voz de cada variante</label>
+          <div class="seg sm" id="vmFonte" role="group" aria-labelledby="lblVmFonte"><button data-v="tts" aria-pressed="true">Cada voz lê o roteiro</button><button data-v="vc" aria-pressed="false">Trocar a voz da narração</button></div>
+          <p class="note" id="vmFonteNota"></p>
+          <details class="mt4" id="vmRotBox"><summary>Roteiro que cada voz lê</summary>
+            <textarea id="vmRoteiro" class="short" aria-label="Roteiro que cada voz lê"></textarea>
+            <div class="row mt4"><button class="btn sm" id="vmRotRestaurar" type="button">Usar o texto da legenda deste criativo</button><span class="mute sm" id="vmRotInfo"></span></div></details>
+          <label class="mt10" for="vmBusca">Vozes do ElevenLabs</label>
+          <div class="row"><input type="text" id="vmBusca" placeholder="Buscar voz" class="f1" aria-label="Buscar voz" autocomplete="off"><div class="seg" id="vmSexo" role="group" aria-label="Filtrar vozes"><button data-v="T" aria-pressed="false">Todas</button><button data-v="female" aria-pressed="true">Femininas</button><button data-v="male" aria-pressed="false">Masculinas</button></div></div>
           <div class="vm-vozes" id="vmVozes" role="group" aria-label="Vozes do ElevenLabs"><p class="mute sm">As vozes da sua conta do ElevenLabs aparecem aqui.</p></div>
-          <button class="btn sm" id="vmCarregar" type="button">Carregar as vozes da conta</button>
+          <div class="row wrap gap6"><button class="btn sm" id="vmCarregar" type="button">Carregar as vozes da conta</button><button class="btn sm" id="vmTodas" type="button" hidden>Marcar todas as vozes do público</button><button class="btn sm ghost" id="vmNenhuma" type="button" hidden>Desmarcar todas</button></div>
+          <label class="inl sm"><input type="checkbox" id="vmOutrasLinguas"> Incluir vozes que não são do português (falam com sotaque)</label>
           <div class="vm-qtd" id="vmQtd" hidden></div>
         </div>
         <div class="vm-col">
           <label class="t0">Perfis de edição</label>
           <div class="vm-perfis" id="vmPerfis"></div>
-          <div class="row mt8"><div class="f1"><label for="vmN">Vídeos por voz</label><input type="number" id="vmN" min="1" max="60" value="12" inputmode="numeric"></div>
+          <div class="row mt8"><div class="f1"><label for="vmN">Variantes por voz (X)</label><input type="number" id="vmN" min="1" max="60" value="12" inputmode="numeric"></div>
             <div class="f1"><label for="vmMeta">Sobreposição máxima entre versões</label><select id="vmMeta"><option value="0.2">20%</option><option value="0.3" selected>30%</option><option value="0.45">45%</option><option value="0.6">60%</option></select></div></div>
           <p class="note" id="vmEst"></p>
           <details class="mt8"><summary>Travar o que não deve mudar</summary><div class="vm-travas" id="vmTravas"></div></details>
@@ -588,7 +598,7 @@
 </div>
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="anuncio" class="sr" aria-live="polite"></div>
-<script src="js/web.js?v=52"></script>
-<script type="module" src="js/main.js?v=52"></script>
+<script src="js/web.js?v=53"></script>
+<script type="module" src="js/main.js?v=53"></script>
 </body>
 </html>
