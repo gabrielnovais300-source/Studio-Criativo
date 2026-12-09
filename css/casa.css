@@ -224,3 +224,5 @@ body.tl-aberta{overflow:hidden}
 .vm-qtd .q input{min-height:40px;padding:6px 10px}
 .vm-qtd .q button{border:0;background:none;cursor:pointer;font-size:18px;min-width:40px;min-height:40px}
 .vm-qtd .tot{font-size:13px;color:var(--mute,#666)}
+.vm-qtd .q .n{min-height:40px;display:flex;align-items:center;justify-content:center;font:600 14px Inter,sans-serif;border-radius:8px;background:var(--p1,#fff)}
+.vm-qtd .q.zero{opacity:.55}

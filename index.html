@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estúdio de Criativos</title>
-<link rel="stylesheet" href="css/app.css?v=53">
-<link rel="stylesheet" href="css/hud.css?v=53">
-<link rel="stylesheet" href="css/casa.css?v=53">
+<link rel="stylesheet" href="css/app.css?v=54">
+<link rel="stylesheet" href="css/hud.css?v=54">
+<link rel="stylesheet" href="css/casa.css?v=54">
 <script>{let t=null;try{t=localStorage.getItem('estudio-tema')}catch{}document.documentElement.dataset.theme=t==='dark'?'dark':'light'}</script>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -496,7 +496,11 @@
         <div class="vm-col">
           <label class="t0">Perfis de edição</label>
           <div class="vm-perfis" id="vmPerfis"></div>
-          <div class="row mt8"><div class="f1"><label for="vmN">Variantes por voz (X)</label><input type="number" id="vmN" min="1" max="60" value="12" inputmode="numeric"></div>
+          <label class="mt8" id="lblVmModo">Quantidade de vídeos</label>
+          <div class="seg sm" id="vmModoQtd" role="group" aria-labelledby="lblVmModo"><button data-v="voz" aria-pressed="true">X variantes por voz</button><button data-v="total" aria-pressed="false">Total, uma voz em cada</button></div>
+          <p class="note" id="vmModoNota"></p>
+          <div class="row mt8"><div class="f1" id="vmNBox"><label for="vmN">Variantes por voz (X)</label><input type="number" id="vmN" min="1" max="60" value="12" inputmode="numeric"></div>
+            <div class="f1" id="vmTotBox" hidden><label for="vmTotN">Total de vídeos</label><input type="number" id="vmTotN" min="1" max="300" value="12" inputmode="numeric"></div>
             <div class="f1"><label for="vmMeta">Sobreposição máxima entre versões</label><select id="vmMeta"><option value="0.2">20%</option><option value="0.3" selected>30%</option><option value="0.45">45%</option><option value="0.6">60%</option></select></div></div>
           <p class="note" id="vmEst"></p>
           <details class="mt8"><summary>Travar o que não deve mudar</summary><div class="vm-travas" id="vmTravas"></div></details>
@@ -598,7 +602,7 @@
 </div>
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="anuncio" class="sr" aria-live="polite"></div>
-<script src="js/web.js?v=53"></script>
-<script type="module" src="js/main.js?v=53"></script>
+<script src="js/web.js?v=54"></script>
+<script type="module" src="js/main.js?v=54"></script>
 </body>
 </html>
