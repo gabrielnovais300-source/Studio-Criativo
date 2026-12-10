@@ -5,8 +5,8 @@
 // atual e os dois seguintes). No corte é só dar play. Antes a prévia usava um <video> por vídeo cru e buscava o
 // ponto de entrada na hora do corte — a imagem parava uns décimos de segundo, principalmente quando dois takes
 // seguidos vinham do mesmo vídeo cru, e o corte parecia atrasado em relação à fala.
-import { W, H, framingFor, makeOverlay, loadFonts, drawVideoLayer } from './render.js?v=57';
-import { openVideo, seek } from './video.js?v=57';
+import { W, H, framingFor, makeOverlay, loadFonts, drawVideoLayer } from './render.js?v=58';
+import { openVideo, seek } from './video.js?v=58';
 
 const SCALE = 0.5;      // a prévia desenha em 540×960 (metade), a gravação em 1080×1920
 const ADIANTE = 3;      // takes seguintes já posicionados

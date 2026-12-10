@@ -1,29 +1,29 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=57';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=57';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=57';
-import { Montagem, ligarFora } from './podcast-ui.js?v=57';
-import * as PM from './podcast.js?v=57';
-import { toMono, resample } from './audio.js?v=57';
-import * as asr from './asr.js?v=57';
-import * as ui from './ui.js?v=57';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=57';
-import { marcarTextos } from './textos.js?v=57';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=57';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=57';
-import { analisarComQwen } from './qwen.js?v=57';
-import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=57';
-import * as el from './eleven.js?v=57';
-import * as gem from './gemini.js?v=57';
-import { promptRoteiros, lerRoteiros } from './roteiros.js?v=57';
-import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=57';
-import * as PR from './presets.js?v=57';
-import { valorPorMenos } from './mov.js?v=57';
-import { Preview } from './preview.js?v=57';
-import { renderTimeline, setPlayhead } from './timeline.js?v=57';
-import { makeZip } from './zip.js?v=57';
-import { montarProjeto } from './ponte.js?v=57';
-import * as VM from './variacoes.js?v=57';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=58';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=58';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=58';
+import { Montagem, ligarFora } from './podcast-ui.js?v=58';
+import * as PM from './podcast.js?v=58';
+import { toMono, resample } from './audio.js?v=58';
+import * as asr from './asr.js?v=58';
+import * as ui from './ui.js?v=58';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=58';
+import { marcarTextos } from './textos.js?v=58';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=58';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=58';
+import { analisarComQwen } from './qwen.js?v=58';
+import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=58';
+import * as el from './eleven.js?v=58';
+import * as gem from './gemini.js?v=58';
+import { promptRoteiros, lerRoteiros } from './roteiros.js?v=58';
+import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=58';
+import * as PR from './presets.js?v=58';
+import { valorPorMenos } from './mov.js?v=58';
+import { Preview } from './preview.js?v=58';
+import { renderTimeline, setPlayhead } from './timeline.js?v=58';
+import { makeZip } from './zip.js?v=58';
+import { montarProjeto } from './ponte.js?v=58';
+import * as VM from './variacoes.js?v=58';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -33,8 +33,9 @@ const S = { publico: 'M', versao: 'C1', narrFiles: null, narrOrigem: '', narrGer
 window.__estudio = S; // ajuda a testar/depurar
 
 // ---------- interface: avisos, progresso, etapas ----------
-function status(id, msg, kind = '') { const e = $(id); e.textContent = msg || ''; e.className = 'status' + (kind ? ' ' + kind : ''); }
-function prog(id, f) { $(id).style.width = `${Math.round(Math.max(0, Math.min(1, f)) * 100)}%`; }
+const ESPELHO = { stVid: 'stVid1', pVid: 'pVid1' }; // o andamento dos vídeos aparece também na tela da Narração
+function status(id, msg, kind = '') { for (const k of [id, ESPELHO[id]]) { const e = k && $(k); if (!e) continue; e.textContent = msg || ''; e.className = 'status' + (kind ? ' ' + kind : ''); } }
+function prog(id, f) { for (const k of [id, ESPELHO[id]]) { const e = k && $(k); if (e) e.style.width = `${Math.round(Math.max(0, Math.min(1, f)) * 100)}%`; } }
 function toast(msg, kind = '') {
   const t = document.createElement('div'); t.className = 'toast' + (kind ? ' ' + kind : ''); t.textContent = msg;
   $('toasts').appendChild(t); setTimeout(() => t.remove(), kind === 'err' ? 9000 : 5000);
@@ -118,7 +119,7 @@ const FIELDS = ['produto', 'roteiro', 'rtBrief', 'gTag', 'maxChars', 'advMs', 'p
 const manual = new Set(); // ajustes que a pessoa fez à mão (não sobrescrevo)
 function save() {
   try {
-    const o = { migr10: true, migr31: true, migr36: true, migr40: true, tirarPausas: $('tirarPausas').checked, usarQwen: $('usarQwen').checked, pedacos: $('pedacos').checked, roteiros: S.roteiros || [], rotExtras: S.rotExtras || [], rotVozes: S.rotVozes || [], gSexo: S.gSexo || 'F', legModo: S.legModo, blocosColados: S.legModo === 'colar' ? $('blocos').value : '', publico: S.publico, versao: S.versao, legenda: segVal('legenda'), paleta: segVal('paleta'), quemAnalisa: segVal('quemAnalisa'), enquadrar: segVal('enquadrar'), cortarSil: $('cortarSil').checked, modeloAsr: $('modeloAsr').value, motorVoz: S.motorVoz || 'gemini', gVoz: $('gVoz') ? $('gVoz').value : '', gModelo: $('gModelo') ? $('gModelo').value : '', gEstilo: $('gEstilo') ? $('gEstilo').value : '', compactar: $('compactar').checked, cta: $('cta').checked, descOn: $('descOn').checked, moldura: $('moldura').checked, autoTag: $('autoTag').checked, voz: $('voz').value, tab: narrTab, manual: [...manual], lastGen: S.lastGen };
+    const o = { migr10: true, migr31: true, migr36: true, migr40: true, migr57: true, tirarPausas: $('tirarPausas').checked, usarQwen: $('usarQwen').checked, pedacos: $('pedacos').checked, roteiros: S.roteiros || [], rotExtras: S.rotExtras || [], rotVozes: S.rotVozes || [], gSexo: S.gSexo || 'F', legModo: S.legModo, blocosColados: S.legModo === 'colar' ? $('blocos').value : '', publico: S.publico, versao: S.versao, legenda: segVal('legenda'), paleta: segVal('paleta'), quemAnalisa: segVal('quemAnalisa'), enquadrar: segVal('enquadrar'), cortarSil: $('cortarSil').checked, modeloAsr: $('modeloAsr').value, motorVoz: S.motorVoz || 'gemini', gVoz: $('gVoz') ? $('gVoz').value : '', gModelo: $('gModelo') ? $('gModelo').value : '', gEstilo: $('gEstilo') ? $('gEstilo').value : '', compactar: $('compactar').checked, cta: $('cta').checked, descOn: $('descOn').checked, moldura: $('moldura').checked, autoTag: $('autoTag').checked, voz: $('voz').value, tab: narrTab, manual: [...manual], lastGen: S.lastGen };
     for (const f of FIELDS) o[f] = $(f).value;
     localStorage.setItem('estudio-v3', JSON.stringify(o));
   } catch {}
@@ -447,7 +448,22 @@ async function useNarrationMix(r, { quieto = false } = {}) {
   status('mtStatus', `Narração montada enviada para a legenda${words ? ' (já com o tempo de cada palavra, transcrito take a take)' : ''}.`, 'ok');
   if (!pipeRunning) { go('s2', true); alignNow().catch(() => {}); }
 }
-dropZone('dropNarr', $('narrFiles'), async todos => {
+// áudio e vídeo podem chegar juntos em qualquer caixa: cada arquivo vai para o lugar certo
+const EXT_AUD = /\.(mp3|wav|m4a|aac|ogg|oga|opus|flac|weba|aiff?)$/i, EXT_VID = /\.(mp4|mov|webm|m4v|avi|mkv)$/i;
+function separarArquivos(files) {
+  const aud = [], vid = [];
+  for (const f of files) { const t = f.type || ''; if (/^audio\//.test(t) || (!/^video\//.test(t) && EXT_AUD.test(f.name))) aud.push(f); else if (/^video\//.test(t) || EXT_VID.test(f.name)) vid.push(f); }
+  return { aud, vid };
+}
+function receberSoltos(files) {
+  const { aud, vid } = separarArquivos(files);
+  if (vid.length) receberVideos(vid);
+  if (aud.length) receberAudios(aud).catch(() => {});
+  if (aud.length && vid.length) toast(`${aud.length} áudio${aud.length > 1 ? 's' : ''} na narração e ${vid.length} vídeo${vid.length > 1 ? 's' : ''} nos takes.`, 'ok');
+  if (!aud.length && !vid.length) toast('Não reconheci esses arquivos como áudio ou vídeo.', 'err');
+}
+dropZone('dropNarr', $('narrFiles'), todos => receberSoltos(todos));
+async function receberAudios(todos) {
   // cada arquivo é um criativo (C1, C2, C3…), em ordem de nome; com "pedaços" marcado, todos formam uma narração só
   const ord = [...todos].sort((a, b) => a.name.localeCompare(b.name, 'pt', { numeric: true }));
   const juntos = $('pedacos').checked || ord.length === 1, files = juntos ? ord : [ord[0]];
@@ -457,7 +473,7 @@ dropZone('dropNarr', $('narrFiles'), async todos => {
   if ((S.plan.length || (S.blocks.length && S.blocksManual === false)) && !(await ui.confirmar({ titulo: 'Trocar a narração?', texto: `A legenda encaixada${S.plan.length ? ' e a seleção dos takes' : ''} deste áudio ${S.plan.length ? 'serão refeitas' : 'será refeita'} para o novo áudio. Os vídeos e os blocos colados ficam.`, ok: 'Trocar a narração' }))) return;
   reiniciarCriativos(); S.narrOrigem = files.length > 1 ? `${files.length} arquivos` : files[0].name; setFila(resto);
   useNarrationFiles(files, S.narrOrigem, false).catch(() => {});
-});
+}
 // ---------- dois criativos do mesmo produto (C1 e C2) ----------
 // O 2º roteiro fica guardado; depois que o C1 é gravado, o estúdio guarda o vídeo dele, troca a narração pela do
 // 2º roteiro, transcreve, escolhe os takes SEM os trechos que o C1 usou e grava o C2.
@@ -810,11 +826,14 @@ async function textosProntos(onde) {
   await Promise.allSettled([...textosPend]);
 }
 let vidFilesSel = [];
-dropZone('dropVid', $('vidFiles'), files => {
-  vidFilesSel = files.filter(f => /^video\//.test(f.type) || /\.(mp4|mov|webm|m4v)$/i.test(f.name));
-  $('vidDropTxt').textContent = `${vidFilesSel.length} vídeos · trocar`; $('dropVid').classList.add('has');
+dropZone('dropVid', $('vidFiles'), files => receberSoltos(files));
+dropZone('dropVid1', $('vidFiles1'), files => receberSoltos(files));
+// vídeos crus: separa em takes e já manda analisar (com o Claude, se ele estiver ligado)
+function receberVideos(files) {
+  vidFilesSel = files.filter(f => /^video\//.test(f.type) || EXT_VID.test(f.name)); if (!vidFilesSel.length) return;
+  for (const [t, d] of [['vidDropTxt', 'dropVid'], ['vidDropTxt1', 'dropVid1']]) { $(t).textContent = `${vidFilesSel.length} vídeo${vidFilesSel.length > 1 ? 's' : ''} · trocar`; $(d).classList.add('has'); }
   analyzeNow().then(() => { if (!$('autoTag').checked || pipeRunning) return; descrever().catch(() => {}); }).catch(() => {});
-});
+}
 $('btnAnalyze').addEventListener('click', () => analyzeNow().catch(() => {}));
 let anaBusy = null;
 async function analyzeNow() {
@@ -904,6 +923,7 @@ async function tagNow() {
 const comClaude = () => aiImages && segVal('quemAnalisa') === 'claude';
 function quemAnalisaTxt() {
   const c = comClaude();
+  if ($('vidQuem1')) $('vidQuem1').textContent = c ? 'O Claude analisa os takes' : aiImages ? 'Análise no navegador (o Claude está desligado na etapa Vídeos e takes)' : 'Análise no navegador';
   $('autoTagTxt').textContent = c ? 'Descrever o que cada take mostra assim que a separação terminar (com o Claude; se ele falhar, no navegador)' : 'Analisar o que cada take mostra assim que a separação terminar (no navegador, sem Claude · ~100 MB na 1ª vez)';
   $('quemClaude').disabled = !aiImages;
   $('quemNota').textContent = !aiImages ? 'O Claude não está disponível aqui: a análise é feita no navegador. A seleção e a sincronia são sempre feitas pelas regras do estúdio.'
@@ -2248,7 +2268,7 @@ async function abrirTimeline(pronto, origem) {
     clearTimeout(TL.relogio); TL.relogio = setTimeout(() => { if (!$('tlEspera').hidden) { $('tlMsg').textContent = 'A timeline está demorando para abrir.'; $('tlSub').textContent = 'Se não abrir, volte ao estúdio e tente de novo. O criativo continua pronto para gravar.'; } }, 25000);
     const cw = fr.contentWindow;
     if (TL.viva && cw && cw.__fluxcut) await cw.__fluxcut.receber();
-    else { TL.viva = true; fr.src = 'timeline/index.html?v=57'; }
+    else { TL.viva = true; fr.src = 'timeline/index.html?v=58'; }
   } catch (e) { console.error(e); $('tlMsg').textContent = 'Não consegui montar a timeline.'; $('tlSub').textContent = (e && e.message) || String(e); }
 }
 $('btnTl5').addEventListener('click', e => abrirTimeline(null, e.currentTarget));
@@ -2445,7 +2465,7 @@ function chip(id, txt, on) { $(id).textContent = txt; $(id).className = 'chip ' 
   const o = load();
   pv = new Preview($('pv'), { onTime: onPvTime, onState: onPvState }); pv.drawBlank('A prévia aparece quando a seleção estiver pronta'); window.__pv = pv; // ajuda a testar
   setPublico('M'); setVersao('C1'); setLegModo(o?.legModo || 'transcrever');
-  if (o?.legenda && manual.has('legenda')) segSet('legenda', o.legenda); if (o?.paleta) segSet('paleta', o.paleta); if (o?.quemAnalisa) segSet('quemAnalisa', o.quemAnalisa); if (o?.enquadrar) segSet('enquadrar', o.enquadrar);
+  if (o?.legenda && manual.has('legenda')) segSet('legenda', o.legenda); if (o?.paleta) segSet('paleta', o.paleta); if (o?.quemAnalisa) segSet('quemAnalisa', o.migr57 ? o.quemAnalisa : 'claude'); // o Claude analisa os takes por padrão if (o?.enquadrar) segSet('enquadrar', o.enquadrar);
   setModoAudio(o?.cortarSil ? 'takes' : 'pronto');
   // dentro do Claude a página não baixa modelos de fora: o Turbo só roda no site (Vercel)
   if (!window.__estudioWeb) { for (const v of ['turbo', 'large-v3']) { const op = $('modeloAsr').querySelector(`option[value="${v}"]`); op.disabled = true; op.textContent += ' · só no site (Vercel)'; } }

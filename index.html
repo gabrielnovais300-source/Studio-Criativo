@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estúdio de Criativos</title>
-<link rel="stylesheet" href="css/app.css?v=57">
-<link rel="stylesheet" href="css/hud.css?v=57">
-<link rel="stylesheet" href="css/casa.css?v=57">
+<link rel="stylesheet" href="css/app.css?v=58">
+<link rel="stylesheet" href="css/hud.css?v=58">
+<link rel="stylesheet" href="css/casa.css?v=58">
 <script>{let t=null;try{t=localStorage.getItem('estudio-tema')}catch{}document.documentElement.dataset.theme=t==='dark'?'dark':'light'}</script>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -191,6 +191,13 @@
     </div>
     <div class="prog"><i id="pNarr"></i></div><div class="status" id="stNarr" role="status"></div>
   </div>
+  <div class="card" id="vidCard1" aria-labelledby="vidTit1">
+    <div class="row between"><h3 class="m0" id="vidTit1">Vídeos crus</h3><span class="mute sm" id="vidQuem1"></span></div>
+    <label class="drop slim mt8" id="dropVid1"><input type="file" id="vidFiles1" accept="video/*,.mp4,.mov,.webm,.m4v" multiple>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="#i-film"/></svg>
+      <b id="vidDropTxt1">Solte os vídeos crus aqui ou clique para escolher</b><small>MP4, MOV ou WebM. Pode soltar o áudio e os vídeos juntos em qualquer uma das caixas: cada arquivo vai para o lugar certo. A separação em takes e a análise começam na hora.</small></label>
+    <div class="prog"><i id="pVid1"></i></div><div class="status" id="stVid1" role="status"></div>
+  </div>
   <div class="card" id="montagem" hidden aria-labelledby="mtTit">
     <div class="row between"><h3 class="m0" id="mtTit">Silêncios recortados</h3><span class="mute sm" id="mtResumo"></span></div>
     <div class="mt-ctl">
@@ -268,7 +275,7 @@
     <label class="drop" id="dropVid"><input type="file" id="vidFiles" accept="video/*,.mp4,.mov,.webm" multiple>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="#i-film"/></svg>
       <b id="vidDropTxt">Solte os vídeos crus aqui ou clique para escolher</b><small>MP4, MOV ou WebM. A análise começa sozinha.</small></label>
-    <div class="row mt12 bottom"><div><label id="lblQuem">Quem analisa o que cada take mostra</label><div class="seg" id="quemAnalisa" role="group" aria-labelledby="lblQuem"><button data-v="local" aria-pressed="true">No navegador (sem Claude)</button><button data-v="claude" aria-pressed="false" id="quemClaude">Com o Claude (opcional)</button></div></div>
+    <div class="row mt12 bottom"><div><label id="lblQuem">Quem analisa o que cada take mostra</label><div class="seg" id="quemAnalisa" role="group" aria-labelledby="lblQuem"><button data-v="claude" aria-pressed="true" id="quemClaude">Com o Claude</button><button data-v="local" aria-pressed="false">No navegador (sem Claude)</button></div></div>
       <button class="btn sm" id="btnTestClaude" type="button">Testar o Claude</button>
       <p class="note m0" id="quemNota">A seleção e a sincronia são sempre feitas pelas regras do estúdio. O Claude só descreve os takes, se você ligar.</p></div>
     <div class="row mt12 between"><label class="inl m0"><input type="checkbox" id="autoTag" checked> <span id="autoTagTxt">Analisar o que cada take mostra assim que a separação terminar (no navegador, sem Claude · ~100 MB na 1ª vez)</span></label><button class="btn sm" id="btnAnalyze" disabled>Analisar de novo</button></div>
@@ -606,7 +613,7 @@
 </div>
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="anuncio" class="sr" aria-live="polite"></div>
-<script src="js/web.js?v=57"></script>
-<script type="module" src="js/main.js?v=57"></script>
+<script src="js/web.js?v=58"></script>
+<script type="module" src="js/main.js?v=58"></script>
 </body>
 </html>
