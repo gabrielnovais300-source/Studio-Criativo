@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estúdio de Criativos</title>
-<link rel="stylesheet" href="css/app.css?v=58">
-<link rel="stylesheet" href="css/hud.css?v=58">
-<link rel="stylesheet" href="css/casa.css?v=58">
+<link rel="stylesheet" href="css/app.css?v=59">
+<link rel="stylesheet" href="css/hud.css?v=59">
+<link rel="stylesheet" href="css/casa.css?v=59">
 <script>{let t=null;try{t=localStorage.getItem('estudio-tema')}catch{}document.documentElement.dataset.theme=t==='dark'?'dark':'light'}</script>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -138,9 +138,18 @@
           <button data-v="takes" aria-pressed="true">Takes separados · montar como podcast</button>
           <button data-v="pronto" aria-pressed="false">Áudio pronto · só transcrever</button>
         </div></div>
-      <label class="drop" id="dropNarr"><input type="file" id="narrFiles" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.webm" multiple>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="#i-mic"/></svg>
-        <b id="narrDropTxt">Solte os áudios aqui ou clique para escolher</b><small id="narrDropDica">Um arquivo por frase (ex.: os do ElevenLabs). Eu tiro os silêncios, encaixo um no outro com atropelamento e crossfade, e você ajusta na linha do tempo.</small></label>
+      <div class="drops2" id="vidSlotUp">
+        <label class="drop" id="dropNarr"><input type="file" id="narrFiles" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.webm" multiple>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="#i-mic"/></svg>
+          <b id="narrDropTxt">Solte os áudios aqui ou clique para escolher</b><small id="narrDropDica">Um arquivo por frase (ex.: os do ElevenLabs). Eu tiro os silêncios, encaixo um no outro com atropelamento e crossfade, e você ajusta na linha do tempo.</small></label>
+        <div class="vid-box" id="vidBox1">
+          <label class="drop" id="dropVid1"><input type="file" id="vidFiles1" accept="video/*,.mp4,.mov,.webm,.m4v" multiple>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="#i-film"/></svg>
+            <b id="vidDropTxt1">Solte os vídeos crus aqui ou clique para escolher</b><small>MP4, MOV ou WebM. A separação em takes e a análise começam na hora. <span id="vidQuem1"></span></small></label>
+          <div class="prog"><i id="pVid1"></i></div><div class="status" id="stVid1" role="status"></div>
+        </div>
+      </div>
+      <p class="xs mute m0 mt6">Pode soltar o áudio e os vídeos juntos em qualquer uma das caixas: cada arquivo vai para o lugar certo.</p>
       <label class="opt-sil" for="tirarPausas"><input type="checkbox" id="tirarPausas" checked><span><b>Tirar as pausas entre as frases</b> <span class="mute">· automático</span><small>Tiro a respiração entre as frases e encaixo uma na outra com atropelamento; pausa só de silêncio com mais de 0,15 s vira um respiro curto. Nenhuma palavra é cortada.</small></span></label>
       <div class="fila" id="filaBox" hidden><div class="fila-t"><b id="filaTit">Criativos desta leva</b><span class="mute sm">Cada áudio vira um criativo, com os seus takes e sem repetir trecho de vídeo entre eles.</span></div><ol id="filaLista"></ol></div>
       <label class="opt-sil" for="pedacos"><input type="checkbox" id="pedacos"><span><b>Os arquivos são pedaços de uma narração só</b> <span class="mute">· opcional</span><small>Sem marcar, cada arquivo enviado é um criativo (C1, C2, C3…). Marque se você gravou uma narração em vários pedaços: eles entram em ordem de nome e viram um criativo só.</small></span></label>
@@ -188,15 +197,9 @@
       </div>
       <div class="row mt12"><button class="btn pri big" id="btnGen">Gerar narração</button><button class="btn" id="btnVozes" hidden>Mais vozes em português</button><button class="btn" id="btnGenLast" hidden>Trazer a última gerada</button></div>
       <p class="note" id="genNote"></p>
+      <div class="mt12" id="vidSlotGen"><span class="lbl-mini">Vídeos crus</span></div>
     </div>
     <div class="prog"><i id="pNarr"></i></div><div class="status" id="stNarr" role="status"></div>
-  </div>
-  <div class="card" id="vidCard1" aria-labelledby="vidTit1">
-    <div class="row between"><h3 class="m0" id="vidTit1">Vídeos crus</h3><span class="mute sm" id="vidQuem1"></span></div>
-    <label class="drop slim mt8" id="dropVid1"><input type="file" id="vidFiles1" accept="video/*,.mp4,.mov,.webm,.m4v" multiple>
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="#i-film"/></svg>
-      <b id="vidDropTxt1">Solte os vídeos crus aqui ou clique para escolher</b><small>MP4, MOV ou WebM. Pode soltar o áudio e os vídeos juntos em qualquer uma das caixas: cada arquivo vai para o lugar certo. A separação em takes e a análise começam na hora.</small></label>
-    <div class="prog"><i id="pVid1"></i></div><div class="status" id="stVid1" role="status"></div>
   </div>
   <div class="card" id="montagem" hidden aria-labelledby="mtTit">
     <div class="row between"><h3 class="m0" id="mtTit">Silêncios recortados</h3><span class="mute sm" id="mtResumo"></span></div>
@@ -613,7 +616,7 @@
 </div>
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="anuncio" class="sr" aria-live="polite"></div>
-<script src="js/web.js?v=58"></script>
-<script type="module" src="js/main.js?v=58"></script>
+<script src="js/web.js?v=59"></script>
+<script type="module" src="js/main.js?v=59"></script>
 </body>
 </html>

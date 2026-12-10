@@ -1,29 +1,29 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=58';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=58';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=58';
-import { Montagem, ligarFora } from './podcast-ui.js?v=58';
-import * as PM from './podcast.js?v=58';
-import { toMono, resample } from './audio.js?v=58';
-import * as asr from './asr.js?v=58';
-import * as ui from './ui.js?v=58';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=58';
-import { marcarTextos } from './textos.js?v=58';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=58';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=58';
-import { analisarComQwen } from './qwen.js?v=58';
-import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=58';
-import * as el from './eleven.js?v=58';
-import * as gem from './gemini.js?v=58';
-import { promptRoteiros, lerRoteiros } from './roteiros.js?v=58';
-import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=58';
-import * as PR from './presets.js?v=58';
-import { valorPorMenos } from './mov.js?v=58';
-import { Preview } from './preview.js?v=58';
-import { renderTimeline, setPlayhead } from './timeline.js?v=58';
-import { makeZip } from './zip.js?v=58';
-import { montarProjeto } from './ponte.js?v=58';
-import * as VM from './variacoes.js?v=58';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=59';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=59';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=59';
+import { Montagem, ligarFora } from './podcast-ui.js?v=59';
+import * as PM from './podcast.js?v=59';
+import { toMono, resample } from './audio.js?v=59';
+import * as asr from './asr.js?v=59';
+import * as ui from './ui.js?v=59';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=59';
+import { marcarTextos } from './textos.js?v=59';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=59';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=59';
+import { analisarComQwen } from './qwen.js?v=59';
+import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=59';
+import * as el from './eleven.js?v=59';
+import * as gem from './gemini.js?v=59';
+import { promptRoteiros, lerRoteiros } from './roteiros.js?v=59';
+import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=59';
+import * as PR from './presets.js?v=59';
+import { valorPorMenos } from './mov.js?v=59';
+import { Preview } from './preview.js?v=59';
+import { renderTimeline, setPlayhead } from './timeline.js?v=59';
+import { makeZip } from './zip.js?v=59';
+import { montarProjeto } from './ponte.js?v=59';
+import * as VM from './variacoes.js?v=59';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -203,7 +203,9 @@ let narrTab = 'up';
 function setTab(t) {
   narrTab = t;
   $('tabGen').setAttribute('aria-selected', t === 'gen'); $('tabUp').setAttribute('aria-selected', t === 'up');
-  $('pGen').hidden = t !== 'gen'; $('pUp').hidden = t !== 'up'; save();
+  $('pGen').hidden = t !== 'gen'; $('pUp').hidden = t !== 'up';
+  $(t === 'gen' ? 'vidSlotGen' : 'vidSlotUp').appendChild($('vidBox1')); // a caixa dos vídeos acompanha a aba (ao lado do áudio, ou embaixo do gerar)
+  save();
 }
 $('tabGen').addEventListener('click', () => setTab('gen')); $('tabUp').addEventListener('click', () => setTab('up'));
 $('tabGen').parentElement.addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const n = narrTab === 'gen' ? 'up' : 'gen'; setTab(n); $(n === 'gen' ? 'tabGen' : 'tabUp').focus(); } });
@@ -923,7 +925,7 @@ async function tagNow() {
 const comClaude = () => aiImages && segVal('quemAnalisa') === 'claude';
 function quemAnalisaTxt() {
   const c = comClaude();
-  if ($('vidQuem1')) $('vidQuem1').textContent = c ? 'O Claude analisa os takes' : aiImages ? 'Análise no navegador (o Claude está desligado na etapa Vídeos e takes)' : 'Análise no navegador';
+  if ($('vidQuem1')) $('vidQuem1').textContent = c ? 'Quem analisa: o Claude.' : aiImages ? 'Quem analisa: o navegador (o Claude está desligado em Vídeos e takes).' : 'Quem analisa: o navegador.';
   $('autoTagTxt').textContent = c ? 'Descrever o que cada take mostra assim que a separação terminar (com o Claude; se ele falhar, no navegador)' : 'Analisar o que cada take mostra assim que a separação terminar (no navegador, sem Claude · ~100 MB na 1ª vez)';
   $('quemClaude').disabled = !aiImages;
   $('quemNota').textContent = !aiImages ? 'O Claude não está disponível aqui: a análise é feita no navegador. A seleção e a sincronia são sempre feitas pelas regras do estúdio.'
@@ -2268,7 +2270,7 @@ async function abrirTimeline(pronto, origem) {
     clearTimeout(TL.relogio); TL.relogio = setTimeout(() => { if (!$('tlEspera').hidden) { $('tlMsg').textContent = 'A timeline está demorando para abrir.'; $('tlSub').textContent = 'Se não abrir, volte ao estúdio e tente de novo. O criativo continua pronto para gravar.'; } }, 25000);
     const cw = fr.contentWindow;
     if (TL.viva && cw && cw.__fluxcut) await cw.__fluxcut.receber();
-    else { TL.viva = true; fr.src = 'timeline/index.html?v=58'; }
+    else { TL.viva = true; fr.src = 'timeline/index.html?v=59'; }
   } catch (e) { console.error(e); $('tlMsg').textContent = 'Não consegui montar a timeline.'; $('tlSub').textContent = (e && e.message) || String(e); }
 }
 $('btnTl5').addEventListener('click', e => abrirTimeline(null, e.currentTarget));

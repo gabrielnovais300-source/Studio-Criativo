@@ -1,7 +1,7 @@
 // Alinhamento dos blocos do roteiro com as palavras transcritas (Whisper) + calibração CapCut + SRT.
 // Diferença pro programa Python: alinhamento global (Needleman-Wunsch) entre o roteiro inteiro e a
 // transcrição, em vez de procurar âncoras uma a uma — não "pula" bloco nem arrasta erro adiante.
-import { matchTokens } from './text.js?v=58';
+import { matchTokens } from './text.js?v=59';
 
 function lev(a, b) {
   if (a === b) return 0;
