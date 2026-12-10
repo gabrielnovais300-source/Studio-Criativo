@@ -1,29 +1,29 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=61';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=61';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=61';
-import { Montagem, ligarFora } from './podcast-ui.js?v=61';
-import * as PM from './podcast.js?v=61';
-import { toMono, resample } from './audio.js?v=61';
-import * as asr from './asr.js?v=61';
-import * as ui from './ui.js?v=61';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=61';
-import { marcarTextos } from './textos.js?v=61';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=61';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=61';
-import { analisarComQwen } from './qwen.js?v=61';
-import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=61';
-import * as el from './eleven.js?v=61';
-import * as gem from './gemini.js?v=61';
-import { promptRoteiros, lerRoteiros } from './roteiros.js?v=61';
-import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=61';
-import * as PR from './presets.js?v=61';
-import { valorPorMenos } from './mov.js?v=61';
-import { Preview } from './preview.js?v=61';
-import { renderTimeline, setPlayhead } from './timeline.js?v=61';
-import { makeZip, emPartes } from './zip.js?v=61';
-import { montarProjeto } from './ponte.js?v=61';
-import * as VM from './variacoes.js?v=61';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=62';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=62';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=62';
+import { Montagem, ligarFora } from './podcast-ui.js?v=62';
+import * as PM from './podcast.js?v=62';
+import { toMono, resample } from './audio.js?v=62';
+import * as asr from './asr.js?v=62';
+import * as ui from './ui.js?v=62';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=62';
+import { marcarTextos } from './textos.js?v=62';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=62';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=62';
+import { analisarComQwen } from './qwen.js?v=62';
+import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=62';
+import * as el from './eleven.js?v=62';
+import * as gem from './gemini.js?v=62';
+import { promptRoteiros, lerRoteiros } from './roteiros.js?v=62';
+import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=62';
+import * as PR from './presets.js?v=62';
+import { valorPorMenos } from './mov.js?v=62';
+import { Preview } from './preview.js?v=62';
+import { renderTimeline, setPlayhead } from './timeline.js?v=62';
+import { makeZip, emPartes } from './zip.js?v=62';
+import { montarProjeto } from './ponte.js?v=62';
+import * as VM from './variacoes.js?v=62';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -284,7 +284,7 @@ async function generateNarration() {
       const outros = [], erros = [];
       const vozesX = rotExtrasVozes();
       for (let k = 0; k < extras.length; k++) { const vk = vozesX[k] || voz; try { const rk = await gem.generate({ texto: extras[k], ...cfg, voz: vk }, (m, f) => { status('stNarr', `C${k + 2}: ` + m); prog('pNarr', (k + 1 + f) * 0.9 / tot); });
-          outros.push({ files: [new File([rk.bytes], `narracao_c${k + 2}_gemini_${vk}.wav`, { type: rk.type })], nome: `Roteiro ${k + 2} · Gemini ${vk}` }); } catch (e) { erros.push(`C${k + 2}: ${gem.errorText(e)}`); } }
+          outros.push({ files: [new File([rk.bytes], `narracao_c${k + 2}_gemini_${vk}.wav`, { type: rk.type })], nome: `Roteiro ${k + 2} · Gemini ${vk}`, roteiro: extras[k], gerada: true }); } catch (e) { erros.push(`C${k + 2}: ${gem.errorText(e)}`); } }
       reiniciarCriativos(); setFila(outros);
       await useNarrationFiles([new File([r.bytes], `narracao_gemini_${voz}.wav`, { type: r.type })], `Gemini TTS · ${voz}`, true);
       if (erros.length) status('stNarr2', 'Nem todas as vozes saíram. ' + erros.join(' ') + ' Clique em "Gerar narração" de novo para tentar.', 'warn');
@@ -298,7 +298,7 @@ async function generateNarration() {
     $('btnGenLast').hidden = !r.flow_id;
     const extras = rotExtrasTexto(), outros = [], erros = [];
     for (let k = 0; k < extras.length; k++) { try { const rk = await el.generate({ text: extras[k], voice_id: $('voz').value, model_id: $('modelo').value }, (m, f) => { status('stNarr', `C${k + 2}: ` + m); prog('pNarr', 0.5 + (k + f) * 0.4 / extras.length); });
-        outros.push({ files: [new File([rk.bytes], `narracao_c${k + 2}_elevenlabs.${rk.ext}`, { type: rk.type })], nome: `Roteiro ${k + 2} · ElevenLabs` }); } catch (e) { erros.push(`C${k + 2}: ${el.errorText(e)}`); } }
+        outros.push({ files: [new File([rk.bytes], `narracao_c${k + 2}_elevenlabs.${rk.ext}`, { type: rk.type })], nome: `Roteiro ${k + 2} · ElevenLabs`, roteiro: extras[k], gerada: true }); } catch (e) { erros.push(`C${k + 2}: ${el.errorText(e)}`); } }
     reiniciarCriativos(); setFila(outros);
     await useNarrationFiles([new File([r.bytes], `narracao_elevenlabs.${r.ext}`, { type: r.type })], `ElevenLabs · ${S.lastGen.voz}${r.credits ? ` · ${r.credits} créditos` : ''}`, true);
     if (erros.length) status('stNarr2', 'Nem todas as vozes saíram. ' + erros.join(' '), 'warn');
@@ -547,7 +547,7 @@ function preTranscreverLeva() {
       while (ocupadoAgora()) await espera(1500);
       if (!S.fila.includes(it)) continue;
       try {
-        const n = await buildNarration(it.files, opcoesNarracao(false, it.nome));
+        const n = await buildNarration(it.files, opcoesNarracao(!!it.gerada, it.nome));
         if (!TRANSC.has(chaveNarr(n))) { status('stNarr2', `Transcrevendo o C${k + 2} (${it.nome}) em segundo plano…`); await transcreverNarr(n); }
         it.transcrito = true; renderFila();
       } catch (e) { console.warn('transcrição em segundo plano', e); }
@@ -564,16 +564,17 @@ async function abrirProximo(k) {
   if (!S.prontos.length) throw new Error('grave o criativo anterior primeiro');
   const u = usadoAteAqui(); evitarTrechos(u.porVideo, u.shots); hist.limpar(); setVersao('C' + (k + 2));
   if (S.legModo === 'colar') setLegModo('transcrever'); $('blocos').value = ''; S.blocksManual = false;
-  await carregarAudio(it.files, it.nome);
+  await carregarAudio(it.files, it.nome, it);
 }
 // troca a narração por estes arquivos (com "Recortar os silêncios", o mesmo tratamento da montagem)
-async function carregarAudio(f, nome) {
+async function carregarAudio(f, nome, it = {}) {
   if (cortarSil()) { // mesmo tratamento da montagem (partes nas pausas + atropelamento escolhido), sem abrir a linha do tempo
     status('stNarr', `Recortando os silêncios de ${nome}…`);
     const partes = []; for (const arq of f) { const ab = await decodeFile(arq); let x = toMono(ab); if (ab.sampleRate !== PM.SR) x = await resample(x, ab.sampleRate, PM.SR); const ps = x.length / PM.SR >= 6 ? PM.dividirNasPausas(x) : [[0, x.length]]; for (const [a, b] of ps) partes.push({ p: PM.prepararTake(x.slice(a, b), mt.cfg), ativo: true, parteDe: ps.length > 2 ? arq.name : null }); }
     const mix = PM.mixar(partes, mt.cfg);
     await useNarrationMix({ samples: mix.y, sampleRate: PM.SR, words: null, takes: partes.length, lufs: mix.lufs }, { quieto: true }); S.narrOrigem = nome;
-  } else await useNarrationFiles(f, nome, false, false, true);
+    S.rotDoCriativo = it.roteiro || null; if (it.gerada) S.narrGerada = true;
+  } else await useNarrationFiles(f, nome, !!it.gerada, false, true, it.roteiro || null);
 }
 async function planProximo() {
   await planBest();
@@ -636,7 +637,8 @@ function opcoesNarracao(gerada, origem) {
   const daIA = gerada || /Gemini/.test(origem || '');
   return { compactar: $('tirarPausas').checked || daIA, pausaMinMs: +$('pausaMin').value || 150, respiroMs: +$('respiro').value || 80, atropeloMs: +$('atropeloFr').value || 0, velocidade: +$('velocidade').value };
 }
-async function useNarrationFiles(files, origem, gerada, sameAudio = false, quieto = false) {
+async function useNarrationFiles(files, origem, gerada, sameAudio = false, quieto = false, rotCriativo = null) {
+  S.rotDoCriativo = rotCriativo; // roteiro deste criativo (C2, C3…); sem ele, vale o campo Roteiro 1
   S.narrFiles = files; S.narrOrigem = origem; S.narrGerada = gerada; stepState('s1', 'work'); prog('pNarr', 0.92);
   try {
     // voz gerada no Gemini sai sempre sem as pausas entre as partes; áudio enviado segue a caixinha
@@ -758,7 +760,7 @@ async function alignNow() {
     try {
       if (!S.words) { const g = await transcreverNarr(S.narration); S.words = g.words.map(w => ({ ...w })); S.transcript = g.text; } // já transcrito em segundo plano: não espera de novo
       prog('pAlign', 0.95);
-      const rot = $('roteiro').value.trim();
+      const rot = String(S.rotDoCriativo != null ? S.rotDoCriativo : $('roteiro').value).trim();
       let cob;
       if (S.blocksManual && blockLines().length) { cob = (await applyAlignment()).asr; S.legSrc = S.legSrc || 'manual'; }
       else {
@@ -2405,7 +2407,7 @@ async function abrirTimeline(pronto, origem) {
     clearTimeout(TL.relogio); TL.relogio = setTimeout(() => { if (!$('tlEspera').hidden) { $('tlMsg').textContent = 'A timeline está demorando para abrir.'; $('tlSub').textContent = 'Se não abrir, volte ao estúdio e tente de novo. O criativo continua pronto para gravar.'; } }, 25000);
     const cw = fr.contentWindow;
     if (TL.viva && cw && cw.__fluxcut) await cw.__fluxcut.receber();
-    else { TL.viva = true; fr.src = 'timeline/index.html?v=61'; }
+    else { TL.viva = true; fr.src = 'timeline/index.html?v=62'; }
   } catch (e) { console.error(e); $('tlMsg').textContent = 'Não consegui montar a timeline.'; $('tlSub').textContent = (e && e.message) || String(e); }
 }
 $('btnTl5').addEventListener('click', e => abrirTimeline(null, e.currentTarget));
@@ -2726,7 +2728,7 @@ const vmFonte = () => segVal('vmFonte') || 'tts';
 // os áudios desta leva (o 1º é o criativo matriz, já transcrito; os outros são transcritos na vez deles)
 function vmArqs() {
   if (!S.narration) return [];
-  const L = [{ voice_id: 'arq0', name: VMS.nomeMatriz || S.narrOrigem || 'Áudio 1', matriz: true }, ...S.fila.map((it, k) => ({ voice_id: 'arq' + (k + 1), name: it.nome, files: it.files }))];
+  const L = [{ voice_id: 'arq0', name: VMS.nomeMatriz || S.narrOrigem || 'Áudio 1', matriz: true }, ...S.fila.map((it, k) => ({ voice_id: 'arq' + (k + 1), name: it.nome, files: it.files, roteiro: it.roteiro, gerada: it.gerada }))];
   return L.map((a, i) => ({ ...a, n: i + 1 }));
 }
 // de onde saem as variações agora: vozes marcadas do ElevenLabs, ou os áudios marcados da leva
@@ -2953,7 +2955,7 @@ $('vmZip').addEventListener('click', () => { if (!VMS.rodando) vmBaixarZip(); })
 
 // estado da matriz (para voltar a ele no fim)
 function vmFoto() {
-  return { narration: S.narration, narrFiles: S.narrFiles, narrOrigem: S.narrOrigem, narrGerada: S.narrGerada, words: S.words, transcript: S.transcript, transcriptFix: S.transcriptFix, blocks: S.blocks, blocksManual: S.blocksManual, legSrc: S.legSrc,
+  return { rotDoCriativo: S.rotDoCriativo, narration: S.narration, narrFiles: S.narrFiles, narrOrigem: S.narrOrigem, narrGerada: S.narrGerada, words: S.words, transcript: S.transcript, transcriptFix: S.transcriptFix, blocks: S.blocks, blocksManual: S.blocksManual, legSrc: S.legSrc,
     legModo: S.legModo, blocosTxt: $('blocos').value, slots: S.slots, plan: S.plan, render: S.render, music: S.music, musicFile: S.musicFile, pausas: S.pausasTiradas,
     ui: { legenda: segVal('legenda'), paleta: segVal('paleta'), enquadrar: segVal('enquadrar'), moldura: $('moldura').checked, ritmo: $('ritmo').value, descQuando: $('descQuando').value, corPers: $('corPers').value, ...Object.fromEntries(VIS_CAMPOS.map(k => [k, $(k).value])) } };
 }
@@ -2965,7 +2967,7 @@ function vmAplicarUi(u) {
   try { acabamentoUi(); } catch {}
 }
 function vmVoltar(f) {
-  Object.assign(S, { narration: f.narration, narrFiles: f.narrFiles, narrOrigem: f.narrOrigem, narrGerada: f.narrGerada, words: f.words, transcript: f.transcript, transcriptFix: f.transcriptFix, blocks: f.blocks, blocksManual: f.blocksManual, legSrc: f.legSrc,
+  Object.assign(S, { rotDoCriativo: f.rotDoCriativo, narration: f.narration, narrFiles: f.narrFiles, narrOrigem: f.narrOrigem, narrGerada: f.narrGerada, words: f.words, transcript: f.transcript, transcriptFix: f.transcriptFix, blocks: f.blocks, blocksManual: f.blocksManual, legSrc: f.legSrc,
     slots: f.slots, plan: f.plan, music: f.music, musicFile: f.musicFile, pausasTiradas: f.pausas });
   setLegModo(f.legModo); $('blocos').value = f.blocosTxt; vmAplicarUi(f.ui); evitarTrechos(null, null);
   narracaoPronta(S.narrOrigem, S.narrGerada, true); S.words = f.words; S.transcript = f.transcript; S.blocks = f.blocks; S.slots = f.slots; S.plan = f.plan;
@@ -3101,7 +3103,7 @@ async function vmPrepararVoz(voz, matriz, chaveMatriz) {
   if (voz.matriz) { vmVoltar(matriz); return { cache: true, dur: S.narration.duration, fracas: 0, blocos: S.blocks.length }; } // o 1º áudio já está pronto
   if (voz.files) { // áudio enviado: carrega e transcreve (a legenda sai da fala dele)
     if (S.legModo === 'colar') setLegModo('transcrever'); $('blocos').value = ''; S.blocksManual = false;
-    await carregarAudio(voz.files, voz.name); await alignNow();
+    await carregarAudio(voz.files, voz.name, voz); await alignNow();
     if (!S.blocks.length) throw new Error('a transcrição não achou fala neste áudio');
     return { cache: false, transcrito: true, dur: S.narration.duration, fracas: 0, blocos: S.blocks.length };
   }
