@@ -1,29 +1,29 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=62';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=62';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=62';
-import { Montagem, ligarFora } from './podcast-ui.js?v=62';
-import * as PM from './podcast.js?v=62';
-import { toMono, resample } from './audio.js?v=62';
-import * as asr from './asr.js?v=62';
-import * as ui from './ui.js?v=62';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=62';
-import { marcarTextos } from './textos.js?v=62';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=62';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=62';
-import { analisarComQwen } from './qwen.js?v=62';
-import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=62';
-import * as el from './eleven.js?v=62';
-import * as gem from './gemini.js?v=62';
-import { promptRoteiros, lerRoteiros } from './roteiros.js?v=62';
-import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=62';
-import * as PR from './presets.js?v=62';
-import { valorPorMenos } from './mov.js?v=62';
-import { Preview } from './preview.js?v=62';
-import { renderTimeline, setPlayhead } from './timeline.js?v=62';
-import { makeZip, emPartes } from './zip.js?v=62';
-import { montarProjeto } from './ponte.js?v=62';
-import * as VM from './variacoes.js?v=62';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=63';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=63';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=63';
+import { Montagem, ligarFora } from './podcast-ui.js?v=63';
+import * as PM from './podcast.js?v=63';
+import { toMono, resample } from './audio.js?v=63';
+import * as asr from './asr.js?v=63';
+import * as ui from './ui.js?v=63';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=63';
+import { marcarTextos } from './textos.js?v=63';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=63';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=63';
+import { analisarComQwen } from './qwen.js?v=63';
+import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=63';
+import * as el from './eleven.js?v=63';
+import * as gem from './gemini.js?v=63';
+import { promptRoteiros, lerRoteiros } from './roteiros.js?v=63';
+import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=63';
+import * as PR from './presets.js?v=63';
+import { valorPorMenos } from './mov.js?v=63';
+import { Preview } from './preview.js?v=63';
+import { renderTimeline, setPlayhead } from './timeline.js?v=63';
+import { makeZip, emPartes } from './zip.js?v=63';
+import { montarProjeto } from './ponte.js?v=63';
+import * as VM from './variacoes.js?v=63';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1149,12 +1149,12 @@ function travadosPara(slots, antes = S.slots, plano = S.plan) {
   plano.forEach((p, k) => {
     if (!p || p.faltou || !p.travado || !antes[k]) return;
     const j = slots.findIndex(x => Math.abs(x.t0 - antes[k].t0) < 0.005 && Math.abs(x.t1 - antes[k].t1) < 0.005);
-    if (j >= 0) L[j] = { shotId: p.shotId, in: p.in, fonte: p.fonte, motivo: p.motivo, travado: true, confClaude: p.confClaude, rejeitados: p.rejeitados };
+    if (j >= 0) L[j] = { shotId: p.shotId, in: p.in, fonte: p.fonte, motivo: p.motivo, travado: true, confClaude: p.confClaude, rejeitados: p.rejeitados, preenchido: p.preenchido, repetido: p.repetido, deOutro: p.deOutro };
   });
   return L;
 }
 function lockedFromPlan(except = new Set()) {
-  const L = {}; S.plan.forEach((p, k) => { if (p && !p.faltou && !except.has(k)) L[k] = { shotId: p.shotId, in: p.in, fonte: p.fonte, motivo: p.motivo, travado: p.travado, confClaude: p.confClaude, rejeitados: p.rejeitados, motivoRegras: p.motivoRegras }; });
+  const L = {}; S.plan.forEach((p, k) => { if (p && !p.faltou && !except.has(k)) L[k] = { shotId: p.shotId, in: p.in, fonte: p.fonte, motivo: p.motivo, travado: p.travado, confClaude: p.confClaude, rejeitados: p.rejeitados, motivoRegras: p.motivoRegras, preenchido: p.preenchido, repetido: p.repetido, deOutro: p.deOutro }; });
   return L;
 }
 // Quantos trechos que citam um item ficaram com um take que mostra exatamente isso — e, dos que não, se é porque
@@ -1283,7 +1283,7 @@ async function revisarTakesClaude({ stId = 'stPlan', excluir = {}, onStep = null
   S.plan.forEach((p, k) => {
     if (!p || p.faltou) return; const r = esc[k];
     L[k] = r ? { shotId: cur[k].shotId, in: cur[k].in, fonte: 'Claude', motivo: r.motivo || 'Revisado pelo Claude', confClaude: r.confClaude, motivoRegras: p.motivo, travado: p.travado }
-      : { shotId: p.shotId, in: p.in, fonte: p.fonte, motivo: p.motivo, travado: p.travado, confClaude: p.confClaude, rejeitados: p.rejeitados };
+      : { shotId: p.shotId, in: p.in, fonte: p.fonte, motivo: p.motivo, travado: p.travado, confClaude: p.confClaude, rejeitados: p.rejeitados, preenchido: p.preenchido, repetido: p.repetido, deOutro: p.deOutro };
   });
   S.plan = planDeterministic(S.slots, S.videos, { locked: L, excluir });
   S.plan.forEach((p, k) => { if (p && !p.faltou && (pend.has(k) || esc[k])) revisados.add(sigRev(k, p)); });
@@ -1316,7 +1316,19 @@ $('btnPlanClaude').addEventListener('click', () => (aiImages ? planVendo() : pla
 $('ritmo').addEventListener('change', () => { if (S.plan.length) { try { planRules(); } catch {} } });
 let enrichTardio = 0;
 // foco = takes mexidos à mão: só eles (e os vizinhos) são recalculados na hora; o resto vem logo depois
+// trecho sem imagem (seleção antiga, vídeo tirado, material curto): tapa na hora, sem mexer no resto
+function taparBuracos() {
+  if (!S.plan.length || !S.slots.length || !S.videos.some(v => v.shots && v.shots.length)) return 0;
+  const buracos = S.plan.map((p, k) => (!p || p.faltou || !shotById(p.shotId) ? k : -1)).filter(k => k >= 0);
+  if (S.plan.length < S.slots.length) for (let k = S.plan.length; k < S.slots.length; k++) buracos.push(k);
+  if (!buracos.length) return 0;
+  const L = lockedFromPlan(new Set(buracos));
+  for (const k of Object.keys(L)) if (!shotById(L[k].shotId)) delete L[k];
+  S.plan = planDeterministic(S.slots, S.videos, { locked: L });
+  return buracos.length;
+}
 function afterPlan(msg, foco = null) {
+  const tapados = taparBuracos(); if (tapados) { foco = null; msg = (msg ? msg + ' ' : '') + `${tapados} trecho${tapados > 1 ? 's' : ''} sem imagem ${tapados > 1 ? 'ganharam' : 'ganhou'} take.`; }
   const T = window.__perf ? {} : null, mark = (k, f) => { if (!T) return f(); const t0 = performance.now(); const r = f(); T[k] = Math.round(performance.now() - t0); return r; };
   clearTimeout(enrichTardio);
   if (foco && foco.length) {
@@ -1336,7 +1348,9 @@ function afterPlan(msg, foco = null) {
   ui.setEstado('s4', { k: bad ? 'err' : baixos ? 'warn' : 'done', badge: bad ? 'Com erro' : baixos ? `${baixos} para revisar` : 'Pronta' });
   const sy = syncResumo(); ui.setEstado('s5', { k: sy.ba ? 'err' : sy.wa ? 'warn' : 'done', badge: sy.ba + sy.wa ? `${sy.ba + sy.wa} cortes fora` : 'Tudo no tempo' });
   stepState('s6');
-  status('stPlan', msg + (bad ? ' Veja a conferência na Sincronia.' : ' Sem repetição, tudo coberto.'), bad ? 'err' : /^ATENÇÃO/.test(msg) ? 'warn' : 'ok');
+  const nRep = S.plan.filter(p => p && !p.faltou && p.preenchido).length;
+  const fim = bad ? ' Veja a conferência na Sincronia.' : nRep ? ` Todos os trechos têm imagem, mas ${nRep} ${nRep === 1 ? 'repete' : 'repetem'} imagem porque faltou vídeo novo (marcados em amarelo na Sincronia). Envie mais vídeos brutos para variar.` : ' Sem repetição, tudo coberto.';
+  status('stPlan', msg + fim, bad ? 'err' : /^ATENÇÃO/.test(msg) || nRep ? 'warn' : 'ok');
   schedulePreview(true); save();
 }
 // ---------- visão geral: o que é falado × o que é mostrado, corte a corte ----------
@@ -2407,7 +2421,7 @@ async function abrirTimeline(pronto, origem) {
     clearTimeout(TL.relogio); TL.relogio = setTimeout(() => { if (!$('tlEspera').hidden) { $('tlMsg').textContent = 'A timeline está demorando para abrir.'; $('tlSub').textContent = 'Se não abrir, volte ao estúdio e tente de novo. O criativo continua pronto para gravar.'; } }, 25000);
     const cw = fr.contentWindow;
     if (TL.viva && cw && cw.__fluxcut) await cw.__fluxcut.receber();
-    else { TL.viva = true; fr.src = 'timeline/index.html?v=62'; }
+    else { TL.viva = true; fr.src = 'timeline/index.html?v=63'; }
   } catch (e) { console.error(e); $('tlMsg').textContent = 'Não consegui montar a timeline.'; $('tlSub').textContent = (e && e.message) || String(e); }
 }
 $('btnTl5').addEventListener('click', e => abrirTimeline(null, e.currentTarget));
@@ -3003,7 +3017,7 @@ function vmPlanejar(grupo, extra, excluir, meta = 0.3) {
   aplicarPublicoAuto(); ensureSlots();
   const ev = vmUniao(grupo); ev.shots.push(...extra);
   evitarTrechos(ev.porVideo, ev.shots);
-  let plano = planDeterministic(S.slots, S.videos, { excluir });
+  let plano = planDeterministic(S.slots, S.videos, { excluir, semBuraco: false });
   // faltou imagem nova para algum take: só esse take pode reusar trecho de outra versão, e a reutilização é
   // espalhada: cada versão anterior cede trechos só até a meta (ex.: 30% do criativo), a mais antiga primeiro.
   // O resto do criativo fica como no primeiro passo.
@@ -3014,7 +3028,7 @@ function vmPlanejar(grupo, extra, excluir, meta = 0.3) {
     const faltam = plano.map((p, k) => (!p || p.faltou ? k : -1)).filter(k => k >= 0); if (!faltam.length) return;
     const o = proprios(), f = vmUniao(fechados); for (const [v, L] of Object.entries(f.porVideo)) (o[v] = o[v] || []).push(...L);
     evitarTrechos(o, ev.shots);
-    const p2 = planDeterministic(S.slots, S.videos, { excluir: exc });
+    const p2 = planDeterministic(S.slots, S.videos, { excluir: exc, semBuraco: false });
     for (const k of faltam) {
       const c = p2[k]; if (!c || c.faltou) continue;
       const custo = grupo.map(g => comum(c, g));
@@ -3025,6 +3039,11 @@ function vmPlanejar(grupo, extra, excluir, meta = 0.3) {
   };
   for (let i = 0; i < grupo.length; i++) preencher(grupo.filter((_, n) => n !== i), excluir, meta * D);
   preencher([], {}, 0); // o que ainda faltar: a melhor imagem, mesmo passando da meta
+  if (plano.some(p => !p || p.faltou)) { // ainda sem imagem: nunca fica buraco (repete o que menos se repete)
+    evitarTrechos(ev.porVideo, ev.shots);
+    const L = {}; plano.forEach((p, k) => { if (p && !p.faltou) L[k] = { shotId: p.shotId, in: p.in, fonte: p.fonte, motivo: p.motivo, travado: p.travado, confClaude: p.confClaude, rejeitados: p.rejeitados, preenchido: p.preenchido, repetido: p.repetido, deOutro: p.deOutro }; });
+    plano = planDeterministic(S.slots, S.videos, { locked: L, excluir });
+  }
   evitarTrechos(null, null);
   S.plan = plano;
   afterPlan('');

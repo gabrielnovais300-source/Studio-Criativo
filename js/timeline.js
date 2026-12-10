@@ -1,7 +1,7 @@
 // Linha do tempo multi-faixa da etapa Edição: tempo, legenda, takes, selos e voz, com cursor.
-import { peaks } from './audio.js?v=62';
-import { thumbAt } from './video.js?v=62';
-import { valorPorMenos } from './mov.js?v=62';
+import { peaks } from './audio.js?v=63';
+import { thumbAt } from './video.js?v=63';
+import { valorPorMenos } from './mov.js?v=63';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const $ = (id) => document.getElementById(id);
@@ -33,8 +33,8 @@ export function renderTimeline(S, { pps, selected = -1, stickers = null, stl = n
   $('trTk').innerHTML = S.slots.map((sl, k) => {
     const p = S.plan[k]; const sv = p && !p.faltou ? shot(p.shotId) : null;
     const img = sv ? thumbAt(sv.v, p.in + sl.dur / 2) : '';
-    const lbl = `Take ${k + 1}, ${sl.t0.toFixed(2).replace('.', ',')} a ${sl.t1.toFixed(2).replace('.', ',')} segundos: ${sl.fala}${sv ? '' : ' (sem vídeo)'}`;
-    const cls = !sv ? ' miss' : p.fonte === 'manual' ? ' man' : (p.conf != null && p.conf < 50 ? ' low' : '');
+    const lbl = `Take ${k + 1}, ${sl.t0.toFixed(2).replace('.', ',')} a ${sl.t1.toFixed(2).replace('.', ',')} segundos: ${sl.fala}${sv ? (p.preenchido ? ' (repete imagem: faltou vídeo novo)' : '') : ' (sem vídeo)'}`;
+    const cls = !sv ? ' miss' : p.fonte === 'manual' ? ' man' : p.preenchido ? ' rep' : (p.conf != null && p.conf < 50 ? ' low' : '');
     const sy = S.sync && S.sync[k];
     const syl = sy ? ` Corte ${sy.st === 'ok' ? 'no tempo' : sy.st === 'wa' ? 'até 3 quadros fora' : 'fora do tempo'}, desvio ${Math.round(sy.d * 1000)} ms.` : '';
     // arrastar o bloco para outro bloco troca os dois takes de lugar; no selecionado, a alça ↔ desliza o trecho

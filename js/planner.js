@@ -3,7 +3,7 @@
 // Regras tiradas dos criativos de referência (ver "Padrão"): take ~1–1,6 s, corte em início de palavra,
 // o take que ilustra uma palavra-chave entra no começo do bloco que a contém (0–0,35 s antes dela),
 // gancho com o plano mais forte, CTA com o produto de frente.
-import { categoriasDaFala } from './text.js?v=62';
+import { categoriasDaFala } from './text.js?v=63';
 
 export const TAGS = {
   corpo_inteiro: 'corpo inteiro', meio_corpo: 'meio corpo', close_tecido: 'close no tecido', mao_no_tecido: 'mão no tecido',
@@ -365,6 +365,13 @@ function needWeights(slot, isFirst, isLast) {
 let EVITAR = {}, EVITAR_SHOTS = new Set();
 export function evitarTrechos(porVideo = null, shots = null) { EVITAR = porVideo || {}; EVITAR_SHOTS = new Set(shots || []); }
 export const trechosEvitados = () => ({ porVideo: EVITAR, shots: EVITAR_SHOTS });
+// janelas livres SEM contar os trechos dos outros criativos (só os deste)
+function janelasSoDeste(shot, used, D, margin) {
+  const out = [], iv = (used[shot.videoId] || []);
+  for (let x = shot.start; x + D <= shot.end + 1e-6; x += 0.1) { const a = x - margin, b = x + D + margin; if (!iv.some(([u0, u1]) => a < u1 && b > u0)) out.push(+x.toFixed(3)); }
+  return out;
+}
+const sobrepoe = (iv, a, b) => iv.reduce((s, [u0, u1]) => s + Math.max(0, Math.min(b, u1) - Math.max(a, u0)), 0);
 export function freeWindows(shot, used, D, margin = 0.25) {
   const out = [];
   const iv = (used[shot.videoId] || []).concat(EVITAR[shot.videoId] || []).sort((a, b) => a[0] - b[0]);
@@ -944,7 +951,7 @@ function partirBrindes(slots, shots) {
   }
   if (mudou) slots.forEach((s2, i) => { s2.k = i; });
 }
-export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, excluir = {} } = {}) {
+export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, excluir = {}, semBuraco = true } = {}) {
   const shots = videos.flatMap(v => v.shots.map(s => ({ ...s, videoId: v.id, videoName: v.name })));
   const byId = new Map(shots.map(s => [s.id, s])); const F = prepararFluxo(shots);
   if (!Object.keys(locked).length) partirBrindes(slots, shots);
@@ -964,7 +971,7 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
   // trechos travados (escolha manual ou da IA já validada)
   for (const [k, l] of Object.entries(locked)) {
     const shot = shots.find(s => s.id === l.shotId); if (!shot || !slots[k]) continue;
-    const extra = {}; for (const f of ['confClaude', 'travado', 'rejeitados', 'motivoRegras']) if (l[f] !== undefined) extra[f] = l[f];
+    const extra = {}; for (const f of ['confClaude', 'travado', 'rejeitados', 'motivoRegras', 'preenchido', 'repetido', 'deOutro']) if (l[f] !== undefined) extra[f] = l[f];
     take(+k, shot, l.in, l.fonte || 'manual', l.motivo || 'Escolhido à mão', extra);
   }
   // ordem: fala que cita quantidade ("leve 6 shorts") primeiro, depois necessidades específicas, gancho e CTA
@@ -1026,6 +1033,44 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
     if (best.reuso) extra.repetido = true;
     if (best.outroTrecho) extra.outroTrecho = true;
     take(k, best.shot, best.x, 'regras', explain(best.shot, slot, k, slots.length) + (best.reuso ? ' · faltaram takes novos: reusa outro trecho deste take' : ''), extra);
+  }
+  // SEM BURACO: nenhum trecho fica sem imagem. Quando não sobra take novo e limpo: (1) um trecho que já entrou em
+  // OUTRO criativo (o que menos se repete com ele), (2) outro pedaço de um take já usado neste criativo, o mais
+  // longe possível do primeiro uso, (3) um pedaço do vídeo cru do tamanho da fala, mesmo passando a borda do take.
+  if (semBuraco) for (let k = 0; k < slots.length; k++) {
+    if (plan[k] && !plan[k].faltou) continue;
+    const slot = slots[k], D = slot.dur; let best = null;
+    const ctx = { usadosVideo: used, cortes, isFirst: k === 0, isLast: k === slots.length - 1, prev: plan[k - 1] && !plan[k - 1].faltou ? byId.get(plan[k - 1].shotId) : null, prev2: plan[k - 2] && !plan[k - 2].faltou ? byId.get(plan[k - 2].shotId) : null, next: plan[k + 1] && !plan[k + 1].faltou ? byId.get(plan[k + 1].shotId) : null, usedShots, near: [], videoUse };
+    const usosDe = (vid, a, b) => plan.map((q, j) => (q && !q.faltou && q.videoId === vid && a < q.out && b > q.in ? Math.abs(j - k) : null)).filter(d => d !== null);
+    // 1) só evita o que já está neste criativo
+    for (const shot of shots) {
+      if ((excluir[k] || []).includes(shot.id) || usedShots.has(shot.id) && usoK.get(shot.id).length >= 2) continue;
+      const wins = janelasSoDeste(shot, used, D, 0.05); if (!wins.length) continue;
+      const ev = EVITAR[shot.videoId] || []; let x = wins[0], ov = Infinity;
+      for (const w of wins) { const o = sobrepoe(ev, w, w + D); if (o < ov - 1e-6) { ov = o; x = w; } }
+      const sc = scoreShot(shot, slot, ctx) - ov * 3 - (usedShots.has(shot.id) ? 2 : 0);
+      if (!best || sc > best.sc) best = { shot, x, sc, tipo: ov > 0.05 ? 'outro' : 'novo' };
+    }
+    // 2) repete um pedaço deste criativo, longe de onde ele já entrou
+    if (!best) for (const shot of shots) {
+      if ((excluir[k] || []).includes(shot.id)) continue;
+      if (shot.end - shot.start < D - 1e-6) continue;
+      let x = null, longe = -1;
+      for (let w = shot.start; w + D <= shot.end + 1e-6; w += 0.2) { const d = usosDe(shot.videoId, w, w + D); const l = d.length ? Math.min(...d) : 99; if (l > longe) { longe = l; x = +w.toFixed(3); } }
+      if (x === null || longe < 2) continue;
+      const sc = scoreShot(shot, slot, ctx) + Math.min(longe, 12) * 0.4;
+      if (!best || sc > best.sc) best = { shot, x, sc, tipo: 'repete' };
+    }
+    // 3) a fala é mais longa que qualquer take: o take mais longo (de preferência ainda não usado) e o último quadro
+    //    fica parado no fim (o gravador segura o quadro)
+    if (!best) for (const shot of shots) {
+      if ((excluir[k] || []).includes(shot.id)) continue;
+      const sc = (shot.end - shot.start) * 2 + scoreShot(shot, slot, ctx) * 0.3 - (usedShots.has(shot.id) ? 3 : 0);
+      if (!best || sc > best.sc) best = { shot, x: shot.start, sc, tipo: 'curto' };
+    }
+    if (!best) continue;
+    const motivo = { novo: explain(best.shot, slot, k, slots.length), outro: 'Faltou imagem nova: usa um trecho que já entrou em outro criativo (o que menos se repete).', repete: 'Faltou imagem nova: repete um pedaço deste vídeo, longe de onde ele já apareceu.', curto: 'A fala é mais longa que os takes: usa o take mais longo e o último quadro fica parado no fim.' }[best.tipo];
+    take(k, best.shot, best.x, 'regras', motivo, best.tipo === 'novo' ? {} : { repetido: best.tipo === 'repete', deOutro: best.tipo === 'outro', preenchido: best.tipo });
   }
   if (F) refinarFluxo(plan, slots, shots, byId, F, { margem, excluir, cortes });
   trocarPorConteudo(plan, slots, shots, byId, F, { margem, excluir, cortes });
@@ -1373,13 +1418,13 @@ export function validatePlan(plan, slots, videos, audioDur) {
     if (!p || p.faltou) { issues.push({ k, tipo: 'erro', msg: `Take ${k + 1} sem vídeo.` }); return; }
     const sh = shotsById.get(p.shotId);
     if (!sh) { issues.push({ k, tipo: 'erro', msg: `Take ${k + 1}: plano inexistente.` }); return; }
-    if (p.in < sh.start - 1e-3 || p.in + s.dur > sh.end + 1e-3) issues.push({ k, tipo: 'erro', msg: `Take ${k + 1}: passa do trecho limpo (pode pegar transição).` });
+    if (p.in < sh.start - 1e-3 || p.in + s.dur > sh.end + 1e-3) issues.push(p.preenchido === 'curto' ? { k, tipo: 'aviso', msg: `Take ${k + 1}: a fala é mais longa que o take; o último quadro fica parado no fim.` } : { k, tipo: 'erro', msg: `Take ${k + 1}: passa do trecho limpo (pode pegar transição).` });
     (iv[p.videoId] = iv[p.videoId] || []).push([p.in, p.in + s.dur, k]);
     if (k > 0 && plan[k - 1] && plan[k - 1].videoId === p.videoId && Math.abs(plan[k - 1].out - p.in) < 0.05) issues.push({ k, tipo: 'aviso', msg: `Takes ${k} e ${k + 1} são contínuos do mesmo vídeo (parece que não cortou).` });
   });
   for (const list of Object.values(iv)) {
     list.sort((a, b) => a[0] - b[0]);
-    for (let i = 1; i < list.length; i++) if (list[i][0] < list[i - 1][1] - 1e-3) issues.push({ k: list[i][2], tipo: 'erro', msg: `Takes ${list[i - 1][2] + 1} e ${list[i][2] + 1} repetem o mesmo trecho.` });
+    for (let i = 1; i < list.length; i++) if (list[i][0] < list[i - 1][1] - 1e-3) { const a = list[i - 1][2], b = list[i][2], forcado = (plan[a] && plan[a].preenchido) || (plan[b] && plan[b].preenchido); issues.push({ k: b, tipo: forcado ? 'aviso' : 'erro', msg: forcado ? `Takes ${a + 1} e ${b + 1} repetem o mesmo trecho porque faltou vídeo novo.` : `Takes ${a + 1} e ${b + 1} repetem o mesmo trecho.` }); }
   }
   const vistos = new Map(); plan.forEach((p, k) => { if (!p || p.faltou) return; if (vistos.has(p.shotId) && !p.outroTrecho) issues.push({ k, tipo: 'aviso', repetido: true, msg: `Takes ${vistos.get(p.shotId) + 1} e ${k + 1} usam o mesmo take (${p.shotId}): faltaram takes novos.` }); else vistos.set(p.shotId, k); });
   const cov = slots.length ? slots[slots.length - 1].t1 : 0;
