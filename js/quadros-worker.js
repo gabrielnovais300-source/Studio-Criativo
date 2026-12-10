@@ -2,7 +2,7 @@
 // dentro deste worker. Não depende de a aba estar visível (tocar o vídeo ou requestVideoFrameCallback
 // param quando a aba fica em segundo plano ou a janela é minimizada) e não pula quadro nenhum.
 import { createFile, DataStream, Endianness } from '../vendor/mp4box.min.mjs';
-import { SW, SH, THUMB_W, THUMB_H, coverRect, amostra } from './quadro.js?v=59';
+import { SW, SH, THUMB_W, THUMB_H, coverRect, amostra } from './quadro.js?v=60';
 const OCR_W = 320, OCR_H = 576, OCR_PASSO = 1.0;
 
 self.onmessage = async (e) => {

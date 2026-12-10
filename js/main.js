@@ -1,29 +1,29 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=59';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=59';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=59';
-import { Montagem, ligarFora } from './podcast-ui.js?v=59';
-import * as PM from './podcast.js?v=59';
-import { toMono, resample } from './audio.js?v=59';
-import * as asr from './asr.js?v=59';
-import * as ui from './ui.js?v=59';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=59';
-import { marcarTextos } from './textos.js?v=59';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=59';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=59';
-import { analisarComQwen } from './qwen.js?v=59';
-import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=59';
-import * as el from './eleven.js?v=59';
-import * as gem from './gemini.js?v=59';
-import { promptRoteiros, lerRoteiros } from './roteiros.js?v=59';
-import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=59';
-import * as PR from './presets.js?v=59';
-import { valorPorMenos } from './mov.js?v=59';
-import { Preview } from './preview.js?v=59';
-import { renderTimeline, setPlayhead } from './timeline.js?v=59';
-import { makeZip } from './zip.js?v=59';
-import { montarProjeto } from './ponte.js?v=59';
-import * as VM from './variacoes.js?v=59';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=60';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=60';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=60';
+import { Montagem, ligarFora } from './podcast-ui.js?v=60';
+import * as PM from './podcast.js?v=60';
+import { toMono, resample } from './audio.js?v=60';
+import * as asr from './asr.js?v=60';
+import * as ui from './ui.js?v=60';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=60';
+import { marcarTextos } from './textos.js?v=60';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=60';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=60';
+import { analisarComQwen } from './qwen.js?v=60';
+import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=60';
+import * as el from './eleven.js?v=60';
+import * as gem from './gemini.js?v=60';
+import { promptRoteiros, lerRoteiros } from './roteiros.js?v=60';
+import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=60';
+import * as PR from './presets.js?v=60';
+import { valorPorMenos } from './mov.js?v=60';
+import { Preview } from './preview.js?v=60';
+import { renderTimeline, setPlayhead } from './timeline.js?v=60';
+import { makeZip, emPartes } from './zip.js?v=60';
+import { montarProjeto } from './ponte.js?v=60';
+import * as VM from './variacoes.js?v=60';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -420,7 +420,7 @@ function setModoAudio(v) {
 }
 const roteiroAtual = () => $('mtRoteiro').value.trim() || $('roteiro').value.trim() || blockLines().join(' ');
 const mt = new Montagem({
-  transcrever: (x, sr) => { S.asrDono = 'montagem'; return asr.transcribe(x, sr).finally(() => { S.asrDono = null; }); },
+  transcrever: (x, sr) => { S.asrDono = 'montagem'; return transcreverEmFila(x, sr).finally(() => { S.asrDono = null; }); },
   roteiro: roteiroAtual,
   toast,
   onBaixar: (blob, nome) => saveFile(nome, blob, 'mtStatus'),
@@ -488,7 +488,7 @@ function renderFila() {
   $('filaTit').textContent = `${n} criativos nesta leva`;
   if (!S.narrGerada) $('narrDropTxt').textContent = `${n} áudios enviados · trocar`;
   $('filaLista').innerHTML = [`<li><b>C1</b><span>${esc(S.narrOrigem || 'narração aberta')}</span><em class="mute sm">aberta agora</em></li>`]
-    .concat(S.fila.map((it, k) => `<li><b>C${k + 2}</b><span>${esc(it.nome)}</span><button class="btn sm" type="button" data-fila="${k}" aria-label="Tirar o C${k + 2} da leva">Tirar</button></li>`)).join('');
+    .concat(S.fila.map((it, k) => `<li><b>C${k + 2}</b><span>${esc(it.nome)}${it.transcrito ? ' <small class="mute">· transcrito</small>' : ''}</span><button class="btn sm" type="button" data-fila="${k}" aria-label="Tirar o C${k + 2} da leva">Tirar</button></li>`)).join('');
   status('stNarr2', `O "Fazer tudo" grava os ${n} criativos em sequência, cada um com os seus takes.`, 'ok');
 }
 $('filaLista').addEventListener('click', e => { const b = e.target.closest('[data-fila]'); if (!b || pipeRunning) return; S.fila.splice(+b.dataset.fila, 1); setFila(S.fila); });
@@ -516,6 +516,46 @@ function usadoAteAqui() {
   const porVideo = {}, shots = [];
   for (const c of S.prontos) { for (const [v, L] of Object.entries(c.porVideo || {})) (porVideo[v] = porVideo[v] || []).push(...L); shots.push(...(c.shots || [])); }
   return { porVideo, shots };
+}
+// Áudio ou roteiro novo: assim que a legenda e os takes estão prontos, a seleção dos takes é refeita sozinha para
+// esta fala (as mesmas regras do botão "Selecionar os takes"). Não mexe quando a pessoa já tem uma seleção.
+let encaixeT = 0, descrevendo = false;
+function encaixarAuto() {
+  clearTimeout(encaixeT);
+  encaixeT = setTimeout(async () => {
+    try { if (VMS.rodando) return; } catch {}
+    if (pipeRunning || S.levaRodando || alignBusy || anaBusy || descrevendo || gravandoAgora) return;
+    if (!S.narration || !S.blocks.length || S.plan.length || !S.videos.length || !S.videos.every(v => v.shots && v.shots.length)) return;
+    try {
+      await planBest();
+      const n = S.plan.filter(p => p && !p.faltou).length;
+      if (n) toast(`Takes encaixados nesta narração: ${n} cortes. Confira na Sincronia.`, 'ok');
+    } catch (e) { console.warn('encaixe automático', e); }
+  }, 350);
+}
+// os outros áudios da leva (C2, C3…) são transcritos em segundo plano, um de cada vez, quando nada pesado está rodando;
+// na hora de usar (criativo seguinte ou variações), a transcrição já está pronta
+let preT = null;
+const espera = (ms) => new Promise(r => setTimeout(r, ms));
+let gravandoAgora = false;
+const ocupadoAgora = () => !!(alignBusy || anaBusy || descrevendo);
+function preTranscreverLeva() {
+  if (preT || !S.fila.length || cortarSil()) return preT || Promise.resolve();
+  preT = (async () => {
+    for (let k = 0; k < S.fila.length; k++) {
+      const it = S.fila[k]; if (!it || it.transcrito || !it.files) continue;
+      while (ocupadoAgora()) await espera(1500);
+      if (!S.fila.includes(it)) continue;
+      try {
+        const n = await buildNarration(it.files, opcoesNarracao(false, it.nome));
+        if (!TRANSC.has(chaveNarr(n))) { status('stNarr2', `Transcrevendo o C${k + 2} (${it.nome}) em segundo plano…`); await transcreverNarr(n); }
+        it.transcrito = true; renderFila();
+      } catch (e) { console.warn('transcrição em segundo plano', e); }
+    }
+    const n = S.fila.filter(it => it.transcrito).length;
+    if (n) status('stNarr2', `${n + 1} áudios da leva já transcritos: o criativo seguinte e as variações começam sem esperar a transcrição.`, 'ok');
+  })().finally(() => { preT = null; });
+  return preT;
 }
 function numVersao() { return +String(S.versao).slice(1) || 1; }
 // abre o próximo criativo da leva: troca a narração pela do item k da fila (C2 = k 0)
@@ -550,15 +590,24 @@ function fraseDaLeva() {
 function renderProntos() {
   const box = $('prontos'); if (!box) return;
   box.hidden = !S.prontos.length;
-  box.innerHTML = S.prontos.map((x, i) => `<div class="pr"><b>${esc(x.versao)} · ${num(x.dur, 1)} s · ${x.takes} takes</b><small class="mute">${esc(x.origem || '')}</small><button class="btn sm pri" data-pr="${i}" data-q="mp4">Baixar MP4</button><button class="btn sm" data-pr="${i}" data-q="pacote">Pacote (.zip)</button>${x.tl ? `<button class="btn sm" data-pr="${i}" data-q="tl">Timeline</button>` : ''}</div>`).join('');
+  box.innerHTML = (S.prontos.length > 1 ? `<div class="pr todos"><b>${S.prontos.length} criativos prontos</b><small class="mute">${S.prontos.map(x => x.versao).join(', ')}</small><button class="btn sm pri" data-pr="-1" data-q="zip">Baixar todos (.zip)</button></div>` : '') + S.prontos.map((x, i) => `<div class="pr"><b>${esc(x.versao)} · ${num(x.dur, 1)} s · ${x.takes} takes</b><small class="mute">${esc(x.origem || '')}</small><button class="btn sm pri" data-pr="${i}" data-q="mp4">Baixar MP4</button><button class="btn sm" data-pr="${i}" data-q="pacote">Pacote (.zip)</button>${x.tl ? `<button class="btn sm" data-pr="${i}" data-q="tl">Timeline</button>` : ''}</div>`).join('');
   const faltam = S.fila.length - (numVersao() - 1);
   $('c2Box').hidden = !(faltam > 0 && S.render && !pipeRunning); if (faltam > 0) $('btnC2').textContent = faltam > 1 ? `Fazer os outros ${faltam} criativos` : `Fazer o C${numVersao() + 1}`;
 }
-$('prontos').addEventListener('click', e => { const b = e.target.closest('[data-pr]'); if (!b) return; const x = S.prontos[+b.dataset.pr]; if (!x) return;
+// o .zip da leva: C1.mp4, C2.mp4… (os vídeos entram sem serem copiados na memória)
+async function baixarLevaZip() {
+  const L = S.prontos.filter(x => x.mp4); if (!L.length) return;
+  const grupos = emPartes(L.map(x => ({ name: `${x.versao}.mp4`, data: x.mp4 }))), base = nomeProduto();
+  for (let g = 0; g < grupos.length; g++) await saveFile(grupos.length > 1 ? `${base}_parte${g + 1}.zip` : `${base}.zip`, await makeZip(grupos[g]), 'stRender');
+}
+$('prontos').addEventListener('click', e => { const b = e.target.closest('[data-pr]'); if (!b) return;
+  if (b.dataset.q === 'zip') { b.disabled = true; baixarLevaZip().finally(() => { b.disabled = false; }); return; }
+  const x = S.prontos[+b.dataset.pr]; if (!x) return;
   if (b.dataset.q === 'tl') { abrirTimeline(x.tl, b); return; }
   saveFile(b.dataset.q === 'mp4' ? `${x.nome}.mp4` : `${x.nome}_pacote.zip`, b.dataset.q === 'mp4' ? x.mp4 : x.pacote, 'stRender'); });
 // os criativos que faltam na leva, a partir do que já está gravado (botão da etapa Exportar)
 async function fazerRestantes(passo = () => {}) {
+  S.levaRodando = true; setTimeout(() => preTranscreverLeva().catch(() => {}), 1500); try {
   for (let k = numVersao() - 1; k < S.fila.length; k++) { const v = 'C' + (k + 2);
     passo(`Guardando o ${S.versao}…`); await guardarCriativo();
     passo(`${v}: lendo o áudio…`); await abrirProximo(k);
@@ -567,10 +616,11 @@ async function fazerRestantes(passo = () => {}) {
     passo(`${v}: gravando…`); await renderNow(); }
   await guardarCriativo();
   return fraseDaLeva();
+  } finally { S.levaRodando = false; }
 }
 $('btnC2').addEventListener('click', async () => {
   if (pipeRunning) return; const b = $('btnC2'); b.disabled = true;
-  try { const m = await fazerRestantes(t => status('stRender', t)); status('stRender', m, 'ok'); toast(m, 'ok'); go('s6', true); }
+  try { const m = await fazerRestantes(t => status('stRender', t)); status('stRender', m, 'ok'); toast(m, 'ok'); go('s6', true); await baixarLevaZip(); }
   catch (e) { status('stRender', 'Não consegui fazer os outros criativos: ' + (e && e.message || e), 'err'); }
   finally { b.disabled = false; renderProntos(); }
 });
@@ -582,12 +632,15 @@ $('tirarPausas').addEventListener('change', () => {
 });
 $('btnReprocess').addEventListener('click', () => S.narrFiles && useNarrationFiles(S.narrFiles, S.narrOrigem, S.narrGerada, true).catch(() => {}));
 
+function opcoesNarracao(gerada, origem) {
+  const daIA = gerada || /Gemini/.test(origem || '');
+  return { compactar: $('tirarPausas').checked || daIA, pausaMinMs: +$('pausaMin').value || 150, respiroMs: +$('respiro').value || 80, atropeloMs: +$('atropeloFr').value || 0, velocidade: +$('velocidade').value };
+}
 async function useNarrationFiles(files, origem, gerada, sameAudio = false, quieto = false) {
   S.narrFiles = files; S.narrOrigem = origem; S.narrGerada = gerada; stepState('s1', 'work'); prog('pNarr', 0.92);
   try {
     // voz gerada no Gemini sai sempre sem as pausas entre as partes; áudio enviado segue a caixinha
-    const daIA = gerada || /Gemini/.test(origem || '');
-    S.narration = await buildNarration(files, { compactar: $('tirarPausas').checked || daIA, pausaMinMs: +$('pausaMin').value || 150, respiroMs: +$('respiro').value || 80, atropeloMs: +$('atropeloFr').value || 0, velocidade: +$('velocidade').value }, m => status('stNarr', m));
+    S.narration = await buildNarration(files, opcoesNarracao(gerada, origem), m => status('stNarr', m));
     S.pausasTiradas = S.narration.pausas || null;
   } catch (e) { stepState('s1', 'err'); status('stNarr', 'Não consegui ler o áudio: ' + e.message, 'err'); throw e; }
   narracaoPronta(origem, gerada, sameAudio); updateProj();
@@ -609,6 +662,7 @@ function narracaoPronta(origem, gerada, sameAudio, rotulo = '') {
   S.words = null; S.transcript = ''; S.transcriptFix = ''; S.blocks = []; fitCache = null; S.slots = []; S.plan = []; S.render = null;
   if (!sameAudio) S.blocksManual = S.legModo === 'colar' && blockLines().length > 0;
   $('btnReprocess').disabled = !S.narrFiles; drawWave(); stepState('s1', 'done'); ['s2', 's4', 's5', 's6'].forEach(s => stepState(s)); refreshButtons();
+  try { if (!VMS.rodando && !pipeRunning && !S.levaRodando) vmLevaMudou(); } catch { /* variações ainda não montaram */ }
 }
 function drawWave() {
   const c = $('wave'), g = c.getContext('2d'); const W = c.width, H = c.height;
@@ -656,6 +710,20 @@ asr.onProgress(p => {
 function calib() { return { advanceMs: +$('advMs').value, prerollMs: +$('preMs').value, postrollMs: +$('postMs').value, minDurMs: +$('minDurMs').value, quantizeMs: 10 }; }
 // encaixe: cada palavra do texto ganha o tempo em que é falada (alinhamento forçado por trecho)
 let fitCache = null;
+let asrFilaP = Promise.resolve();
+function transcreverEmFila(x, sr) { const p = asrFilaP.then(() => asr.transcribe(x, sr)); asrFilaP = p.catch(() => {}); return p; }
+const TRANSC = new Map(), TRANSC_P = new Map(); // chave do áudio já tratado (+ modelo) → { words, text } / transcrição em andamento
+const chaveNarr = (n) => VM.chaveDoAudio(n.samples, n.sampleRate) + '|' + ($('modeloAsr') ? $('modeloAsr').value : '');
+// transcreve uma vez por áudio: se já saiu (ou está saindo em segundo plano), aproveita
+function transcreverNarr(n) {
+  const ch = chaveNarr(n);
+  if (TRANSC.has(ch)) return Promise.resolve(TRANSC.get(ch));
+  if (TRANSC_P.has(ch)) return TRANSC_P.get(ch);
+  const p = transcreverEmFila(n.samples, n.sampleRate)
+    .then(r => { const g = { words: r.words, text: String(r.text || '').replace(/\s+/g, ' ').trim() }; TRANSC.set(ch, g); return g; })
+    .finally(() => TRANSC_P.delete(ch));
+  TRANSC_P.set(ch, p); return p;
+}
 async function fitLines(lines) {
   const key = lines.join('\n') + '|' + S.narration.duration + '|' + (S.words ? S.words.length : 0);
   if (fitCache && fitCache.key === key) return fitCache;
@@ -688,7 +756,7 @@ async function alignNow() {
   $('btnAlign').disabled = true; ui.ocupado($('btnAlign'), true); prog('pAlign', 0.02); stepState('s2', 'work');
   alignBusy = (async () => {
     try {
-      if (!S.words) { const r = await asr.transcribe(S.narration.samples, S.narration.sampleRate); S.words = r.words; S.transcript = String(r.text || '').replace(/\s+/g, ' ').trim(); }
+      if (!S.words) { const g = await transcreverNarr(S.narration); S.words = g.words.map(w => ({ ...w })); S.transcript = g.text; } // já transcrito em segundo plano: não espera de novo
       prog('pAlign', 0.95);
       const rot = $('roteiro').value.trim();
       let cob;
@@ -728,6 +796,7 @@ async function alignNow() {
       status('stAlign', `${S.blocks.length} blocos encaixados na fala, palavra por palavra${fracas ? ` · confira os ${fracas} blocos marcados` : ' · todos com o tempo confirmado'}${issues.length ? ' · ' + issues.join(' ') : ''}`, issues.length ? 'err' : 'ok');
       toast(`Legenda pronta: ${S.blocks.length} blocos.`, 'ok');
       schedulePreview();
+      encaixarAuto(); if (S.fila.length) setTimeout(() => preTranscreverLeva().catch(() => {}), 400);
     } catch (e) { stepState('s2', 'err'); status('stAlign', 'Falha na transcrição: ' + e.message, 'err'); prog('pAlign', 0); throw e; }
     finally { $('btnAlign').disabled = false; ui.ocupado($('btnAlign'), false); alignBusy = null; refreshButtons(); }
   })();
@@ -834,7 +903,7 @@ dropZone('dropVid1', $('vidFiles1'), files => receberSoltos(files));
 function receberVideos(files) {
   vidFilesSel = files.filter(f => /^video\//.test(f.type) || EXT_VID.test(f.name)); if (!vidFilesSel.length) return;
   for (const [t, d] of [['vidDropTxt', 'dropVid'], ['vidDropTxt1', 'dropVid1']]) { $(t).textContent = `${vidFilesSel.length} vídeo${vidFilesSel.length > 1 ? 's' : ''} · trocar`; $(d).classList.add('has'); }
-  analyzeNow().then(() => { if (!$('autoTag').checked || pipeRunning) return; descrever().catch(() => {}); }).catch(() => {});
+  analyzeNow().then(() => { if (!$('autoTag').checked || pipeRunning) { encaixarAuto(); return; } descrever().catch(() => {}); }).catch(() => {});
 }
 $('btnAnalyze').addEventListener('click', () => analyzeNow().catch(() => {}));
 let anaBusy = null;
@@ -939,6 +1008,10 @@ segInit('quemAnalisa', () => {
   if (feitoPor && feitoPor !== quer) toast(quer === 'claude' ? 'Para o Claude descrever os takes, clique em "Descrever os takes" (ou "Analisar de novo").' : 'Para analisar no navegador, clique em "Descrever os takes".', '');
 });
 async function descrever() {
+  descrevendo = true;
+  try { return await descreverAgora(); } finally { descrevendo = false; encaixarAuto(); }
+}
+async function descreverAgora() {
   let falhaClaude = '';
   if (comClaude()) {
     try { await tagNow(); if (S.videos.some(v => v.shots.some(s => s.claude))) return; falhaClaude = 'o Claude não devolveu nenhuma descrição'; }
@@ -2163,7 +2236,7 @@ async function renderNow() {
   const trocados = consertarParaGravar();
   if (trocados) { computeSync(); drawTimeline(); }
   pv && pv.pause();
-  $('btnRender').disabled = true; $('btnCancel').hidden = false; abort = new AbortController(); stepState('s6', 'work');
+  $('btnRender').disabled = true; $('btnCancel').hidden = false; abort = new AbortController(); stepState('s6', 'work'); gravandoAgora = true;
   try {
     const t0 = performance.now(); const fps = +$('fps').value || 30;
     const r = await renderVideo({
@@ -2178,7 +2251,7 @@ async function renderNow() {
     $('outInfo').textContent = `${num(S.narration.duration)} s · 1080×1920 · ${fps} fps · H.264 + ${r.audioCodec === 'aac' ? 'AAC' : 'Opus'} · ${num(r.blob.size / 1048576, 1)} MB · gravado em ${num((performance.now() - t0) / 1000, 0)} s${trocados ? ` · ${trocados} take${trocados > 1 ? 's' : ''} sem vídeo trocado${trocados > 1 ? 's' : ''} pelo melhor disponível` : ''}${r.falhas && r.falhas.length ? ` · ${r.falhas.length} take${r.falhas.length > 1 ? 's' : ''} que não abriu ficou com o quadro anterior` : ''}`;
     status('stRender', 'Vídeo pronto.', 'ok'); stepState('s6', 'done'); refreshButtons(); toast('Vídeo final pronto.', 'ok'); renderReport(); cmpPronto();
   } catch (e) { stepState('s6', 'err'); status('stRender', 'Falha ao gravar: ' + e.message, 'err'); throw e; }
-  finally { $('btnRender').disabled = !S.plan.length || !encOk; $('btnCancel').hidden = true; abort = null; }
+  finally { $('btnRender').disabled = !S.plan.length || !encOk; $('btnCancel').hidden = true; abort = null; gravandoAgora = false; }
 }
 $('btnRender').addEventListener('click', () => renderNow().catch(() => {}));
 
@@ -2270,7 +2343,7 @@ async function abrirTimeline(pronto, origem) {
     clearTimeout(TL.relogio); TL.relogio = setTimeout(() => { if (!$('tlEspera').hidden) { $('tlMsg').textContent = 'A timeline está demorando para abrir.'; $('tlSub').textContent = 'Se não abrir, volte ao estúdio e tente de novo. O criativo continua pronto para gravar.'; } }, 25000);
     const cw = fr.contentWindow;
     if (TL.viva && cw && cw.__fluxcut) await cw.__fluxcut.receber();
-    else { TL.viva = true; fr.src = 'timeline/index.html?v=59'; }
+    else { TL.viva = true; fr.src = 'timeline/index.html?v=60'; }
   } catch (e) { console.error(e); $('tlMsg').textContent = 'Não consegui montar a timeline.'; $('tlSub').textContent = (e && e.message) || String(e); }
 }
 $('btnTl5').addEventListener('click', e => abrirTimeline(null, e.currentTarget));
@@ -2401,7 +2474,7 @@ $('btnAll').addEventListener('click', async () => {
     }
     prog('pPipe', 1);
     if (semAnalise) { const m = `O vídeo saiu, mas os takes não foram analisados: ${S.visaoFalhou || 'a análise visual falhou'}. A escolha foi só por movimento e variedade.`; status('stPipe', m, 'warn'); toast(m, 'warn'); }
-    else if (dois) { const m = fraseDaLeva(); status('stPipe', m, 'ok'); toast(m, 'ok'); }
+    else if (dois) { const m = fraseDaLeva(); status('stPipe', m, 'ok'); toast(m, 'ok'); baixarLevaZip().catch(e => toast('Não consegui montar o .zip: ' + e.message, 'err')); }
     else { status('stPipe', 'Tudo pronto: confira o vídeo final.', 'ok'); toast('Criativo pronto!', 'ok'); }
     go('s6', true);
   } catch (e) {
@@ -2522,7 +2595,7 @@ function chip(id, txt, on) { $(id).textContent = txt; $(id).className = 'chip ' 
 // guardada neste navegador), a legenda da matriz é encaixada na fala nova (mesmo texto, tempos novos) e saem
 // até 12 versões. Cada versão aplica um perfil e uma seleção de takes que evita os trechos e as aberturas das
 // anteriores; a conferência rejeita e refaz a composição antes de gravar.
-const VMS = { arqOff: new Set(), fonteManual: false, nomeMatriz: '', vozes: [], escolhidas: new Map(), qtd: new Map(), medido: null, perfis: new Set(VM.PERFIS.filter(p => p.publico !== 'M').map(p => p.id)), vistos: new Set(), autoSel: false, rotEditado: false, travas: new Set(), musicas: [], pasta: null,
+const VMS = { saidos: new Map(), dir: null, prodSaida: '', arqOff: new Set(), fonteManual: false, nomeMatriz: '', vozes: [], escolhidas: new Map(), qtd: new Map(), medido: null, perfis: new Set(VM.PERFIS.filter(p => p.publico !== 'M').map(p => p.id)), vistos: new Set(), autoSel: false, rotEditado: false, travas: new Set(), musicas: [], pasta: null,
   rodando: false, pausado: false, cancelado: false, itens: [], ultimoGravarS: 0 };
 // biblioteca no navegador: músicas e vozes já convertidas
 function vmDb() {
@@ -2603,9 +2676,10 @@ function vmRenderArqs() {
 }
 $('vmArqs').addEventListener('change', e => { const c = e.target.closest('[data-arq]'); if (!c) return; if (c.checked) VMS.arqOff.delete(c.dataset.arq); else VMS.arqOff.add(c.dataset.arq); vmRenderQtd(); vmTotal(); });
 // mais de um áudio enviado: as variações passam a sair dos áudios (até a pessoa escolher outra fonte)
+const vmFontePadrao = () => (S.fila.length || (S.narration && !S.narrGerada) ? 'arq' : 'tts');
 function vmLevaMudou() {
   if (!VMS.rodando) VMS.nomeMatriz = S.narrOrigem || '';
-  if (!VMS.fonteManual && !VMS.rodando) segSet('vmFonte', S.fila.length ? 'arq' : 'tts');
+  if (!VMS.fonteManual && !VMS.rodando) segSet('vmFonte', vmFontePadrao());
   VMS.arqOff.clear(); vmFonteUi(); vmRenderArqs(); vmRenderQtd(); vmTotal();
 }
 const vmModeloTts = () => ($('modelo') && $('modelo').value) || 'eleven_v4';
@@ -2619,7 +2693,10 @@ function vmRoteiroTexto() {
 function vmFonteUi() {
   const tts = vmFonte() === 'tts', arq = vmFonte() === 'arq', ch = vmRoteiroTexto().length;
   $('vmRotBox').hidden = !tts; $('vmVozesBox').hidden = arq; $('vmArqBox').hidden = !arq;
-  if (arq) { const n = vmArqs().length; $('vmFonteNota').textContent = `Cada áudio que você enviou na Narração gera as variantes dele, um depois do outro: o 1º é este criativo; os outros são transcritos na vez deles, antes de gerar. Não gasta crédito do ElevenLabs.${n ? ` ${n} áudio${n > 1 ? 's' : ''} nesta leva.` : ''}`; vmRenderArqs(); return; }
+  if (arq) { const n = vmArqs().length; $('vmFonteNota').textContent = n > 1
+      ? `A mesma voz dos áudios que você enviou, sem gerar voz nova: cada um dos ${n} áudios gera os criativos dele, um depois do outro (os outros já vão sendo transcritos em segundo plano). Não gasta crédito do ElevenLabs.`
+      : `Todos os criativos usam a voz do áudio que você enviou (a mesma narração e a mesma legenda); muda só a seleção dos takes e o visual de cada um. Não gasta crédito do ElevenLabs.`;
+    vmRenderArqs(); vmModoUi(); return; }
   $('vmFonteNota').textContent = tts
     ? `Cada voz lê o mesmo roteiro do zero, no jeito dela de falar, e a legenda se encaixa na fala de cada uma. Gasta ~1 crédito do ElevenLabs por caractere, por voz (${ch.toLocaleString('pt-BR')} caracteres).`
     : 'A narração deste criativo passa para cada voz com o mesmo ritmo e as mesmas pausas (Voice Changer). Só no site; ~1.000 créditos por minuto, por voz.';
@@ -2666,12 +2743,19 @@ function vmRepartir() {
 }
 const vmQtdDe = (id) => vmModoQtd() === 'total' ? (vmRepartir().get(id) || 0) : VMS.qtd.has(id) ? VMS.qtd.get(id) : vmPadrao();
 function vmModoUi() {
-  const tot = vmModoQtd() === 'total', nv = vmFontes().length, arq = vmFonte() === 'arq';
+  const nv = vmFontes().length, arq = vmFonte() === 'arq', um = arq && vmArqs().length <= 1;
+  // um áudio só: "por áudio" e "total" dão no mesmo, então fica só "quantos criativos"
+  $('vmModoQtd').hidden = um; $('lblVmModo').textContent = um ? 'Quantos criativos' : 'Quantidade de vídeos';
+  if (um && vmModoQtd() !== 'voz') segSet('vmModoQtd', 'voz');
+  const bt = $('vmModoQtd').querySelectorAll('button'); bt[0].textContent = arq ? 'X criativos por áudio' : 'X variantes por voz'; bt[1].textContent = arq ? 'Total, um áudio em cada' : 'Total, uma voz em cada';
+  $('vmNBox').querySelector('label').textContent = um ? 'Criativos (X)' : arq ? 'Criativos por áudio (X)' : 'Variantes por voz (X)';
+  const tot = vmModoQtd() === 'total';
   $('vmNBox').hidden = tot; $('vmTotBox').hidden = !tot;
   $('vmTotN').max = String(VM_MAX * Math.max(1, nv));
   const N = vmTotPedido();
   $('vmModoNota').textContent = tot
     ? (nv ? (N < nv ? `${N} vídeo${N > 1 ? 's' : ''}, cada um com ${arq ? 'um áudio' : 'uma voz'} diferente: só ${arq ? `os ${N} primeiros áudios entram` : `as ${N} primeiras vozes marcadas entram (as outras não gastam crédito)`}.` : `${N} vídeos repartidos entre ${arq ? `os ${nv} áudios` : `as ${nv} vozes`}: ${N % nv ? `${N % nv} com ${Math.ceil(N / nv)} e ${arq ? 'os outros' : 'as outras'} com ${Math.floor(N / nv)}` : `${N / nv} para cada ${arq ? 'áudio' : 'voz'}`}.`) : arq ? 'Envie os áudios na Narração: o total se reparte entre eles.' : 'Marque as vozes: o total se reparte entre elas, uma voz em cada vídeo.')
+    : um ? `Os X criativos saem com a voz do áudio enviado, cada um com takes e visual diferentes.`
     : arq ? 'Cada áudio ganha X variantes, um áudio depois do outro (dá para mudar áudio a áudio na lista).' : 'Cada voz marcada ganha X variantes (dá para mudar voz a voz na lista).';
 }
 segInit('vmModoQtd', () => { VMS.medido = null; vmModoUi(); vmRenderQtd(); vmTotal(); });
@@ -2736,7 +2820,8 @@ function vmTotal() {
   if (porque && vmFonte() === 'vc' && !window.__estudioWeb) $('vmIr').disabled = true;
   $('vmIr').textContent = tot ? `Gerar ${tot} vídeo${tot > 1 ? 's' : ''}` : 'Gerar';
   // a linha da pasta vale sempre (antes só aparecia com vozes marcadas e o criativo pronto, e ficava o aviso antigo)
-  const pastaTxt = VMS.pasta ? `Pasta: ${VMS.pasta.name}. Os vídeos vão direto para lá.` : 'Cada vídeo MP4 é baixado pelo navegador assim que fica pronto (o Chrome pode perguntar uma vez se o site pode baixar vários arquivos: clique em Permitir).';
+  const pastaTxt = VMS.pasta ? `Pasta: ${VMS.pasta.name}. Os criativos (C1, C2…) vão para uma subpasta com o nome do produto e, no fim, sai o .zip com todos ao lado dela.`
+    : `No fim, sai um .zip só com todos os criativos, nomeados C1, C2, C3…${tot > 15 ? ' Para muitos vídeos, escolha uma pasta: assim eles não ficam guardados na memória do navegador até o fim.' : ''}`;
   if (pronto && nv) {
     const tts = vmFonte() === 'tts', cred = nv * (tts ? vmRoteiroTexto().length : VM.creditosDaVoz(S.narration.duration)), tempo = tot * (VMS.ultimoGravarS || S.narration.duration * 1.6);
     if (arq) $('vmPastaTxt').textContent = `${nv} áudio${nv > 1 ? 's' : ''} seu${nv > 1 ? 's' : ''}${nv > 1 ? ' (do 2º em diante, cada um é transcrito antes de gerar)' : ''} · nenhum crédito do ElevenLabs · gravação estimada: ~${Math.max(1, Math.round(tempo / 60))} min. ` + pastaTxt;
@@ -2750,15 +2835,58 @@ $('vmPasta').addEventListener('click', async () => {
   try { VMS.pasta = await window.showDirectoryPicker({ mode: 'readwrite', id: 'variacoes' }); vmTotal(); }
   catch (e) { if (e && e.name !== 'AbortError') toast('Não consegui abrir a pasta: ' + e.message, 'err'); }
 });
+// com pasta: cada vídeo vai para a subpasta do produto (C1.mp4, C2.mp4…) e o .zip fica ao lado dela.
+// Sem pasta: os vídeos ficam guardados aqui e, no fim, sai um .zip só com todos (sem um download por vídeo).
 async function vmGravar(nome, blob) {
-  if (VMS.pasta) { const h = await VMS.pasta.getFileHandle(nome, { create: true }); const w = await h.createWritable(); await w.write(blob); await w.close(); return 'pasta'; }
-  await saveFile(nome, blob, 'vmSt'); return 'download';
+  if (VMS.dir) { const h = await VMS.dir.getFileHandle(nome, { create: true }); const w = await h.createWritable(); await w.write(blob); await w.close(); return 'pasta'; }
+  return 'memoria';
 }
 async function vmLerJson(nome) {
-  if (!VMS.pasta) return null;
-  try { const h = await VMS.pasta.getFileHandle(nome); const f = await h.getFile(); return JSON.parse(await f.text()); } catch { return null; }
+  if (!VMS.dir) return null;
+  try { const h = await VMS.dir.getFileHandle(nome); const f = await h.getFile(); return JSON.parse(await f.text()); } catch { return null; }
 }
-async function vmExiste(nome) { if (!VMS.pasta) return false; try { await VMS.pasta.getFileHandle(nome); return true; } catch { return false; } }
+async function vmExiste(nome) { if (!VMS.dir) return false; try { await VMS.dir.getFileHandle(nome); return true; } catch { return false; } }
+const nomeProduto = () => ($('produto').value || '').trim().replace(/[^\p{L}\p{N}]+/gu, '_').replace(/^_|_$/g, '') || 'criativos';
+// subpasta do produto: reaproveita a mesma (retomada) se for desta narração; senão abre PRODUTO_2, PRODUTO_3…
+async function vmSubpasta(chaveMatriz) {
+  const base = nomeProduto();
+  for (let k = 1; k < 50; k++) {
+    const nome = k === 1 ? base : `${base}_${k}`;
+    let d = null; try { d = await VMS.pasta.getDirectoryHandle(nome); } catch {}
+    if (!d) return VMS.pasta.getDirectoryHandle(nome, { create: true });
+    let js = null; try { js = JSON.parse(await (await (await d.getFileHandle('C1.json')).getFile()).text()); } catch {}
+    let vazio = true; for await (const _ of d.keys()) { vazio = false; break; }
+    if (vazio || (js && js.narracaoMatriz === chaveMatriz)) return d;
+  }
+  return VMS.pasta.getDirectoryHandle(`${base}_${Date.now() % 100000}`, { create: true });
+}
+// junta os criativos prontos (na ordem C1, C2…) num .zip; acima de ~3,9 GB, em partes
+async function vmBaixarZip() {
+  const nomes = VMS.itens.filter(it => VMS.saidos.has(it.nome)).map(it => it.nome);
+  if (!nomes.length) { toast('Ainda não há criativo pronto para o .zip.', ''); return; }
+  const files = [];
+  for (const n of nomes) {
+    const b = VMS.saidos.get(n);
+    if (b instanceof Blob) files.push({ name: `${n}.mp4`, data: b });
+    else if (VMS.dir) { try { files.push({ name: `${n}.mp4`, data: await (await VMS.dir.getFileHandle(`${n}.mp4`)).getFile() }); } catch {} }
+  }
+  if (!files.length) { toast('Não achei os vídeos para o .zip (a pasta mudou?).', 'err'); return; }
+  const grupos = emPartes(files), base = VMS.prodSaida || nomeProduto();
+  $('vmZip').disabled = true;
+  try {
+    for (let g = 0; g < grupos.length; g++) {
+      const nome = grupos.length > 1 ? `${base}_parte${g + 1}.zip` : `${base}.zip`;
+      status('vmSt', `Montando o ${nome} (${grupos[g].length} criativo${grupos[g].length > 1 ? 's' : ''})…`);
+      const zip = await makeZip(grupos[g], f => prog('vmPA', f));
+      if (VMS.dir && VMS.pasta) { const h = await VMS.pasta.getFileHandle(nome, { create: true }); const w = await h.createWritable(); await w.write(zip); await w.close(); }
+      else await saveFile(nome, zip, 'vmSt');
+    }
+    const m = `${files.length} criativo${files.length > 1 ? 's' : ''} no .zip (${files[0].name.replace('.mp4', '')}${files.length > 1 ? `${files.length === 2 ? ' e ' : ' a '}${files[files.length - 1].name.replace('.mp4', '')}` : ''})${VMS.dir ? `, salvo na pasta ${VMS.pasta.name}` : ', baixado pelo navegador'}.`;
+    status('vmSt', m, 'ok'); toast(m, 'ok');
+  } catch (e) { status('vmSt', 'Não consegui montar o .zip: ' + (e && e.message || e), 'err'); }
+  finally { $('vmZip').disabled = false; }
+}
+$('vmZip').addEventListener('click', () => { if (!VMS.rodando) vmBaixarZip(); });
 
 // estado da matriz (para voltar a ele no fim)
 function vmFoto() {
@@ -2923,11 +3051,12 @@ async function vmGravarVersao(it, voz, perfil, musica, comp, chaveMatriz) {
     takes: S.plan.map((p, k) => p && !p.faltou ? { k, t0: S.slots[k].t0, t1: S.slots[k].t1, video: p.videoName, shot: p.shotId, in: p.in, out: p.out } : { k, faltou: true }),
     legenda: S.blocks.map(b => ({ texto: b.text, inicio: +b.start.toFixed(3), fim: +b.end.toFixed(3) })) };
   const onde = await vmGravar(`${it.nome}.mp4`, S.render.blob);
-  if (VMS.pasta) await vmGravar(`${it.nome}.json`, new Blob([JSON.stringify(json, null, 1)], { type: 'application/json' })); // o JSON serve para retomar; sem pasta, baixa só o vídeo
+  VMS.saidos.set(it.nome, onde === 'memoria' ? S.render.blob : 'pasta'); $('vmZip').hidden = false;
+  if (VMS.dir) await vmGravar(`${it.nome}.json`, new Blob([JSON.stringify(json, null, 1)], { type: 'application/json' })); // o JSON serve para retomar; sem pasta, baixa só o vídeo
   URL.revokeObjectURL(S.render.url); S.render = null; // libera a memória: o vídeo já está salvo
   const prob = json.conferencia.problemas.length, fora = json.conferencia.cortesForaDoTempo + json.conferencia.errosNaSelecao;
   it.estado = prob || fora ? 'aviso' : 'ok';
-  it.txt = `${Math.round(100 * comp.conf.maiorSobreposicao)}% em comum no máximo${prob ? ' · ' + json.conferencia.problemas[0] : ''}${fora ? ` · ${fora} corte(s) a conferir` : ''}${onde === 'download' ? ' · baixado' : ''}`;
+  it.txt = `${Math.round(100 * comp.conf.maiorSobreposicao)}% em comum no máximo${prob ? ' · ' + json.conferencia.problemas[0] : ''}${fora ? ` · ${fora} corte(s) a conferir` : ''}${onde === 'memoria' ? ' · vai no .zip' : ' · na pasta'}`;
   it.comp = { nome: it.nome, voz: voz.voice_id, trechos: comp.trechos, abertura: comp.abertura, hash: comp.hash, plan: S.plan };
   return json;
 }
@@ -2940,14 +3069,22 @@ async function vmRodar({ simular = false, so = null } = {}) {
   if (!S.narration || !S.plan.length) { toast('Monte o criativo matriz primeiro (até a seleção dos takes).', 'err'); status('vmSt', 'Não deu para montar o criativo matriz: confira a etapa Seleção.', 'err'); return; }
   const vozes = simular ? [{ voice_id: 'matriz', name: 'Matriz' }] : vmFontes().filter(v => vmQtdDe(v.voice_id) > 0); // no total, voz/áudio sem vídeo não gasta nada
   const nSim = Math.max(vmModoQtd() === 'total' ? 1 : vmPadrao(), ...vmFontes().map(v => vmQtdDe(v.voice_id)));
-  const tipo = vmFonte() === 'arq' ? 'AUDIO' : 'VOZ';
-  const versoesDe = (voz) => vmVersoes(simular ? nSim : vmQtdDe(voz.voice_id));
+    const versoesDe = (voz) => vmVersoes(simular ? nSim : vmQtdDe(voz.voice_id));
   const nTotal = vozes.reduce((a, v) => a + versoesDe(v).length, 0);
   if (!vozes.length || !nTotal) { status('vmSt', !vozes.length ? 'Nenhuma voz com vídeo para gerar: marque vozes ou aumente a quantidade.' : 'Nenhum perfil de edição marcado: marque pelo menos um.', 'err'); return; }
-  if (!simular && !so && !VMS.pasta) toast(`Os ${nTotal} vídeos vão ser baixados pelo navegador, um a um, conforme ficam prontos. Se o Chrome perguntar sobre vários downloads, clique em Permitir.`, '');
   pv && pv.pause();
-  const matriz = vmFoto(), chaveMatriz = VM.chaveDoAudio(matriz.narration.samples, matriz.narration.sampleRate), produto = $('produto').value.trim() || 'criativo';
+  const matriz = vmFoto(), chaveMatriz = VM.chaveDoAudio(matriz.narration.samples, matriz.narration.sampleRate);
+  // nomes: C1, C2, C3… na ordem em que saem (todas as vozes/áudios em sequência)
+  const base = []; vozes.reduce((a, v, i) => { base[i] = a; return a + versoesDe(v).length; }, 0);
+  const nomeC = (iv, j) => `C${base[iv] + j + 1}`;
+  if (!simular && !so) {
+    VMS.saidos = new Map(); VMS.prodSaida = nomeProduto(); $('vmZip').hidden = true;
+    VMS.dir = VMS.pasta ? await vmSubpasta(chaveMatriz).catch(e => { toast('Não consegui criar a subpasta: ' + e.message, 'err'); return null; }) : null;
+    if (VMS.dir) VMS.prodSaida = VMS.dir.name;
+    toast(VMS.dir ? `Os ${nTotal} criativos (C1 a C${nTotal}) vão para ${VMS.pasta.name}/${VMS.dir.name}; no fim sai o .zip com todos.` : `No fim, baixo um .zip só com os ${nTotal} criativos (C1 a C${nTotal}).`, '');
+  }
   VMS.rodando = true; VMS.pausado = false; VMS.cancelado = false; vmTotal();
+  if (!simular && vmFonte() === 'arq' && S.fila.length) setTimeout(() => preTranscreverLeva().catch(() => {}), 1500); // o próximo áudio já vai sendo transcrito enquanto este grava
   $('vmPausa').hidden = simular; $('vmParar').hidden = false; $('vmPausa').textContent = 'Pausar';
   if (!so) VMS.itens = [];
   const todos = so ? VMS.itens.filter(x => x.comp && x !== so).map(x => x.comp) : [], total = so ? 1 : nTotal; let feitos = 0;
@@ -2959,14 +3096,14 @@ async function vmRodar({ simular = false, so = null } = {}) {
       await vmEsperar();
       if (!simular) {
         const tts = vmFonte() === 'tts';
-        status('vmSt', voz.files ? `Áudio ${iv + 1} de ${vozes.length} (${voz.name}): transcrevendo…` : voz.matriz ? `Áudio ${iv + 1} de ${vozes.length} (${voz.name}): já transcrito.` : `Voz ${iv + 1} de ${vozes.length} (${voz.name}): ${tts ? 'lendo o roteiro no ElevenLabs' : 'convertendo no Voice Changer'}…`); prog('vmPA', 0.05);
+        status('vmSt', voz.files ? `Áudio ${iv + 1} de ${vozes.length} (${voz.name}): ${(S.fila.find(x => x.files === voz.files) || {}).transcrito ? 'já transcrito em segundo plano, montando' : 'transcrevendo'}…` : voz.matriz ? `Áudio ${iv + 1} de ${vozes.length} (${voz.name}): já transcrito.` : `Voz ${iv + 1} de ${vozes.length} (${voz.name}): ${tts ? 'lendo o roteiro no ElevenLabs' : 'convertendo no Voice Changer'}…`); prog('vmPA', 0.05);
         let pr;
         try { pr = await vmPrepararVoz(voz, matriz, chaveMatriz); }
         catch (e) {
           if (VMS.cancelado || (e && ['sem_creditos', 'not_granted', 'needs_reauth', 'server_not_connected'].includes(e.code))) throw e;
           // esta voz não saiu (voz recusada, falha passageira): marca as variantes dela e segue para a próxima
           const txt = (voz.files ? 'o áudio não deu: ' : 'a voz não saiu: ') + (el.errorText ? el.errorText(e) : (e && e.message || e));
-          versoesDe(voz).forEach((perfil, j) => { const nome = VM.nomeDoCriativo(produto, iv, j, tipo); let it = VMS.itens.find(x => x.nome === nome); if (!it) { it = { nome, perfil: `${perfil.rotulo} · ${voz.name}`, voice_id: voz.voice_id }; VMS.itens.push(it); } it.estado = 'erro'; it.txt = txt.slice(0, 160); });
+          versoesDe(voz).forEach((perfil, j) => { const nome = nomeC(iv, j); let it = VMS.itens.find(x => x.nome === nome); if (!it) { it = { nome, perfil: `${perfil.rotulo} · ${voz.name}`, voice_id: voz.voice_id }; VMS.itens.push(it); } it.estado = 'erro'; it.txt = txt.slice(0, 160); });
           resumo.vozesFalharam = (resumo.vozesFalharam || 0) + 1; feitos += versoesDe(voz).length; vmRenderRes(); prog('vmPG', feitos / total);
           try { vmVoltar(matriz); } catch {}
           continue;
@@ -2977,7 +3114,7 @@ async function vmRodar({ simular = false, so = null } = {}) {
       if (so && so.comp) grupo.push({ ...so.comp, nome: so.nome + ' (anterior)' }); // refazer = outra versão: evita a abertura e os trechos da anterior
       const perfis = versoesDe(voz);
       for (let j = 0; j < perfis.length; j++) {
-        const perfil = perfis[j], nome = simular ? `Simulação ${String(j + 1).padStart(2, '0')}` : VM.nomeDoCriativo(produto, iv, j, tipo);
+        const perfil = perfis[j], nome = simular ? `Simulação ${String(j + 1).padStart(2, '0')}` : nomeC(iv, j);
         if (so && so.nome !== nome) continue;
         await vmEsperar();
         let it = VMS.itens.find(x => x.nome === nome);
@@ -2987,7 +3124,7 @@ async function vmRodar({ simular = false, so = null } = {}) {
         if (!simular && !so && await vmExiste(`${nome}.mp4`)) {
           const js = await vmLerJson(`${nome}.json`);
           if (js) { const comp = { nome, voz: voz.voice_id, trechos: (js.takes || []).filter(t => !t.faltou).map(t => ({ v: (S.videos.find(v => v.name === t.video) || {}).id, a: t.in, b: t.out, shot: t.shot })), abertura: js.abertura || [], hash: js.primeiroQuadro || null };
-            grupo.push(comp); it.comp = comp; it.estado = 'ok'; it.txt = 'já estava na pasta'; feitos++; vmRenderRes(); continue; }
+            grupo.push(comp); it.comp = comp; it.estado = 'ok'; it.txt = 'já estava na pasta'; VMS.saidos.set(nome, 'pasta'); feitos++; vmRenderRes(); continue; }
         }
         it.estado = 'fazendo'; it.txt = 'montando'; vmRenderRes();
         status('vmSt', `${nome}: montando a seleção (${perfil.nome})…`); prog('vmPA', 0.1);
@@ -3024,6 +3161,7 @@ async function vmRodar({ simular = false, so = null } = {}) {
     VMS.rodando = false; $('vmPausa').hidden = true; $('vmParar').hidden = true;
     try { vmVoltar(matriz); } catch (e) { console.warn('não voltei para a matriz', e); }
     vmTotal(); vmRenderRes();
+    if (!simular && !so && VMS.saidos.size) { $('vmZip').hidden = false; await vmBaixarZip(); } // o .zip final (mesmo se parou no meio: vai o que ficou pronto)
   }
 }
 function vmMostrarMaterial(n, resumo, media, maior) {
@@ -3050,4 +3188,4 @@ $('vmParar').addEventListener('click', () => { VMS.cancelado = true; VMS.pausado
 $('vmRes').addEventListener('click', e => { const b = e.target.closest('[data-refaz]'); if (!b || VMS.rodando) return; const it = VMS.itens.find(x => x.nome === b.dataset.refaz); if (!it || /^Simulação/.test(it.nome)) return; vmRodar({ so: it }).catch(() => {}); });
 document.addEventListener('etapas', () => { vmTotal(); try { vmFonteUi(); } catch {} });
 vmCarregarMusicas(); vmTotal(); vmFonteUi();
-window.__vm = { VMS, rodar: vmRodar }; // ajuda a testar
+window.__vm = { VMS, rodar: vmRodar, renderProntos }; // ajuda a testar

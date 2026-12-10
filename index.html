@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estúdio de Criativos</title>
-<link rel="stylesheet" href="css/app.css?v=59">
-<link rel="stylesheet" href="css/hud.css?v=59">
-<link rel="stylesheet" href="css/casa.css?v=59">
+<link rel="stylesheet" href="css/app.css?v=60">
+<link rel="stylesheet" href="css/hud.css?v=60">
+<link rel="stylesheet" href="css/casa.css?v=60">
 <script>{let t=null;try{t=localStorage.getItem('estudio-tema')}catch{}document.documentElement.dataset.theme=t==='dark'?'dark':'light'}</script>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -491,7 +491,7 @@
       <div class="vm-grid">
         <div class="vm-col">
           <label class="t0" id="lblVmFonte">Voz de cada variante</label>
-          <div class="seg sm" id="vmFonte" role="group" aria-labelledby="lblVmFonte"><button data-v="tts" aria-pressed="true">Cada voz lê o roteiro</button><button data-v="vc" aria-pressed="false">Trocar a voz da narração</button><button data-v="arq" aria-pressed="false">Os áudios que eu enviei</button></div>
+          <div class="seg sm" id="vmFonte" role="group" aria-labelledby="lblVmFonte"><button data-v="arq" aria-pressed="false">Mesma voz do áudio enviado</button><button data-v="tts" aria-pressed="true">Vozes do ElevenLabs lendo o roteiro</button><button data-v="vc" aria-pressed="false">Trocar a voz da narração</button></div>
           <p class="note" id="vmFonteNota"></p>
           <details class="mt4" id="vmRotBox"><summary>Roteiro que cada voz lê</summary>
             <textarea id="vmRoteiro" class="short" aria-label="Roteiro que cada voz lê"></textarea>
@@ -529,8 +529,9 @@
         <button class="btn pri" id="vmIr" type="button" disabled>Gerar</button>
         <button class="btn" id="vmPausa" type="button" hidden aria-pressed="false">Pausar</button>
         <button class="btn" id="vmParar" type="button" hidden>Cancelar</button>
+        <button class="btn" id="vmZip" type="button" hidden>Baixar todos (.zip)</button>
       </div>
-      <p class="note" id="vmPastaTxt">Sem pasta escolhida, cada vídeo MP4 é baixado pelo navegador assim que fica pronto.</p>
+      <p class="note" id="vmPastaTxt">No fim, sai um .zip só com todos os criativos, nomeados C1, C2, C3…</p>
       <p class="vm-porque" id="vmPorque" role="status" hidden></p>
       <div class="prog mt8"><i id="vmPG"></i></div><div class="status" id="vmSt" role="status"></div>
       <div class="prog thin"><i id="vmPA"></i></div>
@@ -616,7 +617,7 @@
 </div>
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="anuncio" class="sr" aria-live="polite"></div>
-<script src="js/web.js?v=59"></script>
-<script type="module" src="js/main.js?v=59"></script>
+<script src="js/web.js?v=60"></script>
+<script type="module" src="js/main.js?v=60"></script>
 </body>
 </html>

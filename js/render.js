@@ -2,11 +2,11 @@
 // Cada take toca o trecho escolhido do vídeo cru, recortado pra 9:16; por cima, legenda e selos
 // opcionais no estilo dos criativos; por baixo, narração (+ música opcional, mais baixa).
 import { Muxer, ArrayBufferTarget } from '../vendor/mp4-muxer.mjs';
-import { openVideo, seek } from './video.js?v=59';
-import { matchTokens } from './text.js?v=59';
-import { textosNoTrecho, semTexto, cobrirLetreiros } from './textos.js?v=59';
-import { drawCaptionMov, stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov, MOV_POS } from './mov.js?v=59';
-import { CORES, paletaDe, legendaNova, ehLegendaNova, legendaPorPalavra, selosNovos, movimentoDoSelo, FONTES_NOVAS, precoNum, partesDoPreco } from './presets.js?v=59';
+import { openVideo, seek } from './video.js?v=60';
+import { matchTokens } from './text.js?v=60';
+import { textosNoTrecho, semTexto, cobrirLetreiros } from './textos.js?v=60';
+import { drawCaptionMov, stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov, MOV_POS } from './mov.js?v=60';
+import { CORES, paletaDe, legendaNova, ehLegendaNova, legendaPorPalavra, selosNovos, movimentoDoSelo, FONTES_NOVAS, precoNum, partesDoPreco } from './presets.js?v=60';
 
 export const W = 1080, H = 1920;
 export const PALETAS = CORES; // rosa, verde e preto medidos nos modelos + as cores novas (presets.js); 'pers' = cor própria (paletaDe)
@@ -543,7 +543,7 @@ export async function renderVideo(o) {
           const guard = setInterval(() => { if (!done && !busy && performance.now() - lastCb > 3000) { busy = true; porBusca().then(finish, fail); } }, 500);
           v.addEventListener('ended', () => { ended = true; step(v.duration).then(finish); }, { once: true });
           v.requestVideoFrameCallback(cb);
-          v.playbackRate = 1;
+          v.playbackRate = 1; // 2× deixa ~19% dos quadros fora do lugar e ganha só ~20%: fica em 1×
           v.play().catch(fail);
         });
         while (emitted < need) { await emit(v, crop); emitted++; } // segura o último quadro se faltou
