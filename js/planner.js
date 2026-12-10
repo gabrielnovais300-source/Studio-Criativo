@@ -3,7 +3,7 @@
 // Regras tiradas dos criativos de referência (ver "Padrão"): take ~1–1,6 s, corte em início de palavra,
 // o take que ilustra uma palavra-chave entra no começo do bloco que a contém (0–0,35 s antes dela),
 // gancho com o plano mais forte, CTA com o produto de frente.
-import { categoriasDaFala } from './text.js?v=63';
+import { categoriasDaFala } from './text.js?v=64';
 
 export const TAGS = {
   corpo_inteiro: 'corpo inteiro', meio_corpo: 'meio corpo', close_tecido: 'close no tecido', mao_no_tecido: 'mão no tecido',
@@ -285,12 +285,16 @@ export function segmentarPorPalavra(blocks, audioDur, { produto = '', videos = n
     let c = lam * ((D - T) / T) ** 2 - (b.fim ? 0 : b.z);
     const wa = a.i, wb = b.i; // palavras [wa, wb)
     const its = new Map(); for (let k = wa; k < wb; k++) for (const x of itemW[k]) if (!its.has(x)) its.set(x, k);
-    const minimo = its.size ? 0.25 : 0.35;
+    // ritmo dos seus criativos: take de item nunca abaixo de ~0,45 s (nos de referência, 90% dos takes passam de 0,5 s)
+    const minimo = 0.45;
     if (D < minimo) c += 30 + (minimo - D) * 40;
     if (D > mx) c += 30 + (D - mx) * 10;
-    if (its.size >= 2) c += 12 * (its.size - 1);                  // dois itens diferentes no mesmo take
+    // dois itens diferentes no mesmo take: separa, a não ser que venham colados na fala ("toque macio", "tecido
+    // flexível", "textura em linhas verticais"), que o editor mostra num take só
+    if (its.size >= 2) { const ks = [...its.values()].sort((x, y) => x - y); for (let q = 1; q < ks.length; q++) c += W[ks[q]].s - W[ks[q - 1]].s < 0.6 ? 1.5 : 12; }
     if (its.size) { const k0 = Math.min(...its.values()); const atraso = W[k0].s - a.t; if (atraso > 0.6) c += 3 * (atraso - 0.6); } // o take do item entra com a palavra
-    if (its.size) { const dI = durMaxItem(wa, wb); if (D > dI + 0.02) c += 6 + (D - dI) * 12; }
+    // o take do item cabe no trecho que mostra o item — mas sem acelerar o ritmo abaixo do das referências
+    if (its.size) { const dI = Math.max(durMaxItem(wa, wb), 0.85 * T); if (D > dI + 0.02) c += 6 + (D - dI) * 12; }
     return c;
   };
   const n = cand.length, N = Math.max(2, Math.round(dur / T));
@@ -1086,7 +1090,7 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
 // KIT DE X PEÇAS: 1º a pessoa segurando todas as peças, 2º a pilha/peças juntas; se nenhum take LIVRE mostra as
 // peças juntas, a fala ganha uma SEQUÊNCIA RÁPIDA de peças/cores diferentes (uma peça na mão de cada cor, ou a
 // peça vestida em cores diferentes), com cortes dentro do mesmo bloco da legenda — a legenda não muda.
-const RAJADA_MIN = 0.34;
+const RAJADA_MIN = 0.45; // sequência rápida de variantes: cada corte com pelo menos ~0,45 s (ritmo das referências)
 // quantas peças do produto o take mostra
 // Análise do navegador: "as peças juntas" = nota alta de VÁRIAS PEÇAS e de PEÇA NA MÃO. Só a primeira dá falso com
 // a peça vestida ou o close do cordão; as duas juntas pegam o leque/a pilha de cores na mão. Não dá para contar

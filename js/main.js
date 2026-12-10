@@ -1,29 +1,29 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=63';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=63';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=63';
-import { Montagem, ligarFora } from './podcast-ui.js?v=63';
-import * as PM from './podcast.js?v=63';
-import { toMono, resample } from './audio.js?v=63';
-import * as asr from './asr.js?v=63';
-import * as ui from './ui.js?v=63';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=63';
-import { marcarTextos } from './textos.js?v=63';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=63';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=63';
-import { analisarComQwen } from './qwen.js?v=63';
-import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=63';
-import * as el from './eleven.js?v=63';
-import * as gem from './gemini.js?v=63';
-import { promptRoteiros, lerRoteiros } from './roteiros.js?v=63';
-import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=63';
-import * as PR from './presets.js?v=63';
-import { valorPorMenos } from './mov.js?v=63';
-import { Preview } from './preview.js?v=63';
-import { renderTimeline, setPlayhead } from './timeline.js?v=63';
-import { makeZip, emPartes } from './zip.js?v=63';
-import { montarProjeto } from './ponte.js?v=63';
-import * as VM from './variacoes.js?v=63';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=64';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=64';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=64';
+import { Montagem, ligarFora } from './podcast-ui.js?v=64';
+import * as PM from './podcast.js?v=64';
+import { toMono, resample } from './audio.js?v=64';
+import * as asr from './asr.js?v=64';
+import * as ui from './ui.js?v=64';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=64';
+import { marcarTextos } from './textos.js?v=64';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=64';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=64';
+import { analisarComQwen } from './qwen.js?v=64';
+import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=64';
+import * as el from './eleven.js?v=64';
+import * as gem from './gemini.js?v=64';
+import { promptRoteiros, lerRoteiros } from './roteiros.js?v=64';
+import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=64';
+import * as PR from './presets.js?v=64';
+import { valorPorMenos } from './mov.js?v=64';
+import { Preview } from './preview.js?v=64';
+import { renderTimeline, setPlayhead } from './timeline.js?v=64';
+import { makeZip, emPartes } from './zip.js?v=64';
+import { montarProjeto } from './ponte.js?v=64';
+import * as VM from './variacoes.js?v=64';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -2421,7 +2421,7 @@ async function abrirTimeline(pronto, origem) {
     clearTimeout(TL.relogio); TL.relogio = setTimeout(() => { if (!$('tlEspera').hidden) { $('tlMsg').textContent = 'A timeline está demorando para abrir.'; $('tlSub').textContent = 'Se não abrir, volte ao estúdio e tente de novo. O criativo continua pronto para gravar.'; } }, 25000);
     const cw = fr.contentWindow;
     if (TL.viva && cw && cw.__fluxcut) await cw.__fluxcut.receber();
-    else { TL.viva = true; fr.src = 'timeline/index.html?v=63'; }
+    else { TL.viva = true; fr.src = 'timeline/index.html?v=64'; }
   } catch (e) { console.error(e); $('tlMsg').textContent = 'Não consegui montar a timeline.'; $('tlSub').textContent = (e && e.message) || String(e); }
 }
 $('btnTl5').addEventListener('click', e => abrirTimeline(null, e.currentTarget));
