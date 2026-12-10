@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estúdio de Criativos</title>
-<link rel="stylesheet" href="css/app.css?v=56">
-<link rel="stylesheet" href="css/hud.css?v=56">
-<link rel="stylesheet" href="css/casa.css?v=56">
+<link rel="stylesheet" href="css/app.css?v=57">
+<link rel="stylesheet" href="css/hud.css?v=57">
+<link rel="stylesheet" href="css/casa.css?v=57">
 <script>{let t=null;try{t=localStorage.getItem('estudio-tema')}catch{}document.documentElement.dataset.theme=t==='dark'?'dark':'light'}</script>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -477,20 +477,23 @@
     </div>
     <div class="card c12 vm" id="vmCard">
       <div class="row between"><h3>Variações em massa</h3><span class="badge-st" id="vmTotal">—</span></div>
-      <p class="mute sm">Parte deste criativo (a matriz): cada voz do público lê o mesmo roteiro no ElevenLabs (ou a narração troca de voz no Voice Changer), e cada voz ganha X variantes de vídeo, com abertura, takes e acabamento diferentes. O roteiro, o preço e a oferta não mudam. Nenhuma IA decide a edição: são as regras de seleção do estúdio com 26 perfis de acabamento (os do público do criativo entram marcados), mais os visuais que você salvar acima (passando do número de perfis marcados, eles se repetem com outros takes).</p>
+      <p class="mute sm">Parte deste criativo (a matriz): cada voz do público lê o mesmo roteiro no ElevenLabs, ou a narração troca de voz no Voice Changer, ou cada áudio que você enviou é transcrito na vez dele; e cada voz ou áudio ganha X variantes de vídeo, com abertura, takes e acabamento diferentes. O roteiro, o preço e a oferta não mudam. Nenhuma IA decide a edição: são as regras de seleção do estúdio com 26 perfis de acabamento (os do público do criativo entram marcados), mais os visuais que você salvar acima (passando do número de perfis marcados, eles se repetem com outros takes).</p>
       <div class="vm-grid">
         <div class="vm-col">
           <label class="t0" id="lblVmFonte">Voz de cada variante</label>
-          <div class="seg sm" id="vmFonte" role="group" aria-labelledby="lblVmFonte"><button data-v="tts" aria-pressed="true">Cada voz lê o roteiro</button><button data-v="vc" aria-pressed="false">Trocar a voz da narração</button></div>
+          <div class="seg sm" id="vmFonte" role="group" aria-labelledby="lblVmFonte"><button data-v="tts" aria-pressed="true">Cada voz lê o roteiro</button><button data-v="vc" aria-pressed="false">Trocar a voz da narração</button><button data-v="arq" aria-pressed="false">Os áudios que eu enviei</button></div>
           <p class="note" id="vmFonteNota"></p>
           <details class="mt4" id="vmRotBox"><summary>Roteiro que cada voz lê</summary>
             <textarea id="vmRoteiro" class="short" aria-label="Roteiro que cada voz lê"></textarea>
             <div class="row mt4"><button class="btn sm" id="vmRotRestaurar" type="button">Usar o texto da legenda deste criativo</button><span class="mute sm" id="vmRotInfo"></span></div></details>
+          <div id="vmVozesBox">
           <label class="mt10" for="vmBusca">Vozes do ElevenLabs</label>
           <div class="row"><input type="text" id="vmBusca" placeholder="Buscar voz" class="f1" aria-label="Buscar voz" autocomplete="off"><div class="seg" id="vmSexo" role="group" aria-label="Filtrar vozes"><button data-v="T" aria-pressed="false">Todas</button><button data-v="female" aria-pressed="true">Femininas</button><button data-v="male" aria-pressed="false">Masculinas</button></div></div>
           <div class="vm-vozes" id="vmVozes" role="group" aria-label="Vozes do ElevenLabs"><p class="mute sm">As vozes da sua conta do ElevenLabs aparecem aqui.</p></div>
           <div class="row wrap gap6"><button class="btn sm" id="vmCarregar" type="button">Carregar as vozes da conta</button><button class="btn sm" id="vmTodas" type="button" hidden>Marcar todas as vozes do público</button><button class="btn sm ghost" id="vmNenhuma" type="button" hidden>Desmarcar todas</button></div>
           <label class="inl sm"><input type="checkbox" id="vmOutrasLinguas"> Incluir vozes que não são do português (falam com sotaque)</label>
+          </div>
+          <div id="vmArqBox" hidden><label class="mt10" id="lblVmArq">Áudios desta leva</label><div class="vm-vozes" id="vmArqs" role="group" aria-labelledby="lblVmArq"></div></div>
           <div class="vm-qtd" id="vmQtd" hidden></div>
         </div>
         <div class="vm-col">
@@ -517,7 +520,7 @@
         <button class="btn" id="vmPausa" type="button" hidden aria-pressed="false">Pausar</button>
         <button class="btn" id="vmParar" type="button" hidden>Cancelar</button>
       </div>
-      <p class="note" id="vmPastaTxt">Sem pasta escolhida, cada vídeo é baixado assim que fica pronto.</p>
+      <p class="note" id="vmPastaTxt">Sem pasta escolhida, cada vídeo MP4 é baixado pelo navegador assim que fica pronto.</p>
       <p class="vm-porque" id="vmPorque" role="status" hidden></p>
       <div class="prog mt8"><i id="vmPG"></i></div><div class="status" id="vmSt" role="status"></div>
       <div class="prog thin"><i id="vmPA"></i></div>
@@ -603,7 +606,7 @@
 </div>
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="anuncio" class="sr" aria-live="polite"></div>
-<script src="js/web.js?v=56"></script>
-<script type="module" src="js/main.js?v=56"></script>
+<script src="js/web.js?v=57"></script>
+<script type="module" src="js/main.js?v=57"></script>
 </body>
 </html>

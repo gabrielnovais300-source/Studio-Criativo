@@ -118,7 +118,7 @@ export function conferir(nova, grupo, outros = [], metas = METAS) {
 
 // ---------- nomes ----------
 const limpo = (s) => String(s || 'criativo').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Za-z0-9]+/g, '_').replace(/^_|_$/g, '').toUpperCase() || 'CRIATIVO';
-export const nomeDoCriativo = (produto, iVoz, iVar) => `${limpo(produto)}_VOZ${String(iVoz + 1).padStart(2, '0')}_VAR${String(iVar + 1).padStart(2, '0')}`;
+export const nomeDoCriativo = (produto, iVoz, iVar, tipo = 'VOZ') => `${limpo(produto)}_${tipo}${String(iVoz + 1).padStart(2, '0')}_VAR${String(iVar + 1).padStart(2, '0')}`;
 
 // ---------- identidade estável (cache e retomada) ----------
 export function chave(str) {
