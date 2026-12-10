@@ -1,7 +1,7 @@
 // Linha do tempo multi-faixa da etapa Edição: tempo, legenda, takes, selos e voz, com cursor.
-import { peaks } from './audio.js?v=55';
-import { thumbAt } from './video.js?v=55';
-import { valorPorMenos } from './mov.js?v=55';
+import { peaks } from './audio.js?v=56';
+import { thumbAt } from './video.js?v=56';
+import { valorPorMenos } from './mov.js?v=56';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const $ = (id) => document.getElementById(id);

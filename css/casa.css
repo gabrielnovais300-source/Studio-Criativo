@@ -226,3 +226,6 @@ body.tl-aberta{overflow:hidden}
 .vm-qtd .tot{font-size:13px;color:var(--mute,#666)}
 .vm-qtd .q .n{min-height:40px;display:flex;align-items:center;justify-content:center;font:600 14px Inter,sans-serif;border-radius:8px;background:var(--p1,#fff)}
 .vm-qtd .q.zero{opacity:.55}
+
+.vm-porque{margin:8px 0 0;padding:9px 12px;border-radius:10px;background:#FFF4E5;color:#6B3D00;font-size:13.5px;line-height:1.45}
+.vm-porque button{font:inherit;font-weight:600;color:inherit;text-decoration:underline;background:none;border:0;padding:0;cursor:pointer}

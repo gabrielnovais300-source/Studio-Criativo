@@ -1,29 +1,29 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=55';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=55';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=55';
-import { Montagem, ligarFora } from './podcast-ui.js?v=55';
-import * as PM from './podcast.js?v=55';
-import { toMono, resample } from './audio.js?v=55';
-import * as asr from './asr.js?v=55';
-import * as ui from './ui.js?v=55';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=55';
-import { marcarTextos } from './textos.js?v=55';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=55';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=55';
-import { analisarComQwen } from './qwen.js?v=55';
-import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=55';
-import * as el from './eleven.js?v=55';
-import * as gem from './gemini.js?v=55';
-import { promptRoteiros, lerRoteiros } from './roteiros.js?v=55';
-import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=55';
-import * as PR from './presets.js?v=55';
-import { valorPorMenos } from './mov.js?v=55';
-import { Preview } from './preview.js?v=55';
-import { renderTimeline, setPlayhead } from './timeline.js?v=55';
-import { makeZip } from './zip.js?v=55';
-import { montarProjeto } from './ponte.js?v=55';
-import * as VM from './variacoes.js?v=55';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=56';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=56';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=56';
+import { Montagem, ligarFora } from './podcast-ui.js?v=56';
+import * as PM from './podcast.js?v=56';
+import { toMono, resample } from './audio.js?v=56';
+import * as asr from './asr.js?v=56';
+import * as ui from './ui.js?v=56';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=56';
+import { marcarTextos } from './textos.js?v=56';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=56';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=56';
+import { analisarComQwen } from './qwen.js?v=56';
+import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=56';
+import * as el from './eleven.js?v=56';
+import * as gem from './gemini.js?v=56';
+import { promptRoteiros, lerRoteiros } from './roteiros.js?v=56';
+import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=56';
+import * as PR from './presets.js?v=56';
+import { valorPorMenos } from './mov.js?v=56';
+import { Preview } from './preview.js?v=56';
+import { renderTimeline, setPlayhead } from './timeline.js?v=56';
+import { makeZip } from './zip.js?v=56';
+import { montarProjeto } from './ponte.js?v=56';
+import * as VM from './variacoes.js?v=56';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -2244,7 +2244,7 @@ async function abrirTimeline(pronto, origem) {
     clearTimeout(TL.relogio); TL.relogio = setTimeout(() => { if (!$('tlEspera').hidden) { $('tlMsg').textContent = 'A timeline está demorando para abrir.'; $('tlSub').textContent = 'Se não abrir, volte ao estúdio e tente de novo. O criativo continua pronto para gravar.'; } }, 25000);
     const cw = fr.contentWindow;
     if (TL.viva && cw && cw.__fluxcut) await cw.__fluxcut.receber();
-    else { TL.viva = true; fr.src = 'timeline/index.html?v=55'; }
+    else { TL.viva = true; fr.src = 'timeline/index.html?v=56'; }
   } catch (e) { console.error(e); $('tlMsg').textContent = 'Não consegui montar a timeline.'; $('tlSub').textContent = (e && e.message) || String(e); }
 }
 $('btnTl5').addEventListener('click', e => abrirTimeline(null, e.currentTarget));
@@ -2671,6 +2671,18 @@ function vmTotal() {
     : `Estimativa: cerca de <b>${est.porVoz}</b> vídeo${est.porVoz > 1 ? 's' : ''} por voz dentro da meta de ${Math.round(100 * est.meta)}% de trechos em comum. "Conferir o material" mede de verdade.` + (maxPedido > est.porVoz ? ` <span class="ruim">Você pediu ${maxPedido}.</span>` : '');
   const pronto = !!(S.narration && S.plan.length);
   $('vmSimular').disabled = !pronto || VMS.rodando || !VMS.perfis.size; $('vmIr').disabled = !pronto || !nv || !tot || !VMS.perfis.size || VMS.rodando;
+  // por que o botão está parado: dito com todas as letras, com o atalho para resolver
+  const porque = VMS.rodando ? ''
+    : !S.narration ? 'Para gerar, falta a narração do criativo matriz: <button type="button" data-ir="s1">ir para a Narração</button>.'
+    : !S.videos.length ? 'Para gerar, faltam os vídeos (takes) do criativo matriz: <button type="button" data-ir="s3">ir para Vídeos e takes</button>.'
+    : !S.plan.length ? 'Para gerar, falta montar o criativo matriz: na <button type="button" data-ir="s4">Seleção</button>, clique em "Selecionar os takes". As variações partem dele.'
+    : !VMS.vozes.length && !VMS.escolhidas.size ? 'Para gerar, clique em "Carregar as vozes da conta" (acima) e deixe marcadas as vozes que vão ler o roteiro.'
+    : !VMS.escolhidas.size ? 'Para gerar, marque pelo menos uma voz na lista (ou "Marcar todas as vozes do público").'
+    : !tot ? 'Para gerar, ponha uma quantidade de vídeos maior que zero.'
+    : !VMS.perfis.size ? 'Para gerar, marque pelo menos um perfil de edição.'
+    : vmFonte() === 'vc' && !window.__estudioWeb ? 'Trocar a voz da narração (Voice Changer) só funciona no site. Aqui, escolha "Cada voz lê o roteiro".' : '';
+  $('vmPorque').hidden = !porque; $('vmPorque').innerHTML = porque;
+  if (porque && vmFonte() === 'vc' && !window.__estudioWeb) $('vmIr').disabled = true;
   $('vmIr').textContent = tot ? `Gerar ${tot} vídeo${tot > 1 ? 's' : ''}` : 'Gerar';
   // a linha da pasta vale sempre (antes só aparecia com vozes marcadas e o criativo pronto, e ficava o aviso antigo)
   const pastaTxt = VMS.pasta ? `Pasta: ${VMS.pasta.name}. Os vídeos vão direto para lá.` : 'Sem pasta escolhida, cada vídeo é baixado assim que fica pronto.';
@@ -2868,7 +2880,7 @@ async function vmRodar({ simular = false, so = null } = {}) {
   const nSim = Math.max(vmModoQtd() === 'total' ? 1 : vmPadrao(), ...[...VMS.escolhidas.keys()].map(vmQtdDe));
   const versoesDe = (voz) => vmVersoes(simular ? nSim : vmQtdDe(voz.voice_id));
   const nTotal = vozes.reduce((a, v) => a + versoesDe(v).length, 0);
-  if (!vozes.length || !nTotal) return;
+  if (!vozes.length || !nTotal) { status('vmSt', !vozes.length ? 'Nenhuma voz com vídeo para gerar: marque vozes ou aumente a quantidade.' : 'Nenhum perfil de edição marcado: marque pelo menos um.', 'err'); return; }
   if (!simular && !so && !VMS.pasta && nTotal > 6 && !(await ui.confirmar({ titulo: 'Baixar um por um?', texto: `Sem uma pasta escolhida, os ${nTotal} vídeos serão baixados um por um (o navegador pode pedir permissão para vários downloads). Com uma pasta, eles vão direto para lá e dá para retomar se parar.`, ok: 'Baixar um por um' }))) return;
   pv && pv.pause();
   const matriz = vmFoto(), chaveMatriz = VM.chaveDoAudio(matriz.narration.samples, matriz.narration.sampleRate), produto = $('produto').value.trim() || 'criativo';
@@ -2965,8 +2977,11 @@ function vmMostrarMaterial(n, resumo, media, maior) {
   ];
   $('vmConf').innerHTML = `<b>Conferência do material</b><ul>${linhas.map(l => `<li>${l}</li>`).join('')}</ul>`; $('vmConf').hidden = false;
 }
-$('vmSimular').addEventListener('click', () => vmRodar({ simular: true }).catch(() => {}));
-$('vmIr').addEventListener('click', () => vmRodar().catch(() => {}));
+$('vmSimular').addEventListener('click', () => vmRodar({ simular: true }).catch(vmFalhou));
+// erro antes de começar não some calado: aparece na linha de status
+const vmFalhou = (e) => { VMS.rodando = false; try { vmTotal(); } catch {} status('vmSt', 'Não consegui começar: ' + (el.errorText ? el.errorText(e) : (e && e.message) || e), 'err'); console.error('variações', e); };
+$('vmIr').addEventListener('click', () => vmRodar().catch(vmFalhou));
+$('vmPorque').addEventListener('click', e => { const b = e.target.closest('[data-ir]'); if (b) go(b.dataset.ir); });
 $('vmPausa').addEventListener('click', () => { VMS.pausado = !VMS.pausado; $('vmPausa').textContent = VMS.pausado ? 'Continuar' : 'Pausar'; $('vmPausa').setAttribute('aria-pressed', VMS.pausado ? 'true' : 'false'); if (VMS.pausado) status('vmSt', 'Pausado: termino o vídeo atual e paro.', ''); });
 $('vmParar').addEventListener('click', () => { VMS.cancelado = true; VMS.pausado = false; if (abort) abort.abort(); });
 $('vmRes').addEventListener('click', e => { const b = e.target.closest('[data-refaz]'); if (!b || VMS.rodando) return; const it = VMS.itens.find(x => x.nome === b.dataset.refaz); if (!it || /^Simulação/.test(it.nome)) return; vmRodar({ so: it }).catch(() => {}); });
