@@ -1,30 +1,30 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=67';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=67';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=67';
-import { Montagem, ligarFora } from './podcast-ui.js?v=67';
-import * as PM from './podcast.js?v=67';
-import { toMono, resample } from './audio.js?v=67';
-import * as asr from './asr.js?v=67';
-import * as ui from './ui.js?v=67';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=67';
-import { marcarTextos } from './textos.js?v=67';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=67';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=67';
-import { analisarComQwen } from './qwen.js?v=67';
-import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=67';
-import * as el from './eleven.js?v=67';
-import * as gem from './gemini.js?v=67';
-import * as vox from './voxcpm.js?v=67';
-import { promptRoteiros, lerRoteiros } from './roteiros.js?v=67';
-import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=67';
-import * as PR from './presets.js?v=67';
-import { valorPorMenos } from './mov.js?v=67';
-import { Preview } from './preview.js?v=67';
-import { renderTimeline, setPlayhead } from './timeline.js?v=67';
-import { makeZip, emPartes } from './zip.js?v=67';
-import { montarProjeto } from './ponte.js?v=67';
-import * as VM from './variacoes.js?v=67';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=68';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=68';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=68';
+import { Montagem, ligarFora } from './podcast-ui.js?v=68';
+import * as PM from './podcast.js?v=68';
+import { toMono, resample } from './audio.js?v=68';
+import * as asr from './asr.js?v=68';
+import * as ui from './ui.js?v=68';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=68';
+import { marcarTextos } from './textos.js?v=68';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=68';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=68';
+import { analisarComQwen } from './qwen.js?v=68';
+import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=68';
+import * as el from './eleven.js?v=68';
+import * as gem from './gemini.js?v=68';
+import * as vox from './voxcpm.js?v=68';
+import { promptRoteiros, lerRoteiros } from './roteiros.js?v=68';
+import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=68';
+import * as PR from './presets.js?v=68';
+import { valorPorMenos } from './mov.js?v=68';
+import { Preview } from './preview.js?v=68';
+import { renderTimeline, setPlayhead } from './timeline.js?v=68';
+import { makeZip, emPartes } from './zip.js?v=68';
+import { montarProjeto } from './ponte.js?v=68';
+import * as VM from './variacoes.js?v=68';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -663,17 +663,18 @@ async function receberAudios(todos) {
 // ---------- dois criativos do mesmo produto (C1 e C2) ----------
 // O 2º roteiro fica guardado; depois que o C1 é gravado, o estúdio guarda o vídeo dele, troca a narração pela do
 // 2º roteiro, transcreve, escolhe os takes SEM os trechos que o C1 usou e grava o C2.
-function reiniciarCriativos() { if (!S.prontos.length && S.versao === 'C1') return; S.prontos = []; evitarTrechos(null); setVersao('C1'); renderProntos(); }
+function reiniciarCriativos() { S.fotoC1 = null; if (!S.prontos.length && S.versao === 'C1') return; S.prontos = []; evitarTrechos(null); setVersao('C1'); renderProntos(); }
 // A leva: o 1º áudio é a narração aberta (C1); os outros esperam na fila e viram C2, C3…
-function setFila(itens) { S.fila = itens || []; renderFila(); renderProntos(); try { vmLevaMudou(); } catch {} } // (no começo, as variações ainda não existem)
+function setFila(itens) { S.fila = itens || []; renderFila(); renderProntos(); try { vmLevaMudou(); } catch {} if (S.fila.length && !cortarSil() && !pipeRunning) mostrarLeva(); } // (no começo, as variações ainda não existem)
 function renderFila() {
   const box = $('filaBox'); if (!box) return; const n = 1 + S.fila.length;
   box.hidden = !S.fila.length; if (!S.fila.length) { status('stNarr2', ''); return; }
   $('filaTit').textContent = `${n} criativos nesta leva`;
   if (!S.narrGerada) $('narrDropTxt').textContent = `${n} áudios enviados · trocar`;
   $('filaLista').innerHTML = [`<li><b>C1</b><span>${esc(S.narrOrigem || 'narração aberta')}</span><em class="mute sm">aberta agora</em></li>`]
-    .concat(S.fila.map((it, k) => `<li><b>C${k + 2}</b><span>${esc(it.nome)}${it.transcrito ? ' <small class="mute">· transcrito</small>' : ''}</span><button class="btn sm" type="button" data-fila="${k}" aria-label="Tirar o C${k + 2} da leva">Tirar</button></li>`)).join('');
-  status('stNarr2', `O "Fazer tudo" grava os ${n} criativos em sequência, cada um com os seus takes.`, 'ok');
+    .concat(S.fila.map((it, k) => `<li><b>C${k + 2}</b><span>${esc(it.nome)}${fotoValida(it.foto) ? ' <small class="mute">· transcrito e com os takes encaixados</small>' : it.transcrito ? ' <small class="mute">· transcrito</small>' : ''}</span><button class="btn sm" type="button" data-fila="${k}" aria-label="Tirar o C${k + 2} da leva">Tirar</button></li>`)).join('');
+  status('stNarr2', `Cada áudio é transcrito assim que chega e ganha os próprios takes quando os vídeos estiverem separados. "Gerar os criativos" grava os ${n}.`, 'ok');
+  levaCards();
 }
 $('filaLista').addEventListener('click', e => { const b = e.target.closest('[data-fila]'); if (!b || pipeRunning) return; S.fila.splice(+b.dataset.fila, 1); setFila(S.fila); });
 $('pedacos').addEventListener('change', save);
@@ -708,6 +709,8 @@ function encaixarAuto() {
   clearTimeout(encaixeT);
   encaixeT = setTimeout(async () => {
     try { if (VMS.rodando) return; } catch {}
+    levaCards();
+    if (S.fila.length && !S.prontos.length && !cortarSil() && S.versao === 'C1') { prepararLeva().catch(e => console.warn('leva', e)); return; }
     if (pipeRunning || S.levaRodando || alignBusy || anaBusy || descrevendo || gravandoAgora) return;
     if (!S.narration || !S.blocks.length || S.plan.length || !S.videos.length || !S.videos.every(v => v.shots && v.shots.length)) return;
     try {
@@ -732,15 +735,97 @@ function preTranscreverLeva() {
       if (!S.fila.includes(it)) continue;
       try {
         const n = await buildNarration(it.files, opcoesNarracao(!!it.gerada, it.nome));
-        if (!TRANSC.has(chaveNarr(n))) { status('stNarr2', `Transcrevendo o C${k + 2} (${it.nome}) em segundo plano…`); await transcreverNarr(n); }
+        if (!TRANSC.has(chaveNarr(n))) { status('stNarr2', `Transcrevendo o C${k + 2} (${it.nome}) em segundo plano…`); etapa(k + 1, 'tratada', 'done'); etapa(k + 1, 'legenda', 'work'); await transcreverNarr(n); }
         it.transcrito = true; renderFila();
       } catch (e) { console.warn('transcrição em segundo plano', e); }
     }
     const n = S.fila.filter(it => it.transcrito).length;
     if (n) status('stNarr2', `${n + 1} áudios da leva já transcritos: o criativo seguinte e as variações começam sem esperar a transcrição.`, 'ok');
-  })().finally(() => { preT = null; });
+  })().finally(() => { preT = null; encaixarAuto(); });
   return preT;
 }
+// ---------- A leva de áudios: cada um transcrito e com os próprios takes antes de gravar ----------
+// Ao enviar X áudios, todos são transcritos (o C1 primeiro, os outros em segundo plano). Assim que os vídeos estão
+// separados em takes, o estúdio passa por C1, C2, C3…: legenda + takes de cada um (sem repetir os trechos dos
+// anteriores) e guarda a "foto" de cada criativo. "Gerar os criativos" depois só grava; clicar no cartão abre o criativo.
+let prepLeva = null;
+const vidSig = () => S.videos.map(v => `${v.id}:${(v.shots || []).length}:${(v.shots || []).filter(x => x.claude || x.vis).length}`).join('|') + `|b${S.brinde && S.brinde.tem ? S.brinde.nome || 1 : 0}`;
+const fotoValida = (f) => !!(f && f.sig === vidSig() && f.plan && f.plan.length);
+const levaPronta = () => !!S.fila.length && fotoValida(S.fotoC1) && S.fila.every(it => fotoValida(it.foto));
+function mostrarLeva() {
+  if (pipeRunning) return;
+  serieCards(1 + S.fila.length); $('pipeList').innerHTML = ''; $('pipeTit').textContent = 'Os áudios da leva';
+  $('pipeCancel').textContent = prepLeva ? 'Parar' : 'Fechar'; levaCards();
+}
+function levaCards() { // o estado de cada cartão a partir do que já existe (o que está rodando agora é marcado na hora)
+  if (pipeRunning || !S.fila.length || $('pipe').hidden || SERIE.n !== 1 + S.fila.length) return;
+  const c1 = S.versao === 'C1';
+  const marca = (c, id, ok) => { if (ok) etapa(c, id, 'done'); else if (SERIE.est[c] && SERIE.est[c][id] === 'done') etapa(c, id, ''); };
+  marca(0, 'voz', !!(S.fotoC1 || (c1 && S.narration))); marca(0, 'tratada', !!(S.fotoC1 || (c1 && S.narration)));
+  marca(0, 'legenda', !!(S.fotoC1 || (c1 && S.blocks.length))); marca(0, 'takes', fotoValida(S.fotoC1) || (c1 && S.plan.some(p => p && !p.faltou)));
+  S.fila.forEach((it, k) => { marca(k + 1, 'voz', true); marca(k + 1, 'tratada', !!(it.transcrito || it.foto)); marca(k + 1, 'legenda', !!(it.transcrito || it.foto)); marca(k + 1, 'takes', fotoValida(it.foto)); });
+  const n = 1 + S.fila.length, prontos = [fotoValida(S.fotoC1), ...S.fila.map(it => fotoValida(it.foto))].filter(Boolean).length;
+  if (!prepLeva) status('stPipe', prontos === n ? `Os ${n} áudios estão transcritos e com os takes encaixados. Clique num criativo para conferir; "Gerar os criativos" grava todos.`
+    : !S.videos.length ? 'Transcrevendo os áudios. Os takes de cada um são encaixados assim que os vídeos forem separados.' : 'Transcrevendo os áudios e separando os takes…', prontos === n ? 'ok' : '');
+  $('serieCards').querySelectorAll('.sc').forEach((el2, i) => { const ok = i === 0 ? fotoValida(S.fotoC1) : fotoValida(S.fila[i - 1] && S.fila[i - 1].foto); el2.classList.toggle('abre', ok); el2.classList.toggle('atual', i === criativoAtual()); el2.title = ok ? 'Abrir este criativo para conferir os takes' : ''; });
+}
+function somarTrechos(acc, plan) { for (const p of plan || []) if (p && !p.faltou) { (acc.porVideo[p.videoId] = acc.porVideo[p.videoId] || []).push([p.in, p.out]); acc.shots.push(p.shotId); } return acc; }
+function guardarFotoAtual() { // o criativo aberto guarda as mudanças feitas nele (trocas de take, legenda)
+  if (!S.fila.length || S.prontos.length || !S.plan.length) return;
+  const c = criativoAtual(), f = { ...vmFoto(), sig: vidSig() };
+  if (c === 0) S.fotoC1 = f; else if (S.fila[c - 1]) S.fila[c - 1].foto = f;
+}
+async function prepararLeva() {
+  if (prepLeva) return prepLeva;
+  if (!S.fila.length || cortarSil() || S.versao !== 'C1' || S.prontos.length) return;
+  try { if (VMS.rodando) return; } catch {}
+  if (pipeRunning || alignBusy || anaBusy || descrevendo || gravandoAgora) return; // tenta de novo quando terminar
+  if (!S.narration || !S.blocks.length || !S.videos.length || !S.videos.every(v => v.shots && v.shots.length)) return;
+  if (levaPronta()) { mostrarLeva(); return; }
+  prepLeva = (async () => {
+    S.levaRodando = true; pipeStop = false; mostrarLeva(); $('pipeCancel').textContent = 'Parar';
+    const sig = vidSig(), n = 1 + S.fila.length, usado = { porVideo: {}, shots: [] };
+    const passo = (m) => { status('stPipe', m); };
+    let falhou = '';
+    try {
+      // C1: a narração aberta
+      if (!S.plan.some(p => p && !p.faltou)) { etapa(0, 'takes', 'work'); passo(`C1: encaixando os takes…`); evitarTrechos(null, null); await planBest(); }
+      S.fotoC1 = { ...vmFoto(), sig }; somarTrechos(usado, S.plan); etapa(0, 'takes', 'done'); prog('pPipe', 1 / n);
+      for (let k = 0; k < S.fila.length; k++) {
+        const it = S.fila[k], c = k + 1, v = 'C' + (k + 2);
+        if (fotoValida(it.foto)) { somarTrechos(usado, it.foto.plan); continue; }
+        if (pipeStop) throw new Error('parado');
+        setVersao(v); etapa(c, 'tratada', 'work'); passo(`${v}: lendo e tratando o áudio…`);
+        await carregarAudio(it.files, it.nome, it); etapa(c, 'tratada', 'done');
+        etapa(c, 'legenda', 'work'); passo(`${v}: ${it.transcrito ? 'montando a legenda' : 'transcrevendo'}…`);
+        await alignNow(); it.transcrito = true; etapa(c, 'legenda', 'done');
+        if (pipeStop) throw new Error('parado');
+        etapa(c, 'takes', 'work'); passo(`${v}: encaixando os takes (sem os trechos de C1${k ? ' a C' + (k + 1) : ''})…`);
+        evitarTrechos(usado.porVideo, usado.shots); S.plan = []; S.slots = []; await planBest();
+        if (S.plan.some(p => !p || p.faltou)) { evitarTrechos(null, usado.shots); S.plan = []; S.slots = []; await planBest(); } // faltou imagem: libera os trechos (o take usado segue perdendo pontos)
+        evitarTrechos(null, null);
+        it.foto = { ...vmFoto(), sig }; somarTrechos(usado, S.plan); etapa(c, 'takes', 'done'); prog('pPipe', (c + 1) / n); renderFila();
+      }
+    } catch (e) { falhou = e && e.message === 'parado' ? 'parado' : (e && e.message || String(e)); }
+    finally {
+      // volta para o C1, do jeito que estava
+      try { if (S.versao !== 'C1' && S.fotoC1) { setVersao('C1'); vmVoltar(S.fotoC1, ''); } } catch (e) { console.warn('voltar ao C1', e); }
+      S.levaRodando = false; prepLeva = null; $('pipeCancel').textContent = 'Fechar'; renderFila(); levaCards();
+      if (falhou === 'parado') status('stPipe', 'Parei a preparação. O que já ficou pronto está guardado.', '');
+      else if (falhou) status('stPipe', 'A preparação da leva parou: ' + falhou, 'err');
+      else { const m = `Os ${n} áudios estão transcritos e com os takes encaixados (sem trecho repetido entre eles). Clique num criativo para conferir; "Gerar os criativos" grava todos.`; status('stPipe', m, 'ok'); toast(m, 'ok'); }
+    }
+  })();
+  return prepLeva;
+}
+// clicar no cartão abre aquele criativo (C1, C2…) para conferir e trocar takes antes de gravar
+async function abrirDaLeva(c) {
+  if (prepLeva || pipeRunning || S.prontos.length || c === criativoAtual()) return;
+  const f = c === 0 ? S.fotoC1 : S.fila[c - 1] && S.fila[c - 1].foto; if (!fotoValida(f)) return;
+  guardarFotoAtual(); setVersao('C' + (c + 1)); S.levaRodando = true; try { vmVoltar(f, `Abri o C${c + 1}: ${f.plan.filter(p => p && !p.faltou).length} takes encaixados.`); } finally { S.levaRodando = false; }
+  levaCards(); go('s5', true);
+}
+$('serieCards').addEventListener('click', e => { const sc = e.target.closest('.sc.abre'); if (sc) abrirDaLeva(+sc.dataset.c).catch(err => toast(err.message, 'err')); });
 // ---------- Modelo da série ----------
 // O 1º criativo feito define o padrão dos outros: onde o brinde entra (posição no vídeo) e o ritmo. Nos criativos
 // seguintes (outro áudio, outra voz, outro roteiro) isso é aplicado sozinho, sem perguntar de novo.
@@ -757,6 +842,8 @@ async function abrirProximo(k) {
   const it = S.fila[k]; if (!it) throw new Error('não há mais áudio na leva');
   if (!S.prontos.length) throw new Error('grave o criativo anterior primeiro');
   const u = usadoAteAqui(); evitarTrechos(u.porVideo, u.shots); hist.limpar(); setVersao('C' + (k + 2));
+  if (fotoValida(it.foto)) { vmVoltar(it.foto, ''); it.usouFoto = true; return; } // já transcrito e com os takes encaixados
+  it.usouFoto = false;
   if (S.legModo === 'colar') setLegModo('transcrever'); $('blocos').value = ''; S.blocksManual = false;
   await carregarAudio(it.files, it.nome, it);
 }
@@ -2650,7 +2737,7 @@ async function abrirTimeline(pronto, origem) {
     clearTimeout(TL.relogio); TL.relogio = setTimeout(() => { if (!$('tlEspera').hidden) { $('tlMsg').textContent = 'A timeline está demorando para abrir.'; $('tlSub').textContent = 'Se não abrir, volte ao estúdio e tente de novo. O criativo continua pronto para gravar.'; } }, 25000);
     const cw = fr.contentWindow;
     if (TL.viva && cw && cw.__fluxcut) await cw.__fluxcut.receber();
-    else { TL.viva = true; fr.src = 'timeline/index.html?v=67'; }
+    else { TL.viva = true; fr.src = 'timeline/index.html?v=68'; }
   } catch (e) { console.error(e); $('tlMsg').textContent = 'Não consegui montar a timeline.'; $('tlSub').textContent = (e && e.message) || String(e); }
 }
 $('btnTl5').addEventListener('click', e => abrirTimeline(null, e.currentTarget));
@@ -2780,9 +2867,12 @@ async function fazerTudo() {
   const needGen = !S.narration && !S.narrFiles;
   if (needGen) { toast('Envie o áudio da narração na etapa 1.', 'err'); go('s1', true); return; }
   if (!S.videos.length && !vidFilesSel.length) { toast('Envie os vídeos crus na etapa 3.', 'err'); go('s3', true); return; }
+  if (prepLeva) { status('stPipe', 'Terminando de encaixar os takes dos áudios…'); await prepLeva; }
+  if (S.fila.length && !S.prontos.length && S.versao !== 'C1' && S.fotoC1) { guardarFotoAtual(); setVersao('C1'); vmVoltar(S.fotoC1, ''); }
   pipeRunning = true; pipeStop = false; $('btnAll').disabled = true; $('btnSerie').disabled = true; $('btnTudoUp').disabled = true; $('pipeCancel').textContent = 'Parar';
-  serieCards(1 + S.fila.length);
+  $('pipeTit').textContent = 'Fazendo tudo de uma vez'; serieCards(1 + S.fila.length);
   if (S.narration) { etapa(0, 'voz', 'done'); etapa(0, 'tratada', 'done'); if (S.words) etapa(0, 'legenda', 'done'); }
+  S.fila.forEach((it, k) => { if (it.transcrito || it.foto) { etapa(k + 1, 'voz', 'done'); etapa(k + 1, 'tratada', 'done'); etapa(k + 1, 'legenda', 'done'); } if (fotoValida(it.foto)) etapa(k + 1, 'takes', 'done'); });
   const dois = S.fila.length > 0 && S.versao === 'C1';
   const C2P = S.fila.flatMap((it, k) => { const v = 'C' + (k + 2); return [[`x${k}voz`, `${v} · Narração`], [`x${k}srt`, `${v} · Legenda`], [`x${k}plano`, `${v} · Takes selecionados (sem os já usados)`], [`x${k}grav`, `${v} · Vídeo final`]]; });
   const LISTA = dois ? PIPE.map(([id, n]) => [id, ['srt', 'plano', 'grav'].includes(id) ? 'C1 · ' + n : n]).concat(C2P) : PIPE;
@@ -2797,13 +2887,13 @@ async function fazerTudo() {
       try { await descrever(); } catch (e) { if (e && e.code === 'cancelled') throw e; }
       if (!S.videos.some(v => v.shots.some(s => s.vis || s.claude))) return 'falhou';
     },
-    plano: async () => { await planBest(); },
+    plano: async () => { if (S.fila.length && S.plan.some(p => p && !p.faltou) && (fotoValida(S.fotoC1) || S.plan.every(p => p && !p.faltou))) return 'skip'; await planBest(); },
     grav: async () => { if (!encOk) throw new Error('este navegador não grava vídeo'); await renderNow(); },
   };
   if (dois) { S.repPor = {}; S.fila.forEach((it, k) => {
     stages[`x${k}voz`] = async () => { await guardarCriativo(); await abrirProximo(k); };
-    stages[`x${k}srt`] = async () => { await alignNow(); };
-    stages[`x${k}plano`] = async () => { await planProximo(); };
+    stages[`x${k}srt`] = async () => { if (it.usouFoto && S.blocks.length && S.words) return 'skip'; await alignNow(); };
+    stages[`x${k}plano`] = async () => { if (it.usouFoto && S.plan.some(p => p && !p.faltou)) return 'skip'; await planProximo(); };
     stages[`x${k}grav`] = async () => { await renderNow(); await guardarCriativo(); }; }); }
   let i = 0, semAnalise = false;
   try {
@@ -2827,7 +2917,7 @@ async function fazerTudo() {
     const map = { voz: 's1', srt: 's2', vid: 's3', desc: 's3', plano: 's4', grav: 's6' }; const et = id && (map[id] || map[id.replace(/^x\d+/, '')]); if (et && e.message !== 'parado') go(et, false);
   } finally { pipeRunning = false; $('btnAll').disabled = false; $('btnSerie').disabled = false; $('btnTudoUp').disabled = false; $('pipeCancel').textContent = 'Fechar'; renderProntos(); }
 }
-$('pipeCancel').addEventListener('click', () => { pipeStop = true; abort && abort.abort(); if (!pipeRunning) $('pipe').hidden = true; });
+$('pipeCancel').addEventListener('click', () => { pipeStop = true; if (prepLeva) return; abort && abort.abort(); if (!pipeRunning) $('pipe').hidden = true; });
 
 // ---------- padrão ----------
 let padraoDone = false;
@@ -3240,7 +3330,7 @@ $('vmZip').addEventListener('click', () => { if (!VMS.rodando) vmBaixarZip(); })
 
 // estado da matriz (para voltar a ele no fim)
 function vmFoto() {
-  return { rotDoCriativo: S.rotDoCriativo, narration: S.narration, narrFiles: S.narrFiles, narrOrigem: S.narrOrigem, narrGerada: S.narrGerada, words: S.words, transcript: S.transcript, transcriptFix: S.transcriptFix, blocks: S.blocks, blocksManual: S.blocksManual, legSrc: S.legSrc,
+  return { vozId: S.vozId, vozNome: S.vozNome, rotDoCriativo: S.rotDoCriativo, narration: S.narration, narrFiles: S.narrFiles, narrOrigem: S.narrOrigem, narrGerada: S.narrGerada, words: S.words, transcript: S.transcript, transcriptFix: S.transcriptFix, blocks: S.blocks, blocksManual: S.blocksManual, legSrc: S.legSrc,
     legModo: S.legModo, blocosTxt: $('blocos').value, slots: S.slots, plan: S.plan, render: S.render, music: S.music, musicFile: S.musicFile, pausas: S.pausasTiradas,
     ui: { legenda: segVal('legenda'), paleta: segVal('paleta'), enquadrar: segVal('enquadrar'), moldura: $('moldura').checked, ritmo: $('ritmo').value, descQuando: $('descQuando').value, corPers: $('corPers').value, ...Object.fromEntries(VIS_CAMPOS.map(k => [k, $(k).value])) } };
 }
@@ -3251,14 +3341,15 @@ function vmAplicarUi(u) {
   if (u.corPers) $('corPers').value = u.corPers; for (const k of VIS_CAMPOS) if (u[k] != null) $(k).value = u[k];
   try { acabamentoUi(); } catch {}
 }
-function vmVoltar(f) {
+function vmVoltar(f, msg = 'Voltei para o criativo matriz.') {
+  if (f.vozId !== undefined) { S.vozId = f.vozId; S.vozNome = f.vozNome; }
   Object.assign(S, { rotDoCriativo: f.rotDoCriativo, narration: f.narration, narrFiles: f.narrFiles, narrOrigem: f.narrOrigem, narrGerada: f.narrGerada, words: f.words, transcript: f.transcript, transcriptFix: f.transcriptFix, blocks: f.blocks, blocksManual: f.blocksManual, legSrc: f.legSrc,
     slots: f.slots, plan: f.plan, music: f.music, musicFile: f.musicFile, pausasTiradas: f.pausas });
   setLegModo(f.legModo); $('blocos').value = f.blocosTxt; vmAplicarUi(f.ui); evitarTrechos(null, null);
   narracaoPronta(S.narrOrigem, S.narrGerada, true); S.words = f.words; S.transcript = f.transcript; S.blocks = f.blocks; S.slots = f.slots; S.plan = f.plan;
   try { renderSrtTable(); } catch {}
   stepState('s2', 'done');
-  afterPlan('Voltei para o criativo matriz.');
+  afterPlan(msg);
   S.render = f.render; if (S.render) $('outVideo').src = S.render.url;
   refreshButtons(); drawTimeline();
 }
