@@ -63,7 +63,9 @@ async function call(tool, input) {
 // vozes da conta. No site: todas (as suas, as prontas e as salvas da biblioteca), com idioma e sotaque; pelo
 // conector: as da biblioteca em português do Brasil. pt = fala português de origem (as outras falam com sotaque).
 const falaPt = (v) => /(^|[\s,-])(pt|pt-br|portugu[eê]s|portuguese|brazil|brasil|brazilian)([\s,-]|$)/i.test([v.language, v.accent].join(' ')) || /portugu|brasil|brazil/i.test(v.desc || '');
+export const TESTE = {}; // ganchos dos testes automáticos (sem efeito no uso normal)
 export async function listVoices({ gender, search } = {}) {
+  if (TESTE.listVoices) return TESTE.listVoices({ gender, search });
   if (WEB()) {
     const r = await WEB().api('eleven', { acao: 'vozes', gender, search });
     return (r.voices || []).map(v => { const o = { voice_id: String(v.voice_id), name: String(v.name || v.voice_id), desc: String(v.description || ''), gender: String(v.gender || ''), accent: String(v.accent || ''), language: String(v.language || ''), category: String(v.category || '') }; o.pt = falaPt(o); return o; });
@@ -124,6 +126,7 @@ export async function fetchGeneration(flow_id, generation_id, onStep = () => {})
 
 // Gera a narração e traz o áudio. Chame uma vez por clique: cada chamada gasta créditos.
 export async function generate({ text, voice_id, model_id = 'eleven_v4', flow_id }, onStep = () => {}) {
+  if (TESTE.generate) return TESTE.generate({ text, voice_id, model_id, flow_id }, onStep);
   onStep('Pedindo a narração ao ElevenLabs…', 0.03);
   if (WEB()) {
     const t0 = Date.now(); const tick = setInterval(() => onStep(`Gerando a voz… ${Math.round((Date.now() - t0) / 1000)} s`, Math.min(0.85, 0.05 + (Date.now() - t0) / 60000)), 1000);

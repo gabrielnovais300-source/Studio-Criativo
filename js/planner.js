@@ -3,7 +3,7 @@
 // Regras tiradas dos criativos de referência (ver "Padrão"): take ~1–1,6 s, corte em início de palavra,
 // o take que ilustra uma palavra-chave entra no começo do bloco que a contém (0–0,35 s antes dela),
 // gancho com o plano mais forte, CTA com o produto de frente.
-import { categoriasDaFala } from './text.js?v=65';
+import { categoriasDaFala } from './text.js?v=66';
 
 export const TAGS = {
   corpo_inteiro: 'corpo inteiro', meio_corpo: 'meio corpo', close_tecido: 'close no tecido', mao_no_tecido: 'mão no tecido',
@@ -164,8 +164,11 @@ export function segmentSlots(blocks, audioDur, ritmoKey = 'mov', videos = null, 
   }
   const best = new Array(n + 1).fill(Infinity), prev = new Array(n + 1).fill(-1);
   best[0] = 0;
+  // janela de até 6 s por take; se um bloco sozinho passar disso (legenda colada sem tempo das palavras), aceita
+  for (const janela of [6, Infinity]) {
+  if (janela === Infinity) { if (best[n] < Infinity) break; best.fill(Infinity); prev.fill(-1); best[0] = 0; }
   for (let j = 0; j < n; j++) {
-    for (let i = j; i >= 0 && S[j + 1] - S[i] <= 6; i--) {
+    for (let i = j; i >= 0 && S[j + 1] - S[i] <= janela; i--) {
       if (best[i] === Infinity) continue;
       const D = S[j + 1] - S[i];
       const first = i === 0, last = j === n - 1;
@@ -191,8 +194,9 @@ export function segmentSlots(blocks, audioDur, ritmoKey = 'mov', videos = null, 
       if (best[i] + c < best[j + 1]) { best[j + 1] = best[i] + c; prev[j + 1] = i; }
     }
   }
+  }
   const ranges = [];
-  for (let j = n; j > 0; j = prev[j]) ranges.push([prev[j], j - 1]);
+  for (let j = n; j > 0; j = prev[j]) { if (prev[j] < 0) { ranges.push([0, j - 1]); break; } ranges.push([prev[j], j - 1]); }
   return ranges.reverse().map(([i, j], k) => makeSlot(k, i, j, blocks, S, cats, H));
 }
 

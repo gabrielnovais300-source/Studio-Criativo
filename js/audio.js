@@ -306,6 +306,33 @@ export function normalizeVoice(x, sr, targetDb = -16) {
   return out;
 }
 
+// Tratamento da voz (como num estúdio): corte de graves abaixo de 80 Hz (ruído de sala, sopro), um leve brilho de
+// presença em 3 kHz (+2 dB, a voz fica mais clara por cima da música) e uma compressão suave (3:1 acima de -20 dB),
+// depois o volume volta ao padrão. Tudo com filtros biquad (RBJ) e ganho por envelope — sem artefatos audíveis.
+function biquad(x, sr, tipo, f0, Q, dbGain = 0) {
+  const A = Math.pow(10, dbGain / 40), w0 = 2 * Math.PI * f0 / sr, cw = Math.cos(w0), sw = Math.sin(w0), al = sw / (2 * Q);
+  let b0, b1, b2, a0, a1, a2;
+  if (tipo === 'highpass') { b0 = (1 + cw) / 2; b1 = -(1 + cw); b2 = (1 + cw) / 2; a0 = 1 + al; a1 = -2 * cw; a2 = 1 - al; }
+  else { b0 = 1 + al * A; b1 = -2 * cw; b2 = 1 - al * A; a0 = 1 + al / A; a1 = -2 * cw; a2 = 1 - al / A; } // peaking
+  b0 /= a0; b1 /= a0; b2 /= a0; a1 /= a0; a2 /= a0;
+  const y = new Float32Array(x.length); let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  for (let i = 0; i < x.length; i++) { const v = x[i]; const o = b0 * v + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = v; y2 = y1; y1 = o; y[i] = o; }
+  return y;
+}
+export function tratarVoz(x, sr) {
+  let y = biquad(x, sr, 'highpass', 80, 0.707);
+  y = biquad(y, sr, 'peaking', 3000, 1.0, 2);
+  // compressão suave: envelope RMS (ataque 5 ms, soltura 120 ms), 3:1 acima de -20 dBFS
+  const aA = Math.exp(-1 / (0.005 * sr)), aR = Math.exp(-1 / (0.12 * sr)), lim = -20, razao = 3;
+  let env = 0; const out = new Float32Array(y.length);
+  for (let i = 0; i < y.length; i++) {
+    const v = y[i] * y[i]; env = v > env ? aA * env + (1 - aA) * v : aR * env + (1 - aR) * v;
+    const db = 10 * Math.log10(env + 1e-12);
+    const red = db > lim ? (db - lim) * (1 - 1 / razao) : 0;
+    out[i] = y[i] * Math.pow(10, -red / 20);
+  }
+  return out;
+}
 export function peaks(x, n) {
   const out = new Float32Array(n), step = x.length / n;
   for (let i = 0; i < n; i++) {
@@ -338,6 +365,7 @@ export async function buildNarration(files, opts, onStep = () => {}) {
     const info = {}; x = compactPauses(x, SR, { minSilenceMs: opts.pausaMinMs ?? 150, keepMs: opts.respiroMs ?? 80, atropeloMs: opts.atropeloMs ?? null, info }); const m1 = medirPausas(x, SR, opts.pausaMinMs ?? 150);
     pausas = { n: Math.max(m0.n, info.cortes || 0), ar: info.ar || 0, atropelo: opts.atropeloMs ?? null, seg: +((antes - x.length) / SR).toFixed(2), sobraram: m1.n, maior: m1.maior }; }
   if (opts.velocidade && Math.abs(opts.velocidade - 1) > 0.005) { onStep('Ajustando velocidade sem mudar o tom…'); await new Promise(r => setTimeout(r, 0)); x = timeStretch(x, SR, opts.velocidade); }
+  if (opts.tratar) { onStep('Tratando a voz (graves, presença, compressão)…'); await new Promise(r => setTimeout(r, 0)); x = tratarVoz(x, SR); }
   if (opts.normalizar !== false) x = normalizeVoice(x, SR, -16);
-  return { samples: x, sampleRate: SR, duration: x.length / SR, pausas };
+  return { samples: x, sampleRate: SR, duration: x.length / SR, pausas, tratada: !!opts.tratar };
 }

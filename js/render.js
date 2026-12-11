@@ -2,11 +2,11 @@
 // Cada take toca o trecho escolhido do vídeo cru, recortado pra 9:16; por cima, legenda e selos
 // opcionais no estilo dos criativos; por baixo, narração (+ música opcional, mais baixa).
 import { Muxer, ArrayBufferTarget } from '../vendor/mp4-muxer.mjs';
-import { openVideo, seek } from './video.js?v=65';
-import { matchTokens } from './text.js?v=65';
-import { textosNoTrecho, semTexto, cobrirLetreiros } from './textos.js?v=65';
-import { drawCaptionMov, stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov, MOV_POS } from './mov.js?v=65';
-import { CORES, paletaDe, legendaNova, ehLegendaNova, legendaPorPalavra, selosNovos, movimentoDoSelo, FONTES_NOVAS, precoNum, partesDoPreco } from './presets.js?v=65';
+import { openVideo, seek } from './video.js?v=66';
+import { matchTokens } from './text.js?v=66';
+import { textosNoTrecho, semTexto, cobrirLetreiros } from './textos.js?v=66';
+import { drawCaptionMov, stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov, MOV_POS } from './mov.js?v=66';
+import { CORES, paletaDe, legendaNova, ehLegendaNova, legendaPorPalavra, selosNovos, movimentoDoSelo, FONTES_NOVAS, precoNum, partesDoPreco } from './presets.js?v=66';
 
 export const W = 1080, H = 1920;
 export const PALETAS = CORES; // rosa, verde e preto medidos nos modelos + as cores novas (presets.js); 'pers' = cor própria (paletaDe)
@@ -479,9 +479,31 @@ export async function renderVideo(o) {
   const els = new Map();
   const getEl = async (vid) => { if (!els.has(vid.id)) els.set(vid.id, await openVideo(vid.file)); return els.get(vid.id); };
   let fi = 0;
+  // Fade entre os takes (padrão 0,2 s): o take seguinte aparece por cima do atual, sobreposto, nos últimos quadros
+  // do atual. Os primeiros quadros do take seguinte são capturados antes (busca quadro a quadro) e desenhados com
+  // a opacidade subindo; depois o take seguinte continua de onde esses quadros pararam.
+  const F = o.fade > 0 ? Math.max(1, Math.round(o.fade * fps)) : 0;
+  const pool = []; for (let i = 0; i < F; i++) { const c = document.createElement('canvas'); c.width = W; c.height = H; pool.push({ c, g: c.getContext('2d', { alpha: false }) }); }
+  let mistura = null; // quadros do próximo take, para o fade do take atual
+  const capturarInicio = async (k) => {
+    if (!F || k >= slots.length) return null;
+    const p = plan[k]; if (!p || p.faltou) return null;
+    const vid = videos.find(v => v.id === p.videoId && v.file); if (!vid) return null;
+    try {
+      const v = await getEl(vid); const crop = framingFor(vid, (vid.shots || []).find(x => x.id === p.shotId), o.stickers, p);
+      v.pause();
+      // busca de 2 em 2 quadros (o quadro do meio repete): metade das buscas, movimento ainda contínuo no fade
+      const passo = F >= 4 ? 2 : 1;
+      for (let i = 0; i < F; i++) { if (i % passo === 0) { await seek(v, p.in + i / fps); drawVideoLayer(pool[i].g, v, crop, o.stickers); } else pool[i].g.drawImage(pool[i - 1].c, 0, 0); }
+      return { n: F };
+    } catch { return null; }
+  };
   const emit = async (v, crop) => {
     if (encErr) throw encErr;
     drawVideoLayer(g, v, crop, o.stickers);
+    if (mistura && mistura.i < mistura.n) { // últimos quadros do take: o próximo entra por cima, sobreposto
+      const u = (mistura.i + 1) / (mistura.n + 1); g.save(); g.globalAlpha = 0.5 - 0.5 * Math.cos(Math.PI * u); g.drawImage(pool[mistura.i].c, 0, 0); g.restore(); mistura.i++;
+    }
     overlay(fi / fps);
     const frame = new VideoFrame(canvas, { timestamp: Math.round(fi * 1e6 / fps), duration: Math.round(1e6 / fps) });
     venc.encode(frame, { keyFrame: fi % (fps * 2) === 0 }); frame.close();
@@ -497,22 +519,28 @@ export async function renderVideo(o) {
       const fEnd = k === slots.length - 1 ? nFrames : Math.round(s.t1 * fps);
       const need = fEnd - fi; if (need <= 0) continue;
       const vid = p && !p.faltou ? videos.find(v => v.id === p.videoId && v.file) : null;
+      // o take anterior terminou com o fade para este: este começa de onde os quadros do fade pararam
+      const off = mistura && mistura.i >= mistura.n ? mistura.n : 0; mistura = null;
+      // quadros iniciais do PRÓXIMO take, para o fade no fim deste (antes de tocar este, para não mexer no elemento)
+      const prox = need > F + 2 ? await capturarInicio(k + 1) : null;
+      const armarFade = () => { if (prox) mistura = { n: prox.n, i: 0 }; };
       // take sem vídeo: segura o último quadro bom (nunca para a gravação)
-      if (!vid) { while (fi < fEnd) await emit(ultimoOk ? ultimoOk.v : null, ultimoOk && ultimoOk.crop); continue; }
+      if (!vid) { while (fi < fEnd) { if (prox && fi === fEnd - prox.n) armarFade(); await emit(ultimoOk ? ultimoOk.v : null, ultimoOk && ultimoOk.crop); } continue; }
       const fi0 = fi;
       try {
       const v = await getEl(vid); const crop = framingFor(vid, (vid.shots || []).find(x => x.id === p.shotId), o.stickers, p);
-      await seek(v, p.in);
+      await seek(v, p.in + off / fps);
       if ('requestVideoFrameCallback' in v) {
         let emitted = 0;
-        const fim = p.in + need / fps; // ponto de saída do take no vídeo cru
+        const fim = p.in + (off + need) / fps; // ponto de saída do take no vídeo cru
         // termina o take buscando quadro a quadro (lento, só quando o navegador pulou quadros ou travou)
         let fdSrc = 1 / 30, ultBusca = -1;
         const porBusca = async () => {
           v.pause();
           for (; emitted < need; emitted++) {
-            const t = p.in + emitted / fps;
+            const t = p.in + (off + emitted) / fps;
             if (ultBusca < 0 || t < ultBusca || t - ultBusca >= fdSrc * 0.95) { await seek(v, t); ultBusca = t; }
+            if (prox && emitted === need - prox.n) armarFade();
             await emit(v, crop);
           }
         };
@@ -525,12 +553,12 @@ export async function renderVideo(o) {
             try {
               if (lastMt >= 0 && mediaTime - lastMt > 0.008 && mediaTime - lastMt < fdSrc) fdSrc = mediaTime - lastMt;
               lastMt = mediaTime;
-              if (emitted < need && p.in + emitted / fps <= mediaTime + 0.5 / fps) {
+              if (emitted < need && p.in + (off + emitted) / fps <= mediaTime + 0.5 / fps) {
                 // Congela o vídeo enquanto grava os quadros deste instante. Se ele seguisse tocando, o quadro
                 // desenhado seria um mais adiante — e no fim do take entraria a cena seguinte do vídeo cru.
                 v.pause();
                 if (mediaTime > fim + 0.05) await porBusca(); // passou do ponto de saída: nunca mostra o que vem depois
-                else while (emitted < need && p.in + emitted / fps <= mediaTime + 0.5 / fps) { await emit(v, crop); emitted++; }
+                else while (emitted < need && p.in + (off + emitted) / fps <= mediaTime + 0.5 / fps) { if (prox && emitted === need - prox.n) armarFade(); await emit(v, crop); emitted++; }
                 while (venc.encodeQueueSize > 12) await new Promise(r => setTimeout(r, 4));
               }
             } catch (e) { fail(e); return; } finally { busy = false; }
@@ -546,15 +574,15 @@ export async function renderVideo(o) {
           v.playbackRate = 1; // 2× deixa ~19% dos quadros fora do lugar e ganha só ~20%: fica em 1×
           v.play().catch(fail);
         });
-        while (emitted < need) { await emit(v, crop); emitted++; } // segura o último quadro se faltou
+        while (emitted < need) { if (prox && emitted === need - prox.n) armarFade(); await emit(v, crop); emitted++; } // segura o último quadro se faltou
       } else {
-        for (let i = 0; i < need; i++) { await seek(v, p.in + i / fps); await emit(v, crop); }
+        for (let i = 0; i < need; i++) { await seek(v, p.in + (off + i) / fps); if (prox && i === need - prox.n) armarFade(); await emit(v, crop); }
       }
       ultimoOk = { v, crop };
       } catch (e) {
         if ((signal && signal.aborted) || e === encErr) throw e;
         // o vídeo deste take não abriu/travou: completa o tempo dele com o último quadro bom e segue gravando
-        falhas.push(k + 1);
+        falhas.push(k + 1); mistura = null;
         while (fi < Math.max(fEnd, fi0)) await emit(ultimoOk ? ultimoOk.v : null, ultimoOk && ultimoOk.crop);
       }
     }
