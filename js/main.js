@@ -1,30 +1,30 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=66';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=66';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=66';
-import { Montagem, ligarFora } from './podcast-ui.js?v=66';
-import * as PM from './podcast.js?v=66';
-import { toMono, resample } from './audio.js?v=66';
-import * as asr from './asr.js?v=66';
-import * as ui from './ui.js?v=66';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=66';
-import { marcarTextos } from './textos.js?v=66';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=66';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=66';
-import { analisarComQwen } from './qwen.js?v=66';
-import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=66';
-import * as el from './eleven.js?v=66';
-import * as gem from './gemini.js?v=66';
-import * as vox from './voxcpm.js?v=66';
-import { promptRoteiros, lerRoteiros } from './roteiros.js?v=66';
-import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=66';
-import * as PR from './presets.js?v=66';
-import { valorPorMenos } from './mov.js?v=66';
-import { Preview } from './preview.js?v=66';
-import { renderTimeline, setPlayhead } from './timeline.js?v=66';
-import { makeZip, emPartes } from './zip.js?v=66';
-import { montarProjeto } from './ponte.js?v=66';
-import * as VM from './variacoes.js?v=66';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=67';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=67';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=67';
+import { Montagem, ligarFora } from './podcast-ui.js?v=67';
+import * as PM from './podcast.js?v=67';
+import { toMono, resample } from './audio.js?v=67';
+import * as asr from './asr.js?v=67';
+import * as ui from './ui.js?v=67';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=67';
+import { marcarTextos } from './textos.js?v=67';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=67';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=67';
+import { analisarComQwen } from './qwen.js?v=67';
+import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=67';
+import * as el from './eleven.js?v=67';
+import * as gem from './gemini.js?v=67';
+import * as vox from './voxcpm.js?v=67';
+import { promptRoteiros, lerRoteiros } from './roteiros.js?v=67';
+import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=67';
+import * as PR from './presets.js?v=67';
+import { valorPorMenos } from './mov.js?v=67';
+import { Preview } from './preview.js?v=67';
+import { renderTimeline, setPlayhead } from './timeline.js?v=67';
+import { makeZip, emPartes } from './zip.js?v=67';
+import { montarProjeto } from './ponte.js?v=67';
+import * as VM from './variacoes.js?v=67';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -121,7 +121,7 @@ const FIELDS = ['produto', 'roteiro', 'rtBrief', 'gTag', 'maxChars', 'advMs', 'p
 const manual = new Set(); // ajustes que a pessoa fez à mão (não sobrescrevo)
 function save() {
   try {
-    const o = { migr10: true, migr31: true, migr36: true, migr40: true, migr57: true, fadeTakes: $('fadeTakes').checked, tratarVoz: $('tratarVoz').checked, brinde: S.brinde ? { tem: S.brinde.tem, nome: S.brinde.nome, modo: S.brinde.modo } : null, tirarPausas: $('tirarPausas').checked, usarQwen: $('usarQwen').checked, pedacos: $('pedacos').checked, roteiros: S.roteiros || [], rotExtras: S.rotExtras || [], rotVozes: S.rotVozes || [], gSexo: S.gSexo || 'F', legModo: S.legModo, blocosColados: S.legModo === 'colar' ? $('blocos').value : '', publico: S.publico, versao: S.versao, legenda: segVal('legenda'), paleta: segVal('paleta'), quemAnalisa: segVal('quemAnalisa'), enquadrar: segVal('enquadrar'), cortarSil: $('cortarSil').checked, modeloAsr: $('modeloAsr').value, motorVoz: S.motorVoz || 'gemini', gVoz: $('gVoz') ? $('gVoz').value : '', gModelo: $('gModelo') ? $('gModelo').value : '', gEstilo: $('gEstilo') ? $('gEstilo').value : '', compactar: $('compactar').checked, cta: $('cta').checked, descOn: $('descOn').checked, moldura: $('moldura').checked, autoTag: $('autoTag').checked, voz: $('voz').value, tab: narrTab, manual: [...manual], lastGen: S.lastGen };
+    const o = { migr10: true, migr31: true, migr36: true, migr40: true, migr57: true, fadeTakes: $('fadeTakes').checked, tratarVoz: $('tratarVoz').checked, brinde: S.brinde ? { tem: S.brinde.tem, nome: S.brinde.nome, modo: S.brinde.modo } : null, tirarPausas: $('tirarPausas').checked, usarQwen: $('usarQwen').checked, pedacos: $('pedacos').checked, roteiros: S.roteiros || [], rotExtras: S.rotExtras || [], rotVozes: S.rotVozes || [], gSexo: S.gSexo || 'F', legModo: S.legModo, blocosColados: S.legModo === 'colar' ? $('blocos').value : '', publico: S.publico, publicoManual: !!S.publicoManual, versao: S.versao, legenda: segVal('legenda'), paleta: segVal('paleta'), quemAnalisa: segVal('quemAnalisa'), enquadrar: segVal('enquadrar'), cortarSil: $('cortarSil').checked, modeloAsr: $('modeloAsr').value, motorVoz: S.motorVoz || 'gemini', gVoz: $('gVoz') ? $('gVoz').value : '', gModelo: $('gModelo') ? $('gModelo').value : '', gEstilo: $('gEstilo') ? $('gEstilo').value : '', compactar: $('compactar').checked, cta: $('cta').checked, descOn: $('descOn').checked, moldura: $('moldura').checked, autoTag: $('autoTag').checked, voz: $('voz').value, tab: narrTab, manual: [...manual], lastGen: S.lastGen };
     for (const f of FIELDS) o[f] = $(f).value;
     localStorage.setItem('estudio-v3', JSON.stringify(o));
   } catch {}
@@ -185,12 +185,29 @@ function setPublico(v, user) {
   S.publico = v; segSet('publico', v); document.documentElement.classList.toggle('masc', v === 'H');
   marcarPessoaOposta(); if (S.videos.length) renderVideos();
   if (!manual.has('paleta')) segSet('paleta', v === 'H' ? 'verde' : 'rosa');
-  fillVoices(); if (typeof fillGVoz === "function") fillGVoz(); updateProj();
+  vozesDoProduto(); updateProj();
   if (user && S.blocks.length && S.slots.length) toast('Público mudou: faça a seleção de novo para os takes respeitarem o público.', '');
   drawWave(); schedulePreview();
   segSet('publicoVis', v); try { renderVisuais(); vmPublicoMudou(); } catch {} // (no começo, as variações ainda não existem)
 }
 segInit('publico', (v, user) => setPublico(v, user));
+segInit('publicoNarr', (v, user) => { if (user) S.publicoManual = true; setPublico(v, user); save(); });
+// produto masculino = só vozes masculinas (Gemini, ElevenLabs, VoxCPM, roteiros extras e variações); feminino = só femininas
+function vozesDoProduto() {
+  const h = S.publico === 'H', sx = h ? 'M' : 'F', gen = h ? 'male' : 'female';
+  S.gSexo = sx; segSet('gSexo', sx); segSet('publicoNarr', S.publico);
+  $('pubNarrNota').textContent = `Só vozes ${h ? 'masculinas' : 'femininas'} na geração dos áudios.`;
+  if ($('vmSexoNota')) $('vmSexoNota').textContent = `(só ${h ? 'masculinas' : 'femininas'}: o produto é ${h ? 'masculino' : 'feminino'})`;
+  // vozes do outro sexo saem: as buscadas no ElevenLabs para o outro público e as dos roteiros extras
+  if (extraGenero && extraGenero !== gen) { extraVoices = []; extraGenero = ''; vozesBuscadas = false; }
+  S.rotVozes = (S.rotVozes || []).map((id, k) => gem.VOZES.some(x => x.id === id && x.sexo === sx) ? id : '');
+  fillVoices(); if (typeof fillGVoz === 'function') fillGVoz();
+  if (S.rotVozes.some(x => !x) && (S.rotExtras || []).length) distribuirVozes();
+  // VoxCPM (criar voz): a descrição de exemplo acompanha o produto; a padrão do outro sexo é trocada
+  const vc = $('voxCtrl'); if (vc) { vc.placeholder = vc.dataset[h ? 'phM' : 'phF'] || vc.placeholder; if (vc.value.trim() === VOX_DESC[h ? 'F' : 'M']) vc.value = VOX_DESC[sx]; }
+  if (S.motorVoz === 'eleven' && elevenOk && !extraVoices.length && (S.rotExtras || []).length) carregarVozesSePrecisar();
+}
+const VOX_DESC = { F: 'mulher jovem, voz animada e clara, fala rápido com entusiasmo de vendedora', M: 'homem adulto, voz grave e firme, fala rápido com energia de vendedor' };
 segInit('publicoVis', (v, user) => { if (user) S.publicoManual = true; setPublico(v, user); });
 function setVersao(v) {
   S.versao = v; segSet('versaoSeg', v);
@@ -215,10 +232,10 @@ function setTab(t) {
 $('tabGen').addEventListener('click', () => setTab('gen')); $('tabUp').addEventListener('click', () => setTab('up'));
 $('tabGen').parentElement.addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { const n = narrTab === 'gen' ? 'up' : 'gen'; setTab(n); $(n === 'gen' ? 'tabGen' : 'tabUp').focus(); } });
 $('modelo').innerHTML = el.MODELOS.map(m => `<option value="${m.id}">${esc(m.nome)}</option>`).join('');
-let extraVoices = [];
+let extraVoices = [], extraGenero = '';
 function fillVoices(keep) {
-  const def = el.VOZES_PADRAO[S.publico], other = el.VOZES_PADRAO[S.publico === 'H' ? 'M' : 'H'];
-  const list = [def, ...extraVoices.filter(v => v.voice_id !== def.voice_id && v.voice_id !== other.voice_id), other];
+  const def = el.VOZES_PADRAO[S.publico], other = el.VOZES_PADRAO[S.publico === 'H' ? 'M' : 'H'], gen = S.publico === 'H' ? 'male' : 'female';
+  const list = [def, ...extraVoices.filter(v => v.voice_id !== def.voice_id && v.voice_id !== other.voice_id && (!v.gender || v.gender === gen))];
   const cur = keep || $('voz').value;
   $('voz').innerHTML = list.map((v, i) => `<option value="${esc(v.voice_id)}">${esc(v.name)}${i === 0 ? ' (padrão)' : ''}</option>`).join('');
   $('voz').value = keep && list.some(v => v.voice_id === cur) ? cur : def.voice_id;
@@ -230,7 +247,7 @@ function rotStats() {
 $('roteiro').addEventListener('input', rotStats);
 $('btnVozes').addEventListener('click', async () => {
   $('btnVozes').disabled = true; status('stNarr', 'Buscando vozes em português do Brasil no seu ElevenLabs…');
-  try { extraVoices = await el.listVoices({ gender: S.publico === 'H' ? 'male' : 'female' }); fillVoices($('voz').value); status('stNarr', `${extraVoices.length} vozes carregadas.`, 'ok'); }
+  try { const g = S.publico === 'H' ? 'male' : 'female'; extraVoices = await el.listVoices({ gender: g }); extraGenero = g; fillVoices($('voz').value); if ((S.rotExtras || []).length && S.vozesAuto !== false) distribuirVozes(); status('stNarr', `${extraVoices.length} vozes ${g === 'male' ? 'masculinas' : 'femininas'} carregadas.`, 'ok'); }
   catch (e) { status('stNarr', el.errorText(e), 'err'); }
   finally { $('btnVozes').disabled = false; }
 });
@@ -249,7 +266,7 @@ function vozesOpcoes(sel) {
 }
 function vozPadraoDoFiltro() { const sx = S.gSexo || 'F'; return sx === 'M' ? 'Fenrir' : sx === 'F' ? 'Laomedeia' : (gem.VOZ_PADRAO[S.publico] || 'Laomedeia'); }
 function fillGVoz(keep) {
-  const ok = keep && gem.VOZES.some(v => v.id === keep) ? keep : ($('gVoz').value && gem.VOZES.some(v => v.id === $('gVoz').value && (S.gSexo === 'T' || v.sexo === (S.gSexo || 'F'))) ? $('gVoz').value : vozPadraoDoFiltro());
+  const ok = keep && gem.VOZES.some(v => v.id === keep && (S.gSexo === 'T' || v.sexo === (S.gSexo || 'F'))) ? keep : ($('gVoz').value && gem.VOZES.some(v => v.id === $('gVoz').value && (S.gSexo === 'T' || v.sexo === (S.gSexo || 'F'))) ? $('gVoz').value : vozPadraoDoFiltro());
   $('gVoz').innerHTML = vozesOpcoes(ok); $('gVoz').value = ok;
   if (typeof renderRotExtras === 'function' && $('rotExtras')) renderRotExtras();
 }
@@ -308,7 +325,7 @@ async function voxGerar(texto, onStep) {
   if (modo !== 'criar' && !ref) throw new Error('Envie o áudio de referência (ou a narração) para clonar a voz.');
   let promptText = '';
   if (modo === 'fiel' && ref) { promptText = ref.transcript || ''; if (!promptText) { onStep('Transcrevendo a referência no servidor…', 0.03); promptText = await vox.transcrever(ref).catch(() => ''); } }
-  return vox.generate({ texto, ref, promptText, control: modo === 'fiel' ? '' : $('voxCtrl').value.trim(), cfg: +$('voxCfg').value || 2 }, onStep);
+  return vox.generate({ texto, ref, promptText, control: modo === 'fiel' ? '' : ($('voxCtrl').value.trim() || (modo === 'criar' ? VOX_DESC[S.publico === 'H' ? 'M' : 'F'] : '')), cfg: +$('voxCfg').value || 2 }, onStep);
 }
 segInit('motorVoz', v => { setMotor(v); save(); });
 
@@ -426,7 +443,7 @@ let vozesBuscadas = false;
 async function carregarVozesSePrecisar() {
   if (S.motorVoz !== 'eleven' || vozesBuscadas || !(S.rotExtras || []).length || !elevenOk) return;
   vozesBuscadas = true;
-  try { extraVoices = await el.listVoices({ gender: S.publico === 'H' ? 'male' : 'female' }); fillVoices($('voz').value); if (S.vozesAuto !== false) distribuirVozes(); else renderRotExtras(); } catch { vozesBuscadas = false; }
+  try { const g = S.publico === 'H' ? 'male' : 'female'; extraVoices = await el.listVoices({ gender: g }); extraGenero = g; fillVoices($('voz').value); if (S.vozesAuto !== false) distribuirVozes(); else renderRotExtras(); } catch { vozesBuscadas = false; }
 }
 $('rtLista').addEventListener('click', e => { const b = e.target.closest('[data-usar]'); if (!b) return; const r = (S.roteiros || [])[+b.closest('.rt-card').dataset.i]; if (!r) return; porRoteiro(r.texto); toast(`Roteiro adicionado: agora são ${1 + rotExtrasTexto().length} criativo${rotExtrasTexto().length ? 's' : ''}.`, 'ok'); });
 $('btnRoteiros').addEventListener('click', async () => {
@@ -470,7 +487,7 @@ $('btnPfRot').addEventListener('click', async () => {
   const p = produtoPagefy(); if (!p) return; const n = +$('pfN').value || 2, b = $('btnPfRot');
   b.disabled = true; status('stPf', 'Criando os roteiros a partir da página do produto…');
   try {
-    setPublico(p.secao === 'masculino' ? 'H' : 'M', true);
+    S.publicoManual = true; setPublico(p.secao === 'masculino' ? 'H' : 'M', true);
     S.gSexo = p.secao === 'masculino' ? 'M' : 'F'; segSet('gSexo', S.gSexo); fillGVoz(); // a voz acompanha o público do produto
     const ped = { brief: briefDoProduto(p), base: '', n: Math.max(2, n), seg: 32, publico: S.publico }; let L;
     if (geminiOk) L = await gem.roteiros(ped);
@@ -2633,7 +2650,7 @@ async function abrirTimeline(pronto, origem) {
     clearTimeout(TL.relogio); TL.relogio = setTimeout(() => { if (!$('tlEspera').hidden) { $('tlMsg').textContent = 'A timeline está demorando para abrir.'; $('tlSub').textContent = 'Se não abrir, volte ao estúdio e tente de novo. O criativo continua pronto para gravar.'; } }, 25000);
     const cw = fr.contentWindow;
     if (TL.viva && cw && cw.__fluxcut) await cw.__fluxcut.receber();
-    else { TL.viva = true; fr.src = 'timeline/index.html?v=66'; }
+    else { TL.viva = true; fr.src = 'timeline/index.html?v=67'; }
   } catch (e) { console.error(e); $('tlMsg').textContent = 'Não consegui montar a timeline.'; $('tlSub').textContent = (e && e.message) || String(e); }
 }
 $('btnTl5').addEventListener('click', e => abrirTimeline(null, e.currentTarget));
@@ -2866,7 +2883,7 @@ function chip(id, txt, on) { $(id).textContent = txt; $(id).className = 'chip ' 
 (async () => {
   const o = load();
   pv = new Preview($('pv'), { onTime: onPvTime, onState: onPvState }); pv.drawBlank('A prévia aparece quando a seleção estiver pronta'); window.__pv = pv; // ajuda a testar
-  setPublico('M'); setVersao('C1'); setLegModo(o?.legModo || 'transcrever');
+  S.publicoManual = !!o?.publicoManual; setPublico(o?.publico === 'H' ? 'H' : 'M'); setVersao('C1'); setLegModo(o?.legModo || 'transcrever');
   if (o?.legenda && manual.has('legenda')) segSet('legenda', o.legenda); if (o?.paleta) segSet('paleta', o.paleta); if (o?.quemAnalisa) segSet('quemAnalisa', o.migr57 ? o.quemAnalisa : 'claude'); // o Claude analisa os takes por padrão if (o?.enquadrar) segSet('enquadrar', o.enquadrar);
   setModoAudio(o?.cortarSil ? 'takes' : 'pronto');
   // dentro do Claude a página não baixa modelos de fora: o Turbo só roda no site (Vercel)
@@ -2951,8 +2968,8 @@ const vmGenero = () => S.publico === 'H' ? 'male' : 'female';
 const vmSoPt = () => !$('vmOutrasLinguas').checked && VMS.vozes.some(v => v.pt);
 const vmDoPublico = (v) => v.gender === vmGenero() && (!vmSoPt() || v.pt);
 function vmRenderVozes() {
-  const sx = segVal('vmSexo') || 'T', q = stripAccents($('vmBusca').value.trim().toLowerCase());
-  const L = VMS.vozes.filter(v => (sx === 'T' || !v.gender || v.gender === sx) && (!vmSoPt() || v.pt || VMS.escolhidas.has(v.voice_id)) && (!q || stripAccents((v.name + ' ' + v.desc).toLowerCase()).includes(q)))
+  const sx = vmGenero(), q = stripAccents($('vmBusca').value.trim().toLowerCase());
+  const L = VMS.vozes.filter(v => v.gender === sx && (!vmSoPt() || v.pt || VMS.escolhidas.has(v.voice_id)) && (!q || stripAccents((v.name + ' ' + v.desc).toLowerCase()).includes(q)))
     .sort((a, b) => (b.pt - a.pt) || a.name.localeCompare(b.name));
   $('vmVozes').innerHTML = L.length ? L.map(v => `<label class="vm-voz"><input type="checkbox" data-voz="${esc(v.voice_id)}" ${VMS.escolhidas.has(v.voice_id) ? 'checked' : ''}><span>${esc(v.name)}${v.pt ? '' : '<i class="pt">outro idioma</i>'}<small>${esc([v.gender === 'female' ? 'Feminina' : v.gender === 'male' ? 'Masculina' : '', v.desc].filter(Boolean).join(' · ').slice(0, 70))}</small></span></label>`).join('')
     : `<p class="mute sm">${VMS.vozes.length ? 'Nenhuma voz com esse filtro.' : 'As vozes da sua conta do ElevenLabs aparecem aqui.'}</p>`;
@@ -2984,6 +3001,8 @@ $('vmOutrasLinguas').addEventListener('change', () => { if (VMS.autoSel) vmMarca
 // o público mudou: vozes do outro sexo e perfis do outro público
 function vmPublicoMudou() {
   segSet('vmSexo', vmGenero());
+  for (const v of VMS.vozes) if (v.vox) v.gender = vmGenero(); // o clone do áudio enviado acompanha o produto
+  for (const [id, v] of [...VMS.escolhidas]) if (v.gender !== vmGenero()) { VMS.escolhidas.delete(id); VMS.qtd.delete(id); } // voz do outro sexo sai da leva
   const pub = S.publico === 'H' ? 'M' : 'F';
   for (const p of VM.PERFIS) { if (p.publico === 'A' || p.publico === pub) VMS.perfis.add(p.id); else VMS.perfis.delete(p.id); }
   if (VMS.autoSel && VMS.vozes.length) vmMarcarPublico(); else vmRenderVozes();

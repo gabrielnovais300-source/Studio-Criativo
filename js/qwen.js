@@ -2,7 +2,7 @@
 // Ele responde perguntas fechadas sobre o quadro do meio do take; a resposta só AJUSTA a análise que o estúdio
 // já fez (js/visao.js) nos pontos em que medimos que ele acerta mais: tem peça na mão? é uma ou são várias?
 // Nada aqui manda vídeo para fora do aparelho.
-import { quadroNitido } from './video.js?v=66';
+import { quadroNitido } from './video.js?v=67';
 
 export const QWEN = { modelo: 'onnx-community/Qwen3.5-2B-ONNX', lado: 512, mb: 2200 };
 export const PERGUNTA = `Look at this frame from a clothing ad and answer exactly in this format, nothing else:
@@ -54,7 +54,7 @@ export function descreverQwen(q) {
 let worker = null, seq = 0, ultimoSinal = 0; const espera = new Map(); let aoBaixar = null;
 function chamar(msg) {
   if (!worker) {
-    worker = new Worker(new URL('./qwen-worker.js?v=66', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./qwen-worker.js?v=67', import.meta.url), { type: 'module' });
     worker.onmessage = (e) => { const d = e.data; if (d.tipo === 'baixando') { ultimoSinal = performance.now(); if (aoBaixar) aoBaixar(d); return; } const p = espera.get(d.id); if (!p) return; espera.delete(d.id); d.ok ? p.ok(d) : p.err(new Error(d.erro)); };
     worker.onerror = (e) => { for (const p of espera.values()) p.err(new Error(e.message || 'o Qwen parou')); espera.clear(); worker = null; };
   }
