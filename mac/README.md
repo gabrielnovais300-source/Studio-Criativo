@@ -10,11 +10,20 @@ Precisa do Node.js (https://nodejs.org, versão LTS). No Terminal:
 ```bash
 cd mac
 npm install
-npm run dist        # gera dist/Estúdio de Criativos-1.0.0-arm64.dmg (e o .zip)
+npm run dist        # gera dist/Estudio de Criativos-1.0.0-arm64.dmg (e o .zip)
 ```
 
-Abra o .dmg e arraste o app para Aplicativos. Como o app não é assinado pela Apple, na primeira vez clique
-com o botão direito no app → **Abrir** → **Abrir**.
+Abra o .dmg e arraste o app para Aplicativos. O arquivo se chama `Estudio de Criativos.app`, sem acento: o
+Electron acha os processos auxiliares pelo nome do app, e com acento ele fechava logo ao abrir.
+
+Como o app não é assinado pela Apple, o macOS diz que ele está "danificado". Rode uma vez no Terminal
+(troque `/Applications` por `~/Downloads` se ele ainda estiver em Downloads):
+
+```bash
+xattr -cr "/Applications/Estudio de Criativos.app" && codesign --force --deep --sign - "/Applications/Estudio de Criativos.app" && echo PRONTO
+```
+
+A janela não tem barra de título: arraste pela barra do topo do estúdio (os três botões coloridos ficam à esquerda dela).
 
 Para testar sem gerar o .dmg: `npm start`.
 

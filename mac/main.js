@@ -12,13 +12,21 @@ const SITE = process.env.ESTUDIO_URL || 'https://studio-criativo-zeta.vercel.app
 const FORA = __dirname.replace(/app\.asar(?=[\\/]|$)/, 'app.asar.unpacked');
 const LOCAL = path.join(__dirname, '..', 'index.html');
 let win = null, vox = null, voxEstado = 'VoxCPM: desligado';
+// sem barra de título: a janela arrasta pela barra do topo do estúdio (e pela faixa acima dela); botões seguem clicáveis.
+// A barra fica à direita dos três botões coloridos do macOS.
+const CSS_APP = `
+  body::before { content: ''; position: fixed; top: 0; left: 0; right: 0; height: 16px; z-index: 29; -webkit-app-region: drag; }
+  header.top { -webkit-app-region: drag; margin-left: 88px !important; }
+  header.top button, header.top a, header.top input, header.top select, header.top textarea, header.top label, header.top .chips, header.top [role="button"] { -webkit-app-region: no-drag; }
+`;
 
 function janela() {
   win = new BrowserWindow({
-    width: 1440, height: 920, minWidth: 980, minHeight: 640, title: 'Estúdio de Criativos', titleBarStyle: 'hiddenInset',
+    width: 1440, height: 920, minWidth: 980, minHeight: 640, title: 'Estúdio de Criativos', titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 26, y: 42 },
     backgroundColor: '#f7f7f5',
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: false, nodeIntegration: false },
   });
+  win.webContents.on('did-finish-load', () => { win.webContents.insertCSS(CSS_APP).catch(() => {}); });
   win.loadURL(SITE);
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
   win.on('closed', () => { win = null; });
