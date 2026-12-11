@@ -22,7 +22,7 @@ Para testar sem gerar o .dmg: `npm start`.
 
 ```bash
 cd mac
-./instalar_voxcpm.sh
+bash instalar_voxcpm.sh
 ```
 
 Precisa de Python 3.10–3.12 (`brew install python@3.11`). Baixa o PyTorch e o VoxCPM2 (~4 GB na primeira vez).
