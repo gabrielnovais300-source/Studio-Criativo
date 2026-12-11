@@ -7,9 +7,9 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#c80f5c">
 <link rel="apple-touch-icon" href="icones/icone-192.png">
-<link rel="stylesheet" href="css/app.css?v=67">
-<link rel="stylesheet" href="css/hud.css?v=67">
-<link rel="stylesheet" href="css/casa.css?v=67">
+<link rel="stylesheet" href="css/app.css?v=68">
+<link rel="stylesheet" href="css/hud.css?v=68">
+<link rel="stylesheet" href="css/casa.css?v=68">
 <script>{let t=null;try{t=localStorage.getItem('estudio-tema')}catch{}document.documentElement.dataset.theme=t==='dark'?'dark':'light'}</script>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -69,7 +69,7 @@
 
 <main id="main" tabindex="-1">
 <div class="card pipe" id="pipe" hidden aria-live="polite">
-  <div class="row between"><h3>Fazendo tudo de uma vez</h3><button class="btn sm" id="pipeCancel">Parar</button></div>
+  <div class="row between"><h3 id="pipeTit">Fazendo tudo de uma vez</h3><button class="btn sm" id="pipeCancel">Parar</button></div>
   <div class="serie" id="serieCards" hidden></div>
   <ol id="pipeList"></ol>
   <div class="prog"><i id="pPipe"></i></div><div class="status" id="stPipe"></div>
@@ -656,7 +656,7 @@
 </div>
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="anuncio" class="sr" aria-live="polite"></div>
-<script src="js/web.js?v=67"></script>
-<script type="module" src="js/main.js?v=67"></script>
+<script src="js/web.js?v=68"></script>
+<script type="module" src="js/main.js?v=68"></script>
 </body>
 </html>
