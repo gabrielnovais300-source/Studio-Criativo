@@ -1,0 +1,67 @@
+{
+  "name": "estudio-de-criativos",
+  "productName": "Estúdio de Criativos",
+  "version": "1.0.0",
+  "description": "Estúdio de Criativos para Mac: o estúdio numa janela própria, com o VoxCPM rodando no seu Mac para clonar a voz.",
+  "main": "main.js",
+  "license": "UNLICENSED",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --mac",
+    "dist:zip": "electron-builder --mac zip"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "br.com.hgnegocios.estudio",
+    "productName": "Estúdio de Criativos",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "menu.js",
+      "voxcpm_server.py",
+      "instalar_voxcpm.sh",
+      "icon.png"
+    ],
+    "mac": {
+      "category": "public.app-category.video",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "arm64",
+            "x64"
+          ]
+        }
+      ],
+      "icon": "icon.png",
+      "hardenedRuntime": false,
+      "identity": null
+    },
+    "dmg": {
+      "title": "Estúdio de Criativos"
+    },
+    "publish": null,
+    "asarUnpack": [
+      "voxcpm_server.py",
+      "instalar_voxcpm.sh"
+    ]
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/gabrielnovais300-source/Studio-Criativo.git"
+  }
+}

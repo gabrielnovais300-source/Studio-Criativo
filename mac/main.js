@@ -1,0 +1,61 @@
+// Estúdio de Criativos para Mac: abre o estúdio numa janela própria e sobe o servidor local do VoxCPM (se estiver
+// instalado) para clonar a voz sem servidor externo. As chaves (Claude, ElevenLabs, Gemini) continuam no site.
+const { app, BrowserWindow, dialog, shell, Menu } = require('electron');
+const { spawn } = require('child_process');
+const path = require('path');
+const fs = require('fs');
+const http = require('http');
+const montarMenu = require('./menu.js');
+
+const SITE = process.env.ESTUDIO_URL || 'https://studio-criativo-zeta.vercel.app/';
+// arquivos que rodam fora do app (python e shell não leem de dentro do app.asar)
+const FORA = __dirname.replace(/app\.asar(?=[\\/]|$)/, 'app.asar.unpacked');
+const LOCAL = path.join(__dirname, '..', 'index.html');
+let win = null, vox = null, voxEstado = 'VoxCPM: desligado';
+
+function janela() {
+  win = new BrowserWindow({
+    width: 1440, height: 920, minWidth: 980, minHeight: 640, title: 'Estúdio de Criativos', titleBarStyle: 'hiddenInset',
+    backgroundColor: '#f7f7f5',
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: false, nodeIntegration: false },
+  });
+  win.loadURL(SITE);
+  win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
+  win.on('closed', () => { win = null; });
+}
+function recarregar() { if (win) win.webContents.reload(); }
+function abrirSite() { if (win) win.loadURL(SITE); }
+function abrirLocal() { if (win && fs.existsSync(LOCAL)) win.loadFile(LOCAL); else dialog.showMessageBox({ message: 'A versão local não está nesta cópia do app. Use o site.' }); }
+
+// ---- VoxCPM local (python + pacote voxcpm, em MPS no Apple Silicon) ----
+function pythonDoVox() {
+  const cands = [path.join(app.getPath('home'), '.estudio-voxcpm', 'bin', 'python3'), '/opt/homebrew/bin/python3.11', '/opt/homebrew/bin/python3.10', '/usr/local/bin/python3', 'python3'];
+  for (const c of cands) if (c === 'python3' || fs.existsSync(c)) return c;
+  return 'python3';
+}
+function voxVivo() { return new Promise(res => { const r = http.get('http://127.0.0.1:8765/info', { timeout: 1500 }, x => res(x.statusCode === 200)); r.on('error', () => res(false)); r.on('timeout', () => { r.destroy(); res(false); }); }); }
+async function ligarVox() {
+  if (await voxVivo()) { voxEstado = 'VoxCPM: ligado (servidor já estava rodando)'; atualizarMenu(); return; }
+  const py = pythonDoVox(), script = path.join(FORA, 'voxcpm_server.py');
+  voxEstado = 'VoxCPM: carregando o modelo (a 1ª vez baixa ~4 GB)…'; atualizarMenu();
+  vox = spawn(py, [script, '--port', '8765'], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PYTORCH_ENABLE_MPS_FALLBACK: '1' } });
+  let log = '';
+  vox.stdout.on('data', d => { log += d; if (/PRONTO/.test(log)) { voxEstado = 'VoxCPM: ligado em 127.0.0.1:8765'; atualizarMenu(); } });
+  vox.stderr.on('data', d => { log += d; });
+  vox.on('exit', code => {
+    vox = null;
+    if (/No module named|ModuleNotFoundError/.test(log)) { voxEstado = 'VoxCPM: não instalado (menu → Como instalar)'; dialog.showMessageBox({ message: 'O VoxCPM não está instalado neste Mac.', detail: 'Abra o Terminal e rode:\n\nbash "' + path.join(FORA, 'instalar_voxcpm.sh') + '"\n\nDepois, no menu do app: Estúdio → VoxCPM → Ligar o servidor.' }); }
+    else voxEstado = `VoxCPM: parou (código ${code})`;
+    atualizarMenu();
+  });
+}
+function atualizarMenu() { montarMenu({ recarregar, abrirSite, abrirLocal, estadoVox: () => voxEstado, ligarVox }); }
+
+app.whenReady().then(async () => {
+  atualizarMenu(); janela();
+  if (await voxVivo()) { voxEstado = 'VoxCPM: ligado (127.0.0.1:8765)'; atualizarMenu(); }
+  else ligarVox().catch(() => {});
+});
+app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
+app.on('activate', () => { if (!win) janela(); });
+app.on('before-quit', () => { if (vox) { try { vox.kill(); } catch {} } });
