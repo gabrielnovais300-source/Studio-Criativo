@@ -40,6 +40,7 @@ async function ligarVox() {
   voxEstado = 'VoxCPM: carregando o modelo (a 1ª vez baixa ~4 GB)…'; atualizarMenu();
   vox = spawn(py, [script, '--port', '8765'], { stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, PYTORCH_ENABLE_MPS_FALLBACK: '1' } });
   let log = '';
+  vox.on('error', e => { vox = null; voxEstado = 'VoxCPM: não instalado (menu → Como instalar)'; log += String(e); atualizarMenu(); });
   vox.stdout.on('data', d => { log += d; if (/PRONTO/.test(log)) { voxEstado = 'VoxCPM: ligado em 127.0.0.1:8765'; atualizarMenu(); } });
   vox.stderr.on('data', d => { log += d; });
   vox.on('exit', code => {
