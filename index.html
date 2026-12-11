@@ -4,9 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Estúdio de Criativos</title>
-<link rel="stylesheet" href="css/app.css?v=65">
-<link rel="stylesheet" href="css/hud.css?v=65">
-<link rel="stylesheet" href="css/casa.css?v=65">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#c80f5c">
+<link rel="apple-touch-icon" href="icones/icone-192.png">
+<link rel="stylesheet" href="css/app.css?v=66">
+<link rel="stylesheet" href="css/hud.css?v=66">
+<link rel="stylesheet" href="css/casa.css?v=66">
 <script>{let t=null;try{t=localStorage.getItem('estudio-tema')}catch{}document.documentElement.dataset.theme=t==='dark'?'dark':'light'}</script>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -67,6 +70,7 @@
 <main id="main" tabindex="-1">
 <div class="card pipe" id="pipe" hidden aria-live="polite">
   <div class="row between"><h3>Fazendo tudo de uma vez</h3><button class="btn sm" id="pipeCancel">Parar</button></div>
+  <div class="serie" id="serieCards" hidden></div>
   <ol id="pipeList"></ol>
   <div class="prog"><i id="pPipe"></i></div><div class="status" id="stPipe"></div>
 </div>
@@ -150,6 +154,8 @@
         </div>
       </div>
       <p class="xs mute m0 mt6">Pode soltar o áudio e os vídeos juntos em qualquer uma das caixas: cada arquivo vai para o lugar certo.</p>
+      <div class="row mt8"><button class="btn pri big" id="btnTudoUp" type="button">Gerar os criativos</button><span class="mute sm">Um clique: legenda, takes, revisão do Claude, vídeo e o .zip. Com vários áudios, um criativo por áudio.</span></div>
+      <label class="opt-sil" for="tratarVoz"><input type="checkbox" id="tratarVoz" checked><span><b>Tratar a voz</b> <span class="mute">· automático</span><small>Corto os graves abaixo de 80 Hz (ruído e sopro), dou um leve brilho de presença em 3 kHz e uma compressão suave (3:1 acima de −20 dB); depois igualo o volume em −16 dB com limitador. Vale para a voz enviada e para a gerada.</small></span></label>
       <label class="opt-sil" for="tirarPausas"><input type="checkbox" id="tirarPausas" checked><span><b>Tirar as pausas entre as frases</b> <span class="mute">· automático</span><small>Tiro a respiração entre as frases e encaixo uma na outra com atropelamento; pausa só de silêncio com mais de 0,15 s vira um respiro curto. Nenhuma palavra é cortada.</small></span></label>
       <div class="brinde" id="brindeBox">
         <div class="brinde-t"><b>Este produto tem brinde?</b><div class="seg sm" id="temBrinde" role="group" aria-label="Este produto tem brinde?"><button data-v="nao" aria-pressed="true">Não</button><button data-v="sim" aria-pressed="false">Sim</button></div><span class="mute sm" id="brindeResumo">Sem brinde: todos os takes são do produto.</span></div>
@@ -180,6 +186,7 @@
         <div class="seg sm" id="motorVoz" role="group" aria-labelledby="lblMotor">
           <button data-v="gemini" aria-pressed="true">Gemini · Game Show Host</button>
           <button data-v="eleven" aria-pressed="false">ElevenLabs</button>
+          <button data-v="vox" aria-pressed="false">VoxCPM · clonar a sua voz</button>
         </div></div>
       <details class="rt-box" id="rtBox" hidden>
         <summary>Criar roteiros do produto (várias versões)</summary>
@@ -195,7 +202,7 @@
       <textarea id="roteiro" aria-describedby="rotStats" placeholder="Mulher! Você vai arrasar com esse kit de compre 3 e leve 6 shorts por apenas noventa e quatro e noventa! … Clique em Saiba Mais e garanta os seus!"></textarea>
       <div class="stats" id="rotStats" aria-live="polite"></div>
       <div id="rotExtras" class="rot-extras"></div>
-      <div class="row mt8"><button class="btn" type="button" id="btnMaisRot">+ Adicionar roteiro (outro criativo)</button><span class="mute sm">Cada roteiro vira um criativo: a voz de todos é gerada de uma vez.</span></div>
+      <div class="row mt8"><button class="btn" type="button" id="btnMaisRot">+ Adicionar roteiro (outro criativo)</button><button class="btn" type="button" id="btnDistVozes">Uma voz diferente por roteiro</button><span class="mute sm" id="vozesNota" hidden></span><span class="mute sm">Cada roteiro vira um criativo com a própria voz: todas são geradas de uma vez.</span></div>
       <div id="genGemini">
         <div class="voz-sexo"><span id="lblSexo" class="t0">Mostrar vozes</span><div class="seg" id="gSexo" role="group" aria-labelledby="lblSexo"><button type="button" data-v="F" aria-pressed="true">Femininas</button><button type="button" data-v="M" aria-pressed="false">Masculinas</button><button type="button" data-v="T" aria-pressed="false">Todas</button></div></div>
         <div class="row mt4"><div class="f2"><label for="gVoz" class="t0">Voz do roteiro 1</label><select id="gVoz"></select></div><div class="f1"><label for="gModelo">Modelo</label><select id="gModelo"></select></div></div>
@@ -209,7 +216,19 @@
         <div class="row mt4"><div class="f2"><label for="voz">Voz</label><select id="voz"></select></div><div class="f1"><label for="modelo">Modelo</label><select id="modelo"></select></div></div>
         <p class="note">Quer este roteiro em todas as vozes femininas ou masculinas da sua conta? Gere com uma voz, monte o criativo e use <b>Variações em massa</b>, no Exportar: cada voz do público lê o mesmo roteiro e ganha X variantes de vídeo.</p>
       </div>
-      <div class="row mt12"><button class="btn pri big" id="btnGen">Gerar narração</button><button class="btn" id="btnVozes" hidden>Mais vozes em português</button><button class="btn" id="btnGenLast" hidden>Trazer a última gerada</button></div>
+      <div id="genVox" hidden>
+        <div class="mt-modo"><span class="lbl-mini" id="lblVoxModo">Como fazer a voz</span>
+          <div class="seg sm" id="voxModo" role="group" aria-labelledby="lblVoxModo"><button data-v="clonar" aria-pressed="true">Clonar a voz do áudio enviado</button><button data-v="fiel" aria-pressed="false">Clonar com o texto (mais fiel)</button><button data-v="criar" aria-pressed="false">Criar uma voz pela descrição</button></div></div>
+        <div class="row mt8 wrap" id="voxRefBox">
+          <div class="f2"><span class="lbl-mini">Áudio de referência (a voz a clonar)</span>
+            <label class="drop slim" id="dropVoxRef"><input type="file" id="voxRefFile" accept="audio/*,.mp3,.wav,.m4a,.ogg"><b id="voxRefTxt">Usa o áudio da Narração enviada, ou solte outro aqui</b><small>Até 40 s de fala limpa. A mesma voz vai ler todos os roteiros.</small></label></div>
+          <div class="f1"><label for="voxCfg">Fidelidade à referência (CFG)</label><input type="range" id="voxCfg" min="1" max="3" step="0.1" value="2"><span class="mute sm" id="voxCfgTxt">2,0</span></div>
+        </div>
+        <div class="mt8" id="voxCtrlBox" hidden><label for="voxCtrl">Descrição da voz (ou do jeito de falar)</label><textarea id="voxCtrl" class="short" placeholder="Ex.: mulher jovem, voz doce e animada, fala rápido com entusiasmo de vendedora"></textarea></div>
+        <p class="note" id="voxNota"></p>
+      </div>
+      <div class="row mt12"><button class="btn pri big" id="btnSerie" type="button">Gerar tudo: vozes, legendas, takes e vídeos</button><button class="btn" id="btnGen">Só gerar a narração</button><button class="btn" id="btnVozes" hidden>Mais vozes em português</button><button class="btn" id="btnGenLast" hidden>Trazer a última gerada</button></div>
+      <p class="xs mute m0 mt6" id="serieNota">Um clique: cada roteiro ganha a sua voz, a voz é tratada e transcrita, os takes são encaixados e revisados pelo Claude, o vídeo é gravado e, no fim, sai o .zip com C1, C2, C3… Dá para acompanhar cada criativo no painel que abre em cima.</p>
       <p class="note" id="genNote"></p>
       <div class="mt12" id="vidSlotGen"><span class="lbl-mini">Vídeos crus</span></div>
     </div>
@@ -478,6 +497,7 @@
         <div class="f1"><label for="musVol">Volume: <b id="musVolVal">-20 dB</b></label><input type="range" id="musVol" min="-36" max="-8" value="-20"></div>
       </div>
       <div class="row"><div class="f1"><label for="fps">Quadros por segundo</label><select id="fps"><option value="60">60 fps (igual aos modelos)</option><option value="30">30 fps (grava mais rápido)</option></select></div></div>
+      <label class="inl mt8"><input type="checkbox" id="fadeTakes" checked> Fade de 0,2 s entre os takes (o take seguinte entra sobreposto ao atual, em todos os cortes)</label>
     </div>
     <div class="card c5">
       <h3>Conferência antes de gravar</h3>
@@ -635,7 +655,7 @@
 </div>
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="anuncio" class="sr" aria-live="polite"></div>
-<script src="js/web.js?v=65"></script>
-<script type="module" src="js/main.js?v=65"></script>
+<script src="js/web.js?v=66"></script>
+<script type="module" src="js/main.js?v=66"></script>
 </body>
 </html>
