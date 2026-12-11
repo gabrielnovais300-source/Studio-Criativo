@@ -11,7 +11,7 @@
 //  5. mixagem com fades de potência igual nas bordas, loudness final em LUFS e limitador de pico verdadeiro
 //     (−1 dBTP), para não estourar onde duas vozes se encostam.
 
-import { analisarFala, acharPausas } from './audio.js?v=64';
+import { analisarFala, acharPausas } from './audio.js?v=65';
 export const SR = 48000;
 
 export const PADRAO = {

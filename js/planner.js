@@ -3,7 +3,7 @@
 // Regras tiradas dos criativos de referência (ver "Padrão"): take ~1–1,6 s, corte em início de palavra,
 // o take que ilustra uma palavra-chave entra no começo do bloco que a contém (0–0,35 s antes dela),
 // gancho com o plano mais forte, CTA com o produto de frente.
-import { categoriasDaFala } from './text.js?v=64';
+import { categoriasDaFala } from './text.js?v=65';
 
 export const TAGS = {
   corpo_inteiro: 'corpo inteiro', meio_corpo: 'meio corpo', close_tecido: 'close no tecido', mao_no_tecido: 'mão no tecido',
@@ -249,6 +249,30 @@ function chanceDeCorte(W, i, pesos = CORTE_W) {
   return z;
 }
 const ITEM_TIPOS = new Set(['material', 'parte', 'cor', 'look', 'textura', 'caimento', 'prova', 'brinde', 'termico', 'agua']);
+// Ritmo medido nos 22 criativos de referência (653 takes). Cada take dividido pelo ritmo da peça do criativo
+// (regata 0,92 · pijama 1,07 · shorts 1,2 · calça 1,42): a mediana real fica em 0,98 do ritmo da peça. O que a fala
+// diz muda o tempo do take: caimento 1,36×, amassar 1,30×, look 1,21×, toque 1,17×, ação 1,13×, preço no começo
+// 1,11×; CTA 0,85×, brinde 0,92×, "oito cores" 0,66–0,92×; sem categoria 0,94×. Os 10% mais curtos de cada
+// categoria ficam em 0,65–0,85× nas falas de produto e em 0,5× nas outras.
+const RITMO_CAT = { caimento: 1.36, amassar: 1.3, look: 1.21, toque: 1.17, detalhe: 1.15, acao: 1.13, preco: 1.11, gancho: 1.07, frescor: 1.05, tecido: 1.04, resistencia: 1.02, cintura: 1.0, kit: 1.0, urgencia: 1.0, tamanho: 1.0, brinde: 0.92, forro: 0.86, cta: 0.85, cor: 0.8 };
+const CAT_LENTA = new Set(['caimento', 'amassar', 'look', 'toque', 'acao', 'frescor', 'tecido', 'resistencia', 'cintura', 'detalhe']);
+const CAT_RAPIDA = new Set(['cor', 'preco', 'urgencia', 'kit']);
+export function fatorDaFala(cats, pos = 0) {
+  if (!cats.length) return 0.94;
+  // média dos fatores do que a fala cita (o máximo puxaria os takes longos, que citam mais coisas)
+  const f = c => c === 'cor' ? (pos < 0.5 ? 0.66 : 0.8) : c === 'preco' && pos >= 0.5 ? 1.0 : (RITMO_CAT[c] || 1);
+  return cats.reduce((a, c) => a + f(c), 0) / cats.length;
+}
+// o mais curto que um take pode ser (em fração do ritmo da peça): 0,65 nas falas de produto, 0,5 nas outras e 0,4
+// na oferta/urgência/cores da segunda metade, onde as referências cortam mais rápido
+export function minimoDaFala(cats, pos = 0) {
+  if (cats.some(c => CAT_LENTA.has(c))) return 0.65;
+  if (pos >= 0.5 && cats.some(c => CAT_RAPIDA.has(c))) return 0.4;
+  return 0.5;
+}
+// velocidade escolhida pela pessoa (1 = igual às referências; 1,15 = 15% mais lento…)
+export let VELOCIDADE = 1;
+export function setVelocidade(v) { VELOCIDADE = Math.min(1.6, Math.max(0.7, +v || 1)); }
 export function segmentarPorPalavra(blocks, audioDur, { produto = '', videos = null, alvo = 0, lam = 1, pesos = CORTE_W } = {}) {
   if (!blocks.length) return null;
   const W = []; let total = 0;
@@ -256,7 +280,7 @@ export function segmentarPorPalavra(blocks, audioDur, { produto = '', videos = n
   // sem o tempo de cada palavra (legenda editada à mão, colada sem áudio) fica a divisão por bloco
   if (W.length < 4 || W.length < total * 0.9 || blocks.some(b => !(b.words || []).some(w => w && w.start != null && w.ok !== false))) return null;
   for (let i = 1; i < W.length; i++) if (W[i].s < W[i - 1].s) W[i].s = W[i - 1].s + 0.01; // alinhamento fora de ordem num ponto
-  const T = alvo || ritmoDaPeca(produto, W.map(x => x.w).join(' '));
+  const T = (alvo || ritmoDaPeca(produto, W.map(x => x.w).join(' '))) * VELOCIDADE;
   const dur = Math.max(audioDur, W[W.length - 1].e);
   // candidatos: início do 1º bloco e o começo de cada palavra (no começo do bloco, o tempo do bloco)
   const tCand = (i) => W[i].ini ? +blocks[W[i].bi].start : W[i].s;
@@ -278,23 +302,28 @@ export function segmentarPorPalavra(blocks, audioDur, { produto = '', videos = n
     if (best >= 4) { let m = 0; for (const sh of shotsAll) if (literalScore(sh, sl) >= Math.max(4, best - 2)) m = Math.max(m, sh.end - sh.start); r = m; }
     cacheDur.set(fala, r); return r;
   };
+  const cacheCat = new Map();
+  const catsDe = (wa, wb) => { const k = wa * 4096 + wb; if (!cacheCat.has(k)) cacheCat.set(k, categoriasDaFala(W.slice(wa, wb).map(x => x.w).join(' '))); return cacheCat.get(k); };
   const custo = (ci, cj) => {
     const a = cand[ci], b = cand[cj], D = b.t - a.t;
     const pri = ci === 0, ult = !!b.fim;
     const mx = pri || ult ? 3.5 : 2.6;
-    let c = lam * ((D - T) / T) ** 2 - (b.fim ? 0 : b.z);
     const wa = a.i, wb = b.i; // palavras [wa, wb)
+    const cats = catsDe(wa, wb), pos = a.t / dur;
+    // o alvo deste take vem do que a fala diz (referências): produto devagar, oferta/urgência/cores rápido no fim
+    const Tl = T * fatorDaFala(cats, pos);
+    let c = lam * ((D - Tl) / Tl) ** 2 - (b.fim ? 0 : b.z);
     const its = new Map(); for (let k = wa; k < wb; k++) for (const x of itemW[k]) if (!its.has(x)) its.set(x, k);
-    // ritmo dos seus criativos: take de item nunca abaixo de ~0,45 s (nos de referência, 90% dos takes passam de 0,5 s)
-    const minimo = 0.45;
+    const minimo = Math.max(0.35, T * minimoDaFala(cats, pos));
     if (D < minimo) c += 30 + (minimo - D) * 40;
     if (D > mx) c += 30 + (D - mx) * 10;
-    // dois itens diferentes no mesmo take: separa, a não ser que venham colados na fala ("toque macio", "tecido
-    // flexível", "textura em linhas verticais"), que o editor mostra num take só
-    if (its.size >= 2) { const ks = [...its.values()].sort((x, y) => x - y); for (let q = 1; q < ks.length; q++) c += W[ks[q]].s - W[ks[q - 1]].s < 0.6 ? 1.5 : 12; }
-    if (its.size) { const k0 = Math.min(...its.values()); const atraso = W[k0].s - a.t; if (atraso > 0.6) c += 3 * (atraso - 0.6); } // o take do item entra com a palavra
-    // o take do item cabe no trecho que mostra o item — mas sem acelerar o ritmo abaixo do das referências
-    if (its.size) { const dI = Math.max(durMaxItem(wa, wb), 0.85 * T); if (D > dI + 0.02) c += 6 + (D - dI) * 12; }
+    // itens diferentes no mesmo take: nas referências "tecnologia anti-odor, regulação térmica e decote em V" é um take
+    // só de ~1,4 s; a separação é só um empurrão, o ritmo manda
+    if (its.size >= 2) { const ks = [...its.values()].sort((x, y) => x - y); for (let q = 1; q < ks.length; q++) c += W[ks[q]].s - W[ks[q - 1]].s < 0.9 ? 0.5 : 2.5; }
+    if (its.size) { const k0 = Math.min(...its.values()); const atraso = W[k0].s - a.t; if (atraso > 0.8) c += 2 * (atraso - 0.8); } // o take do item entra com a palavra
+    // o take do item cabe no trecho que mostra o item — mas nunca abaixo do ritmo das referências (um close curto
+    // não acelera o vídeo: entra outra imagem que caiba)
+    if (its.size) { const dI = Math.max(durMaxItem(wa, wb), Tl); if (D > dI + 0.02) c += 4 + (D - dI) * 8; }
     return c;
   };
   const n = cand.length, N = Math.max(2, Math.round(dur / T));
@@ -691,6 +720,8 @@ export function literalScore(shot, slot) {
   if (ex.itens.some(i => i.chave === 'aperta')) s += (t.includes('cintura_cos') || pt.includes('cos') || /quadril|cintura/.test(sa(shot.desc))) && !t.includes('close_tecido') && !t.includes('detalhe') ? 2.5 : 0;
   if (ex.itens.some(i => i.tipo === 'tamanho')) s += t.includes('corpo_inteiro') ? 2.5 : t.includes('meio_corpo') ? 0.5 : ehClose(shot) ? -2 : 0;
   for (const it of ex.itens) if (it.tipo === 'brinde') s += mostraBrinde(shot, it.chave) ? 8 + (ehClose(shot) || t.includes('segurando_peca') ? 0.5 : 0) : -3;
+  // brinde com o nome que a pessoa digitou (sem vídeo próprio do brinde): o take que a análise descreve com esse nome
+  if (BRINDE.re && !ehBrinde(shot) && falaDoBrinde(slot)) s += BRINDE.re.test(sa((shot.desc || '') + ' ' + (shot.objetos || []).join(' '))) ? 8 : -3;
   for (const it of ex.itens) if (it.tipo === 'termico') s += mostraDemo(shot, 'vapor') ? 8 : t.includes('corpo_inteiro') || t.includes('meio_corpo') ? 2.5 : t.includes('segurando_peca') ? 1.5 : t.includes('close_tecido') ? 0 : 0.5;
   for (const it of ex.itens) if (it.tipo === 'agua') s += mostraDemo(shot, 'agua') ? 8 : t.includes('close_tecido') ? 1.5 : -0.5;
   // resistência com a escova/lixa passando no tecido (teste de resistência dos seus criativos)
@@ -928,6 +959,54 @@ export function reservarItens(slots, shots, locked) {
 
 // BRINDE com take mais curto que a fala: o brinde entra rápido (o tempo que o take dele tem) e o resto da fala
 // segue com o produto ou com outro take do mesmo brinde — cortes dentro do mesmo bloco da legenda
+// ---- Brinde (sessão "Este produto tem brinde?") ----
+// Os vídeos do brinde formam um grupo à parte (shot.pool === 'brinde'). Eles só entram nos trechos em que a fala
+// cita o brinde (o nome que a pessoa digitou, ou "de brinde/grátis/ganha/leva junto" com um brinde conhecido); se a
+// fala nunca cita, o brinde entra sozinho perto do fim, antes do CTA (último quinto do vídeo, nunca na 1ª metade),
+// ou nos trechos que a pessoa marcou à mão. Takes do brinde nunca entram nas falas do produto.
+export const BRINDE = { tem: false, nome: '', re: null, modo: 'auto', marcados: new Set(), desmarcados: new Set(), usar: null, frac: null };
+export function setBrinde(cfg = {}) {
+  Object.assign(BRINDE, cfg);
+  const nome = sa(BRINDE.nome || '');
+  const ws = nome.split(/[^a-z0-9]+/).filter(w => w.length >= 3 && !/^(com|para|das|dos|que|uma|uns|umas|mais|por|sem|seu|sua|seus|suas|the|and|kit|brinde|brindes|gratis|presente)$/.test(w));
+  // "relógio tático" → relogio(s), tatic…; palavras curtas ("sol", "boné") só inteiras, para "sol" não casar com "soltinho"
+  const raiz = w => w.length >= 6 ? w.replace(/s$/, '') + '\\w*' : w.replace(/s$/, '') + 's?';
+  BRINDE.re = ws.length ? new RegExp('\\b(' + ws.map(raiz).join('|') + ')\\b') : null;
+}
+export const ehBrinde = sh => !!(sh && sh.pool === 'brinde');
+// a fala deste trecho é do brinde?
+export function falaDoBrinde(slot) {
+  if (!slot) return false;
+  if (BRINDE.desmarcados.has(slot.k)) return false;
+  if (BRINDE.marcados.has(slot.k)) return true;
+  const f = sa(falaVisual(slot));
+  if (BRINDE.re && BRINDE.re.test(f)) return true;
+  return exigencia(falaVisual(slot)).itens.some(i => i.tipo === 'brinde');
+}
+// quais trechos recebem o brinde: os que falam dele; se nenhum fala, 1–2 trechos antes do CTA (último quinto)
+export function trechosDoBrinde(slots, nTakesBrinde, dur) {
+  const out = new Set(slots.filter(sl => falaDoBrinde(sl)).map(sl => sl.k));
+  if (out.size || !nTakesBrinde || !slots.length) return out;
+  if (BRINDE.frac && BRINDE.frac.length) { // mesma posição do 1º criativo da série
+    for (const fr of BRINDE.frac) { let best = -1, bd = Infinity; slots.forEach(sl => { const d = Math.abs(sl.t0 / dur - fr); if (d < bd && sl.t0 / dur >= 0.5 && !BRINDE.desmarcados.has(sl.k)) { bd = d; best = sl.k; } }); if (best >= 0) out.add(best); }
+    if (out.size) return out;
+  }
+  // o bloco final de urgência + CTA ("mas corre, a promoção acaba… clique em saiba mais"): o brinde entra logo
+  // antes dele, como nas referências ("leve bolsa e cinto de couro grátis | mas corre!")
+  const fimCat = k => { const c = (slots[k].cats || []).concat(slots[k].catsInicio || []); return c.includes('cta') || c.includes('urgencia'); };
+  let fim = slots.length - 1;
+  for (let k = slots.length - 1; k >= 0 && slots[k].t0 / dur >= 0.6; k--) { if (fimCat(k)) fim = k; else if (k < slots.length - 1 && !fimCat(k + 1)) break; }
+  if (fim === slots.length - 1 && slots.length > 2) fim = slots.length - 1; // sem bloco de urgência/CTA: antes do último trecho
+  const n = Math.min(2, Math.max(1, nTakesBrinde));
+  for (let k = fim - 1; k >= 0 && out.size < n; k--) {
+    const sl = slots[k]; if (sl.t0 / dur < 0.5 || BRINDE.desmarcados.has(sl.k)) break;
+    if (sl.t0 / dur < 0.78 && out.size) break;
+    const ex = exigencia(falaVisual(sl)); if (ex.itens.some(i => i.tipo === 'qtd' || i.tipo === 'material' || i.tipo === 'parte')) continue; // fala de item do produto fica com o produto
+    out.add(sl.k);
+  }
+  if (!out.size && fim - 1 >= 0 && slots[fim - 1].t0 / dur >= 0.5) out.add(fim - 1);
+  return out;
+}
 function partirBrindes(slots, shots) {
   let mudou = false;
   for (let k = slots.length - 1; k >= 0; k--) {
@@ -956,8 +1035,13 @@ function partirBrindes(slots, shots) {
   if (mudou) slots.forEach((s2, i) => { s2.k = i; });
 }
 export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, excluir = {}, semBuraco = true } = {}) {
-  const shots = videos.flatMap(v => v.shots.map(s => ({ ...s, videoId: v.id, videoName: v.name })));
-  const byId = new Map(shots.map(s => [s.id, s])); const F = prepararFluxo(shots);
+  const todos = videos.flatMap(v => v.shots.map(s => ({ ...s, videoId: v.id, videoName: v.name })));
+  // grupo do brinde à parte: só entra nos trechos do brinde; os trechos do produto só veem os takes do produto
+  const shotsBr = todos.filter(sh => ehBrinde(sh) && (!BRINDE.usar || BRINDE.usar.has(sh.id)));
+  const shots = todos.filter(sh => !ehBrinde(sh));
+  const durTot = slots.length ? slots[slots.length - 1].t1 : 0;
+  const brindeK = shotsBr.length ? trechosDoBrinde(slots, shotsBr.length, durTot) : new Set();
+  const byId = new Map(todos.map(s => [s.id, s])); const F = prepararFluxo(shots);
   if (!Object.keys(locked).length) partirBrindes(slots, shots);
   const cortes = cortesDe(videos);
   const used = {}; const usedShots = new Set(); const plan = new Array(slots.length).fill(null); const videoUse = {};
@@ -975,7 +1059,7 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
   // trechos travados (escolha manual ou da IA já validada)
   for (const [k, l] of Object.entries(locked)) {
     const shot = shots.find(s => s.id === l.shotId); if (!shot || !slots[k]) continue;
-    const extra = {}; for (const f of ['confClaude', 'travado', 'rejeitados', 'motivoRegras', 'preenchido', 'repetido', 'deOutro']) if (l[f] !== undefined) extra[f] = l[f];
+    const extra = {}; for (const f of ['confClaude', 'travado', 'rejeitados', 'motivoRegras', 'preenchido', 'repetido', 'deOutro', 'brinde']) if (l[f] !== undefined) extra[f] = l[f];
     take(+k, shot, l.in, l.fonte || 'manual', l.motivo || 'Escolhido à mão', extra);
   }
   // ordem: fala que cita quantidade ("leve 6 shorts") primeiro, depois necessidades específicas, gancho e CTA
@@ -983,6 +1067,25 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
     const p = PRIORITY.findIndex(c => s.catsInicio.includes(c));
     return { k: s.k, p: pedidoDe(falaVisual(s)).q ? -3 : s.k === 0 ? -2 : s.k === slots.length - 1 ? -1 : (p < 0 ? 99 : p) };
   }).sort((a, b) => a.p - b.p || a.k - b.k);
+  // trechos do brinde: o melhor take do grupo do brinde (o que ainda não entrou; cabe inteiro de preferência)
+  for (const k of [...brindeK].sort((a, b) => a - b)) {
+    if (plan[k] || !slots[k]) continue;
+    const slot = slots[k]; let best = null;
+    for (const reuso of [false, true]) {
+      for (const sh of shotsBr) {
+        if (!reuso && usedShots.has(sh.id)) continue;
+        if ((excluir[k] || []).includes(sh.id)) continue;
+        const wins = freeWindows(sh, used, slot.dur, margem); const cabe = wins.length > 0;
+        const x = cabe ? wins[0] : sh.start;
+        const sc = (cabe ? 10 : 0) + (sh.sharp || 0) / 10 + (sh.end - sh.start) * 0.2 - (reuso ? 5 : 0);
+        if (!best || sc > best.sc) best = { sh, x, sc, cabe };
+      }
+      if (best) break;
+    }
+    if (!best) continue;
+    const cita = falaDoBrinde(slot);
+    take(k, best.sh, best.x, 'regras', cita ? `A fala cita o brinde${BRINDE.nome ? ' (' + BRINDE.nome + ')' : ''}: take do vídeo do brinde.` : `Brinde${BRINDE.nome ? ' (' + BRINDE.nome + ')' : ''} perto do fim, antes da urgência/CTA (a fala não cita o brinde; dá para mudar na Sincronia).`, { brinde: true, ...(best.cabe ? {} : { preenchido: 'curto' }) });
+  }
   for (const { k } of prio) {
     if (plan[k]) continue;
     const slot = slots[k];
@@ -1090,7 +1193,7 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
 // KIT DE X PEÇAS: 1º a pessoa segurando todas as peças, 2º a pilha/peças juntas; se nenhum take LIVRE mostra as
 // peças juntas, a fala ganha uma SEQUÊNCIA RÁPIDA de peças/cores diferentes (uma peça na mão de cada cor, ou a
 // peça vestida em cores diferentes), com cortes dentro do mesmo bloco da legenda — a legenda não muda.
-const RAJADA_MIN = 0.45; // sequência rápida de variantes: cada corte com pelo menos ~0,45 s (ritmo das referências)
+const RAJADA_MIN = 0.55; // sequência rápida de variantes: cada corte com ~0,55 s ou mais ("garante oito | cores | incríveis" nas referências: 0,55–0,8 s)
 // quantas peças do produto o take mostra
 // Análise do navegador: "as peças juntas" = nota alta de VÁRIAS PEÇAS e de PEÇA NA MÃO. Só a primeira dá falso com
 // a peça vestida ou o close do cordão; as duas juntas pegam o leque/a pilha de cores na mão. Não dá para contar
@@ -1137,7 +1240,7 @@ function rajadaDeVariantes(plan, slots, shots, byId, { margem = 0.25, excluir = 
   let mudou = false;
   for (let k = slots.length - 1; k >= 0; k--) {           // de trás para a frente: os índices anteriores não mudam
     const sl = slots[k], p = plan[k];
-    if (!p || p.faltou || p.travado || p.fonte !== 'regras' || sl.rajada) continue;
+    if (!p || p.faltou || p.travado || p.brinde || p.fonte !== 'regras' || sl.rajada) continue;
     const q = pedidoDe(falaVisual(sl)).q; if (!q || q < 2) continue;
     // "seis bermudas" = SEIS na tela: se o take escolhido mostra menos peças do que a fala diz, completa com outros
     // takes de peças juntas (cores diferentes) e, se ainda faltar, com variantes de uma peça
@@ -1265,7 +1368,7 @@ function ajustarBordas(plan, slots, shots, byId, { margem = 0.25 } = {}) {
 // pilha de peças) para uma fala que precisava menos dele. Aqui dois takes trocam de lugar quando, juntos,
 // mostram melhor o que as duas falas dizem — o conteúdo manda, o resto (casamento, variedade) só desempata.
 function trocarPorConteudo(plan, slots, shots, byId, F, { margem = 0.25, excluir = {}, cortes = {} } = {}) {
-  const livre = (k) => { const p = plan[k]; return p && !p.faltou && p.fonte === 'regras' && !p.travado; };
+  const livre = (k) => { const p = plan[k]; return p && !p.faltou && p.fonte === 'regras' && !p.travado && !p.brinde; };
   const itemSlot = slots.map(sl => exigencia(falaVisual(sl)).itens.length > 0);
   const ctxDe = (k, usedShots, videoUse, used) => ({ usadosVideo: used, cortes, isFirst: k === 0, isLast: k === slots.length - 1, prev: plan[k - 1] && !plan[k - 1].faltou ? byId.get(plan[k - 1].shotId) : null, prev2: plan[k - 2] && !plan[k - 2].faltou ? byId.get(plan[k - 2].shotId) : null, next: plan[k + 1] && !plan[k + 1].faltou ? byId.get(plan[k + 1].shotId) : null, usedShots, near: [plan[k - 2], plan[k + 2]].filter(q => q && !q.faltou).map(q => q.videoId), videoUse });
   const estado = (excl) => { const used = {}, usedShots = new Set(), videoUse = {}; plan.forEach((q, j) => { if (q && !q.faltou && !excl.includes(j)) { (used[q.videoId] = used[q.videoId] || []).push([q.in, q.out]); usedShots.add(q.shotId); videoUse[q.videoId] = (videoUse[q.videoId] || 0) + 1; } }); return { used, usedShots, videoUse }; };
@@ -1304,7 +1407,7 @@ function trocarPorConteudo(plan, slots, shots, byId, F, { margem = 0.25, excluir
 function refinarFluxo(plan, slots, shots, byId, F, { margem = 0.25, excluir = {}, cortes = {} } = {}) {
   for (let volta = 0; volta < 2; volta++) {
     for (let k = 0; k < slots.length; k++) {
-      const p = plan[k]; if (!p || p.faltou || p.fonte !== 'regras' || p.travado) continue;
+      const p = plan[k]; if (!p || p.faltou || p.fonte !== 'regras' || p.travado || p.brinde) continue;
       const slot = slots[k];
       const used = {}; const usedShots = new Set(); const videoUse = {};
       plan.forEach((q, j) => { if (q && !q.faltou && j !== k) { (used[q.videoId] = used[q.videoId] || []).push([q.in, q.out]); usedShots.add(q.shotId); videoUse[q.videoId] = (videoUse[q.videoId] || 0) + 1; } });
@@ -1371,6 +1474,7 @@ export function enrichPlan(plan, slots, videos, { margem = 0.25, so = null } = {
     const cand = [];
     for (const sh of shots) {
       if ((p.rejeitados || []).includes(sh.id)) continue;
+      if (ehBrinde(sh) !== !!p.brinde) continue; // brinde só troca por brinde; produto só por produto
       if (sh.id !== p.shotId && usedAll.has(sh.id)) continue; // alternativa nunca é um take que já está no vídeo
       const wins = sh.id === p.shotId ? [p.in] : freeWindows(sh, used, slot.dur, margem);
       if (!wins.length) continue;

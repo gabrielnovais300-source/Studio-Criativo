@@ -1,29 +1,29 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=64';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=64';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=64';
-import { Montagem, ligarFora } from './podcast-ui.js?v=64';
-import * as PM from './podcast.js?v=64';
-import { toMono, resample } from './audio.js?v=64';
-import * as asr from './asr.js?v=64';
-import * as ui from './ui.js?v=64';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=64';
-import { marcarTextos } from './textos.js?v=64';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=64';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=64';
-import { analisarComQwen } from './qwen.js?v=64';
-import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=64';
-import * as el from './eleven.js?v=64';
-import * as gem from './gemini.js?v=64';
-import { promptRoteiros, lerRoteiros } from './roteiros.js?v=64';
-import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=64';
-import * as PR from './presets.js?v=64';
-import { valorPorMenos } from './mov.js?v=64';
-import { Preview } from './preview.js?v=64';
-import { renderTimeline, setPlayhead } from './timeline.js?v=64';
-import { makeZip, emPartes } from './zip.js?v=64';
-import { montarProjeto } from './ponte.js?v=64';
-import * as VM from './variacoes.js?v=64';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=65';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=65';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=65';
+import { Montagem, ligarFora } from './podcast-ui.js?v=65';
+import * as PM from './podcast.js?v=65';
+import { toMono, resample } from './audio.js?v=65';
+import * as asr from './asr.js?v=65';
+import * as ui from './ui.js?v=65';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=65';
+import { marcarTextos } from './textos.js?v=65';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=65';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=65';
+import { analisarComQwen } from './qwen.js?v=65';
+import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=65';
+import * as el from './eleven.js?v=65';
+import * as gem from './gemini.js?v=65';
+import { promptRoteiros, lerRoteiros } from './roteiros.js?v=65';
+import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=65';
+import * as PR from './presets.js?v=65';
+import { valorPorMenos } from './mov.js?v=65';
+import { Preview } from './preview.js?v=65';
+import { renderTimeline, setPlayhead } from './timeline.js?v=65';
+import { makeZip, emPartes } from './zip.js?v=65';
+import { montarProjeto } from './ponte.js?v=65';
+import * as VM from './variacoes.js?v=65';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -119,7 +119,7 @@ const FIELDS = ['produto', 'roteiro', 'rtBrief', 'gTag', 'maxChars', 'advMs', 'p
 const manual = new Set(); // ajustes que a pessoa fez à mão (não sobrescrevo)
 function save() {
   try {
-    const o = { migr10: true, migr31: true, migr36: true, migr40: true, migr57: true, tirarPausas: $('tirarPausas').checked, usarQwen: $('usarQwen').checked, pedacos: $('pedacos').checked, roteiros: S.roteiros || [], rotExtras: S.rotExtras || [], rotVozes: S.rotVozes || [], gSexo: S.gSexo || 'F', legModo: S.legModo, blocosColados: S.legModo === 'colar' ? $('blocos').value : '', publico: S.publico, versao: S.versao, legenda: segVal('legenda'), paleta: segVal('paleta'), quemAnalisa: segVal('quemAnalisa'), enquadrar: segVal('enquadrar'), cortarSil: $('cortarSil').checked, modeloAsr: $('modeloAsr').value, motorVoz: S.motorVoz || 'gemini', gVoz: $('gVoz') ? $('gVoz').value : '', gModelo: $('gModelo') ? $('gModelo').value : '', gEstilo: $('gEstilo') ? $('gEstilo').value : '', compactar: $('compactar').checked, cta: $('cta').checked, descOn: $('descOn').checked, moldura: $('moldura').checked, autoTag: $('autoTag').checked, voz: $('voz').value, tab: narrTab, manual: [...manual], lastGen: S.lastGen };
+    const o = { migr10: true, migr31: true, migr36: true, migr40: true, migr57: true, brinde: S.brinde ? { tem: S.brinde.tem, nome: S.brinde.nome, modo: S.brinde.modo } : null, tirarPausas: $('tirarPausas').checked, usarQwen: $('usarQwen').checked, pedacos: $('pedacos').checked, roteiros: S.roteiros || [], rotExtras: S.rotExtras || [], rotVozes: S.rotVozes || [], gSexo: S.gSexo || 'F', legModo: S.legModo, blocosColados: S.legModo === 'colar' ? $('blocos').value : '', publico: S.publico, versao: S.versao, legenda: segVal('legenda'), paleta: segVal('paleta'), quemAnalisa: segVal('quemAnalisa'), enquadrar: segVal('enquadrar'), cortarSil: $('cortarSil').checked, modeloAsr: $('modeloAsr').value, motorVoz: S.motorVoz || 'gemini', gVoz: $('gVoz') ? $('gVoz').value : '', gModelo: $('gModelo') ? $('gModelo').value : '', gEstilo: $('gEstilo') ? $('gEstilo').value : '', compactar: $('compactar').checked, cta: $('cta').checked, descOn: $('descOn').checked, moldura: $('moldura').checked, autoTag: $('autoTag').checked, voz: $('voz').value, tab: narrTab, manual: [...manual], lastGen: S.lastGen };
     for (const f of FIELDS) o[f] = $(f).value;
     localStorage.setItem('estudio-v3', JSON.stringify(o));
   } catch {}
@@ -133,6 +133,7 @@ function load() {
   $('cta').checked = o.cta !== false; if (o.descOn !== undefined) $('descOn').checked = !!o.descOn; descTxt(); $('moldura').checked = !!o.moldura; $('autoTag').checked = o.autoTag !== false; $('usarQwen').checked = !!o.usarQwen; S.roteiros = Array.isArray(o.roteiros) ? o.roteiros : []; if (S.roteiros.length) { renderRoteiros(); $('rtBox').open = true; } S.rotExtras = Array.isArray(o.rotExtras) ? o.rotExtras : []; S.rotVozes = Array.isArray(o.rotVozes) ? o.rotVozes : []; S.gSexo = o.gSexo || 'F'; segSet('gSexo', S.gSexo); renderRotExtras(); $('pedacos').checked = !!o.pedacos;
   (o.manual || []).forEach(m => manual.add(m));
   S.lastGen = o.lastGen || null;
+  if (o.brinde && S.brinde) { S.brinde.tem = !!o.brinde.tem; S.brinde.nome = o.brinde.nome || ''; S.brinde.modo = o.brinde.modo === 'manual' ? 'manual' : 'auto'; segSet('temBrinde', S.brinde.tem ? 'sim' : 'nao'); segSet('brindeOnde', S.brinde.modo); $('brindeNome').value = S.brinde.nome; try { brindeUi(); } catch {} }
   if (o.legModo === 'colar') { $('blocos').value = o.blocosColados || ''; }
   return o;
 }
@@ -457,6 +458,79 @@ function separarArquivos(files) {
   for (const f of files) { const t = f.type || ''; if (/^audio\//.test(t) || (!/^video\//.test(t) && EXT_AUD.test(f.name))) aud.push(f); else if (/^video\//.test(t) || EXT_VID.test(f.name)) vid.push(f); }
   return { aud, vid };
 }
+// ---------- Brinde: "Este produto tem brinde?" ----------
+// Sim → nome + vídeos do brinde (grupo à parte, só entra na fala do brinde ou perto do fim) + automático ou à mão.
+// A resposta vale para a série toda (C1, C2… e as variações): não é perguntada de novo.
+S.brinde = { tem: false, nome: '', modo: 'auto', usar: null };
+const vidsBrinde = () => S.videos.filter(v => v.pool === 'brinde');
+function brindeUi() {
+  const tem = S.brinde.tem, vb = vidsBrinde(), nT = vb.reduce((n, v) => n + v.shots.length, 0);
+  $('brindeSim').hidden = !tem;
+  $('brindeResumo').textContent = !tem ? 'Sem brinde: todos os takes são do produto.' : vb.length ? `${vb.length} vídeo${vb.length > 1 ? 's' : ''} do brinde · ${nT} take${nT > 1 ? 's' : ''}${S.brinde.nome ? ' · ' + S.brinde.nome : ''}` : 'Envie os vídeos do brinde.';
+  $('brindeNota').textContent = !tem ? '' : S.brinde.modo === 'manual'
+    ? 'Desmarque abaixo os takes do brinde que não devem entrar. Na Sincronia, cada trecho tem o botão "É do brinde" para você escolher onde ele entra (e "Tirar o brinde daqui" para tirar).'
+    : 'Quando a fala citar o brinde (pelo nome ou "de brinde / grátis / ganha / leva junto"), o take do brinde entra ali. Se a fala não citar, ele entra sozinho perto do fim, antes do CTA, e nunca na primeira metade. Nos outros criativos da série a posição é a mesma.';
+  const box = $('brindeTakes'); box.hidden = !tem || !nT;
+  if (!box.hidden) box.innerHTML = vb.flatMap(v => v.shots.map(sh => `<label title="${esc(v.name)} · ${num(sh.start, 1)}–${num(sh.end, 1)} s"><input type="checkbox" data-br="${esc(sh.id)}"${!S.brinde.usar || S.brinde.usar.has(sh.id) ? ' checked' : ''}><img src="${thumbAt(v, (sh.start + sh.end) / 2) || ''}" alt="Take ${esc(sh.id)}" loading="lazy"><span>${esc(sh.id)} · ${num(sh.end - sh.start, 1)} s</span></label>`)).join('');
+  aplicarBrinde();
+}
+function aplicarBrinde() {
+  setBrinde({ tem: S.brinde.tem, nome: S.brinde.nome, modo: S.brinde.modo, usar: S.brinde.usar || null, frac: S.modelo && S.modelo.brindeFrac || null });
+}
+segInit('temBrinde', v => { S.brinde.tem = v === 'sim'; brindeUi(); if (S.plan.length) replanejarPorBrinde(); });
+segInit('brindeOnde', v => { S.brinde.modo = v; brindeUi(); if (S.plan.length) replanejarPorBrinde(); });
+$('brindeNome').addEventListener('change', () => { S.brinde.nome = $('brindeNome').value.trim(); brindeUi(); save(); if (S.plan.length) replanejarPorBrinde(); });
+$('brindeTakes').addEventListener('change', e => { const c = e.target.closest('[data-br]'); if (!c) return; const todos = [...$('brindeTakes').querySelectorAll('[data-br]')]; S.brinde.usar = new Set(todos.filter(x => x.checked).map(x => x.dataset.br)); if (S.brinde.usar.size === todos.length) S.brinde.usar = null; aplicarBrinde(); if (S.plan.length) replanejarPorBrinde(); });
+let brindeBusy = null;
+function receberBrindes(files) {
+  const vids = files.filter(f => /^video\//.test(f.type) || EXT_VID.test(f.name)); if (!vids.length) { toast('Não reconheci esses arquivos como vídeo.', 'err'); return; }
+  $('brindeDropTxt').textContent = `${vids.length} vídeo${vids.length > 1 ? 's' : ''} do brinde · trocar`; $('dropBrinde').classList.add('has');
+  brindeBusy = (async () => {
+    const out = []; let done = 0;
+    for (const f of vids) {
+      const old = vidsBrinde().find(v => v.name === f.name && v.file.size === f.size);
+      if (old) { out.push(old); done++; continue; }
+      try {
+        status('stBrinde', `Separando os takes de ${f.name} (${done + 1} de ${vids.length})…`);
+        const a = await analyzeVideo(f, fr => prog('pBrinde', (done + fr) / vids.length));
+        const { textosP, ...info } = a;
+        const nome = S.brinde.nome || 'brinde';
+        // cada take do brinde já vem "descrito": é o brinde, sem a peça (a análise do Claude não precisa olhar)
+        const shots = info.shots.map(sh => ({ ...sh, pool: 'brinde', claude: true, desc: `brinde: ${nome}`, objetos: [nome], soBrinde: true, qtd: 0, partes: [], tags: (sh.tags || []).filter(t => t !== 'close_tecido') }));
+        out.push({ ...info, shots, file: f, pool: 'brinde', crop: info.overlay ? info.overlay.crop : 'C' });
+      } catch (e) { toast(`Não li ${f.name}: ${e.message}`, 'err'); }
+      done++; prog('pBrinde', done / vids.length);
+    }
+    out.forEach((v, i) => { const id = 'B' + (i + 1); if (v.id !== id) { v.id = id; v.shots = v.shots.map((sh, j) => ({ ...sh, id: `${id}-S${j + 1}` })); } });
+    S.videos = [...S.videos.filter(v => v.pool !== 'brinde'), ...out];
+    const nT = out.reduce((n, v) => n + v.shots.length, 0);
+    status('stBrinde', `${out.length} vídeo${out.length > 1 ? 's' : ''} do brinde · ${nT} take${nT > 1 ? 's' : ''}. Entram só na fala do brinde ou perto do fim.`, 'ok');
+    S.brinde.usar = null; brindeUi(); renderVideos(); refreshButtons();
+    if (S.plan.length) replanejarPorBrinde(); else encaixarAuto();
+  })().finally(() => { brindeBusy = null; });
+  return brindeBusy;
+}
+dropZone('dropBrinde', $('brindeFiles'), receberBrindes);
+// mudou a configuração do brinde com uma seleção feita: refaz a seleção mantendo o que foi travado à mão
+function replanejarPorBrinde() {
+  if (pipeRunning || S.levaRodando || alignBusy) return;
+  try { if (VMS.rodando) return; } catch {}
+  const L = {}; S.plan.forEach((p, k) => { if (p && !p.faltou && (p.travado || p.fonte === 'manual') && !p.brinde) L[k] = { shotId: p.shotId, in: p.in, fonte: p.fonte, motivo: p.motivo, travado: p.travado }; });
+  S.plan = planDeterministic(S.slots, S.videos, { locked: L });
+  const nB = S.plan.filter(p => p && p.brinde).length;
+  afterPlan(nB ? `Brinde em ${nB} trecho${nB > 1 ? 's' : ''} (marcados em roxo na Sincronia).` : S.brinde.tem && vidsBrinde().length ? 'Nenhum trecho ficou com o brinde.' : 'Seleção refeita.');
+}
+// ---------- Ritmo dos cortes (igual às referências; a pessoa pode pedir mais lento) ----------
+const VEL_K = 'estudio-vel-cortes';
+try { const v = localStorage.getItem(VEL_K); if (v) { $('velCortes').value = v; setVelocidade(+v); } } catch {}
+$('velCortes').addEventListener('change', () => { setVelocidade(+$('velCortes').value); try { localStorage.setItem(VEL_K, $('velCortes').value); } catch {} if (S.slots.length && S.narration) { S.plan = []; S.slots = []; planBest().catch(() => {}); } });
+function ritmoTxt() {
+  if (!S.slots.length || !S.narration) { $('ritmoTxt').textContent = ''; return ''; }
+  const d = S.slots.map(x => x.dur).sort((a, b) => a - b), med = d[d.length >> 1], ref = ritmoDaPeca($('produto').value, S.slots.map(x => x.fala).join(' '));
+  const dif = med / ref - 1, vel = +$('velCortes').value || 1;
+  const t = `${S.slots.length} takes · ${med.toFixed(2).replace('.', ',')} s por take (mediana) · referência da peça: ${(ref * vel).toFixed(2).replace('.', ',')} s${Math.abs(dif - (vel - 1)) <= 0.12 ? ' ✓' : ''}`;
+  $('ritmoTxt').textContent = t; return t;
+}
 function receberSoltos(files) {
   const { aud, vid } = separarArquivos(files);
   if (vid.length) receberVideos(vid);
@@ -557,6 +631,16 @@ function preTranscreverLeva() {
   })().finally(() => { preT = null; });
   return preT;
 }
+// ---------- Modelo da série ----------
+// O 1º criativo feito define o padrão dos outros: onde o brinde entra (posição no vídeo) e o ritmo. Nos criativos
+// seguintes (outro áudio, outra voz, outro roteiro) isso é aplicado sozinho, sem perguntar de novo.
+function guardarModelo() {
+  if (!S.plan.length || !S.narration) return;
+  if (S.modelo && S.modelo.versao !== S.versao && S.modelo.versao === 'C1') return; // o C1 manda; os outros não mudam o modelo
+  const dur = S.narration.duration;
+  S.modelo = { versao: S.versao, brindeFrac: S.plan.filter(p => p && p.brinde).map(p => +(S.slots[p.slot].t0 / dur).toFixed(3)), velocidade: +$('velCortes').value || 1, feitoEm: Date.now() };
+  aplicarBrinde();
+}
 function numVersao() { return +String(S.versao).slice(1) || 1; }
 // abre o próximo criativo da leva: troca a narração pela do item k da fila (C2 = k 0)
 async function abrirProximo(k) {
@@ -639,6 +723,7 @@ function opcoesNarracao(gerada, origem) {
 }
 async function useNarrationFiles(files, origem, gerada, sameAudio = false, quieto = false, rotCriativo = null) {
   S.rotDoCriativo = rotCriativo; // roteiro deste criativo (C2, C3…); sem ele, vale o campo Roteiro 1
+  BRINDE.marcados.clear(); BRINDE.desmarcados.clear(); // marcações à mão valem para a narração em que foram feitas
   S.narrFiles = files; S.narrOrigem = origem; S.narrGerada = gerada; stepState('s1', 'work'); prog('pNarr', 0.92);
   try {
     // voz gerada no Gemini sai sempre sem as pausas entre as partes; áudio enviado segue a caixinha
@@ -935,7 +1020,7 @@ async function analyzeNow() {
       out.sort((a, b) => files.indexOf(a.file) - files.indexOf(b.file));
       out.forEach((v, i) => { const id = 'V' + (i + 1); if (v.id !== id) { v.id = id; v.shots = v.shots.map((s, j) => ({ ...s, id: `${id}-S${j + 1}` })); } });
       if (S.prontos.length || S.versao !== 'C1') { S.prontos = []; evitarTrechos(null); setVersao('C1'); renderProntos(); }
-      S.videos = out; marcarParecidos(S.videos); S.plan = []; S.slots = []; S.render = null;
+      S.videos = [...out, ...S.videos.filter(v => v.pool === 'brinde')]; marcarParecidos(S.videos.filter(v => v.pool !== 'brinde')); S.plan = []; S.slots = []; S.render = null;
       renderVideos(); stepState('s3', out.length ? 'done' : 'err'); ['s4', 's5', 's6'].forEach(x => stepState(x)); S.sync = []; renderBoard(); refreshButtons();
       const nShots = out.reduce((n, v) => n + v.shots.length, 0), seg = out.reduce((n, v) => n + v.shots.reduce((m, s) => m + s.end - s.start, 0), 0);
       status('stVid', `${out.length} vídeos · ${nShots} takes limpos · ${num(seg, 0)} s de imagem aproveitável.${fails.length ? ' Não li: ' + fails.join('; ') : ''}`, fails.length ? 'err' : 'ok');
@@ -956,7 +1041,7 @@ function renderVideos() {
     const itens = [...v.shots.map(s => ({ t: s.start, html: `<div class="shot" title="${esc(s.desc || '')}"><img src="${thumbAt(v, (s.start + s.end) / 2) || ''}" alt="Take ${esc(s.id)}" loading="lazy"><b>${esc(s.id.split('-')[1])}</b> ${num(s.start, 1)}–${num(s.end, 1)} s<br>
       ${s.qtd > 1 ? `<span class="tag">${s.qtd} peças</span>` : ''}${(s.partes || []).slice(0, 2).map(q => `<span class="tag">${esc(PARTES[q] || q)}</span>`).join('')}${(s.tags || []).slice(0, 2).map(t => `<span class="tag">${esc(TAGS[t] || t)}</span>`).join('')}${s.letreiro && s.letreiro.tipo !== 'nenhum' ? `<span class="tag" title="Texto queimado neste take: ${s.letreiro.tipo === 'corte' ? 'o enquadramento corta' : 'é coberto com o fundo ao redor'} no vídeo final">${s.letreiro.tipo === 'corte' ? 'texto: cortado' : 'texto: coberto'}</span>` : ''}${(s.problemas || []).map(q => `<span class="tag bad">${esc(PROBLEMAS[q] || q)}</span>`).join('')}${ex(s)}</div>` })),
       ...rej.map(r => ({ t: r.start, html: `<div class="shot off"><img src="${thumbAt(v, (r.start + r.end) / 2) || ''}" alt="Trecho descartado" loading="lazy"><b>${num(r.start, 1)}–${num(r.end, 1)} s</b><br><span class="why">${esc(r.motivos.map(m => MOTIVOS[m] || m).join(', '))}</span></div>` }))].sort((a, b) => a.t - b.t);
-    return `<div class="vcard"><div class="vhead"><div><b>${esc(v.id)}</b> · ${esc(v.name)} <span class="meta">· ${num(v.duration, 1)} s · ${v.shots.length} takes usáveis (${num(aprove, 1)} s) · ${rej.length} trechos descartados${Array.isArray(v.textos) ? (v.textos.length ? ` · ${v.textos.length} texto${v.textos.length > 1 ? 's' : ''} queimado${v.textos.length > 1 ? 's' : ''} (letreiro/legenda): some no vídeo final` : ' · sem texto queimado') : v.overlay && v.overlay.crop !== 'C' ? ' · letreiro na borda: enquadrei no lado limpo' : ''}</span></div>
+    return `<div class="vcard${v.pool === 'brinde' ? ' vbrinde' : ''}"><div class="vhead"><div><b>${esc(v.id)}</b>${v.pool === 'brinde' ? ' <span class="tag" style="background:#c56bd6;color:#fff">brinde</span>' : ''} · ${esc(v.name)} <span class="meta">· ${num(v.duration, 1)} s · ${v.shots.length} takes usáveis (${num(aprove, 1)} s) · ${rej.length} trechos descartados${Array.isArray(v.textos) ? (v.textos.length ? ` · ${v.textos.length} texto${v.textos.length > 1 ? 's' : ''} queimado${v.textos.length > 1 ? 's' : ''} (letreiro/legenda): some no vídeo final` : ' · sem texto queimado') : v.overlay && v.overlay.crop !== 'C' ? ' · letreiro na borda: enquadrei no lado limpo' : ''}</span></div>
     <label class="inl m0">Enquadramento <select data-crop="${esc(v.id)}" style="width:auto">${CROPS.map(([k, n]) => `<option value="${k}"${v.crop === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div>
     <div class="shots">${itens.map(x => x.html).join('')}</div></div>`;
   }).join('');
@@ -976,13 +1061,14 @@ $('vidList').addEventListener('change', e => {
 async function tagNow() {
   $('btnTag').disabled = true; prog('pVid', 0.05); stepState('s3', 'work');
   try {
-    const res = await tagShots(S.videos, { publico: S.publico, produto: $('produto').value, onStep: m => status('stVid', m) });
+    const res = await tagShots(S.videos.filter(v => v.pool !== 'brinde'), { publico: S.publico, produto: $('produto').value, onStep: m => status('stVid', m) });
     let n = 0;
     for (const v of S.videos) for (const s of v.shots) {
+      if (v.pool === 'brinde') continue;
       const r = res[s.id]; delete s.semDesc; if (!r) continue; n++; Object.assign(s, r); s.claude = true; delete s.local;
     }
     // o que ficou sem descrição (mesmo depois de pedir de novo) só entra se não houver outra opção
-    if (n) for (const v of S.videos) for (const s of v.shots) if (!res[s.id]) s.semDesc = true;
+    if (n) for (const v of S.videos) if (v.pool !== 'brinde') for (const s of v.shots) if (!res[s.id]) s.semDesc = true;
     aplicarPublicoAuto(); marcarPessoaOposta();
     renderVideos(); prog('pVid', 1); stepState('s3', 'done');
     const tot = S.videos.reduce((k, v) => k + v.shots.length, 0), sem = n ? tot - n : 0;
@@ -1149,12 +1235,12 @@ function travadosPara(slots, antes = S.slots, plano = S.plan) {
   plano.forEach((p, k) => {
     if (!p || p.faltou || !p.travado || !antes[k]) return;
     const j = slots.findIndex(x => Math.abs(x.t0 - antes[k].t0) < 0.005 && Math.abs(x.t1 - antes[k].t1) < 0.005);
-    if (j >= 0) L[j] = { shotId: p.shotId, in: p.in, fonte: p.fonte, motivo: p.motivo, travado: true, confClaude: p.confClaude, rejeitados: p.rejeitados, preenchido: p.preenchido, repetido: p.repetido, deOutro: p.deOutro };
+    if (j >= 0) L[j] = { shotId: p.shotId, in: p.in, fonte: p.fonte, motivo: p.motivo, travado: true, confClaude: p.confClaude, rejeitados: p.rejeitados, preenchido: p.preenchido, repetido: p.repetido, deOutro: p.deOutro, brinde: p.brinde };
   });
   return L;
 }
 function lockedFromPlan(except = new Set()) {
-  const L = {}; S.plan.forEach((p, k) => { if (p && !p.faltou && !except.has(k)) L[k] = { shotId: p.shotId, in: p.in, fonte: p.fonte, motivo: p.motivo, travado: p.travado, confClaude: p.confClaude, rejeitados: p.rejeitados, motivoRegras: p.motivoRegras, preenchido: p.preenchido, repetido: p.repetido, deOutro: p.deOutro }; });
+  const L = {}; S.plan.forEach((p, k) => { if (p && !p.faltou && !except.has(k)) L[k] = { shotId: p.shotId, in: p.in, fonte: p.fonte, motivo: p.motivo, travado: p.travado, confClaude: p.confClaude, rejeitados: p.rejeitados, motivoRegras: p.motivoRegras, preenchido: p.preenchido, repetido: p.repetido, deOutro: p.deOutro, brinde: p.brinde }; });
   return L;
 }
 // Quantos trechos que citam um item ficaram com um take que mostra exatamente isso — e, dos que não, se é porque
@@ -1282,8 +1368,8 @@ async function revisarTakesClaude({ stId = 'stPlan', excluir = {}, onStep = null
   const L = {};
   S.plan.forEach((p, k) => {
     if (!p || p.faltou) return; const r = esc[k];
-    L[k] = r ? { shotId: cur[k].shotId, in: cur[k].in, fonte: 'Claude', motivo: r.motivo || 'Revisado pelo Claude', confClaude: r.confClaude, motivoRegras: p.motivo, travado: p.travado }
-      : { shotId: p.shotId, in: p.in, fonte: p.fonte, motivo: p.motivo, travado: p.travado, confClaude: p.confClaude, rejeitados: p.rejeitados, preenchido: p.preenchido, repetido: p.repetido, deOutro: p.deOutro };
+    L[k] = r ? { shotId: cur[k].shotId, in: cur[k].in, fonte: 'Claude', motivo: r.motivo || 'Revisado pelo Claude', confClaude: r.confClaude, motivoRegras: p.motivo, travado: p.travado, brinde: p.brinde }
+      : { shotId: p.shotId, in: p.in, fonte: p.fonte, motivo: p.motivo, travado: p.travado, confClaude: p.confClaude, rejeitados: p.rejeitados, preenchido: p.preenchido, repetido: p.repetido, deOutro: p.deOutro, brinde: p.brinde };
   });
   S.plan = planDeterministic(S.slots, S.videos, { locked: L, excluir });
   S.plan.forEach((p, k) => { if (p && !p.faltou && (pend.has(k) || esc[k])) revisados.add(sigRev(k, p)); });
@@ -1341,6 +1427,7 @@ function afterPlan(msg, foco = null) {
   mark('sync', () => computeSync());
   mark('tabela', () => renderPlanTable()); mark('board', () => renderBoard()); mark('timeline', () => drawTimeline()); mark('valid', () => renderValidation()); mark('rsync', () => renderSync()); mark('qa', () => renderQA()); refreshButtons(); mark('sel', () => selectTake(S.selK, false));
   if (T) window.__perf = T;
+  ritmoTxt(); guardarModelo();
   if (curStep === 'sv') renderVisao();
   const iss = validatePlan(S.plan, S.slots, S.videos, S.narration.duration);
   const bad = iss.some(i => i.tipo === 'erro');
@@ -1592,8 +1679,15 @@ function renderSelInsp(k) {
     ${sv && p.fluxo ? `<dt>Corte</dt><dd>${esc(p.fluxo.txt)} <span class="mute">(ângulo ${Math.round(Math.max(0, p.fluxo.pose) * 100)}%, cor ${p.fluxo.dc})</span></dd>` : ''}</dl>
     ${sv ? `<h3 class="mt14">Nota ${p.nota} de 100</h3><p class="mute xs">50 de base mais os pontos de cada critério:</p>${ptsHtml(p.parts || {})}
     <p class="note">${esc(p.motivo || '')}${p.motivoRegras && p.motivoRegras !== p.motivo ? `<br><span class="mute">Regras: ${esc(p.motivoRegras)}</span>` : ''}${p.pista && (p.lit || 0) < 1 ? '<br><b>A fala cita quantidade, cor ou parte e nenhum take mostra isso: vale gravar ou trocar.</b>' : ''}</p>
-    <div class="row mt10"><button class="btn sm" data-act="pin" aria-pressed="${!!p.travado}"><svg aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2"><use href="#i-pin"/></svg>${p.travado ? 'Destravar' : 'Travar'}</button><button class="btn sm" data-act="rej">Não usar este take aqui</button><button class="btn sm" data-act="pick">Escolher outro…</button><button class="btn sm" data-act="ver">Ver na sincronia</button></div>
+    <div class="row mt10"><button class="btn sm" data-act="pin" aria-pressed="${!!p.travado}"><svg aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2"><use href="#i-pin"/></svg>${p.travado ? 'Destravar' : 'Travar'}</button><button class="btn sm" data-act="rej">Não usar este take aqui</button><button class="btn sm" data-act="pick">Escolher outro…</button>${S.brinde.tem && vidsBrinde().length ? `<button class="btn sm" data-act="brinde" aria-pressed="${!!p.brinde}">${p.brinde ? 'Tirar o brinde daqui' : 'É do brinde'}</button>` : ''}<button class="btn sm" data-act="ver">Ver na sincronia</button></div>
     ${alts ? `<h3 class="mt14">Alternativas</h3><div class="altlist">${alts}</div>` : ''}` : `<div class="row mt10"><button class="btn sm pri" data-act="pick">Escolher um take…</button></div>`}`;
+}
+// a pessoa decide à mão em que trecho o brinde entra (ou de onde sai)
+function marcarBrinde(k) {
+  const p = S.plan[k]; if (!p) return;
+  if (p.brinde) { BRINDE.marcados.delete(k); BRINDE.desmarcados.add(k); } else { BRINDE.desmarcados.delete(k); BRINDE.marcados.add(k); }
+  hist.marcar(p.brinde ? `Tirar o brinde do take ${k + 1}` : `Brinde no take ${k + 1}`);
+  replanejarPorBrinde(); selecionarSlot(k);
 }
 function selecionarSlot(k, { rolar = false } = {}) {
   if (k < 0 || k >= S.slots.length) return; S.selK = k;
@@ -1660,7 +1754,7 @@ $('selBoard').addEventListener('keydown', e => {
 $('selInsp').addEventListener('click', e => {
   const a = e.target.closest('[data-alt]'); if (a) { const [k, i] = a.dataset.alt.split(':').map(Number); usarAlternativa(k, i); return; }
   const b = e.target.closest('[data-act]'); if (!b) return; const k = S.selK;
-  if (b.dataset.act === 'pin') travar(k); else if (b.dataset.act === 'rej') rejeitar(k); else if (b.dataset.act === 'pick') openPicker(k);
+  if (b.dataset.act === 'pin') travar(k); else if (b.dataset.act === 'rej') rejeitar(k); else if (b.dataset.act === 'pick') openPicker(k); else if (b.dataset.act === 'brinde') marcarBrinde(k);
   else if (b.dataset.act === 'ver') { go('s5', true); selectTake(k, true); }
 });
 
@@ -2421,7 +2515,7 @@ async function abrirTimeline(pronto, origem) {
     clearTimeout(TL.relogio); TL.relogio = setTimeout(() => { if (!$('tlEspera').hidden) { $('tlMsg').textContent = 'A timeline está demorando para abrir.'; $('tlSub').textContent = 'Se não abrir, volte ao estúdio e tente de novo. O criativo continua pronto para gravar.'; } }, 25000);
     const cw = fr.contentWindow;
     if (TL.viva && cw && cw.__fluxcut) await cw.__fluxcut.receber();
-    else { TL.viva = true; fr.src = 'timeline/index.html?v=64'; }
+    else { TL.viva = true; fr.src = 'timeline/index.html?v=65'; }
   } catch (e) { console.error(e); $('tlMsg').textContent = 'Não consegui montar a timeline.'; $('tlSub').textContent = (e && e.message) || String(e); }
 }
 $('btnTl5').addEventListener('click', e => abrirTimeline(null, e.currentTarget));
@@ -3041,7 +3135,7 @@ function vmPlanejar(grupo, extra, excluir, meta = 0.3) {
   preencher([], {}, 0); // o que ainda faltar: a melhor imagem, mesmo passando da meta
   if (plano.some(p => !p || p.faltou)) { // ainda sem imagem: nunca fica buraco (repete o que menos se repete)
     evitarTrechos(ev.porVideo, ev.shots);
-    const L = {}; plano.forEach((p, k) => { if (p && !p.faltou) L[k] = { shotId: p.shotId, in: p.in, fonte: p.fonte, motivo: p.motivo, travado: p.travado, confClaude: p.confClaude, rejeitados: p.rejeitados, preenchido: p.preenchido, repetido: p.repetido, deOutro: p.deOutro }; });
+    const L = {}; plano.forEach((p, k) => { if (p && !p.faltou) L[k] = { shotId: p.shotId, in: p.in, fonte: p.fonte, motivo: p.motivo, travado: p.travado, confClaude: p.confClaude, rejeitados: p.rejeitados, preenchido: p.preenchido, repetido: p.repetido, deOutro: p.deOutro, brinde: p.brinde }; });
     plano = planDeterministic(S.slots, S.videos, { locked: L, excluir });
   }
   evitarTrechos(null, null);
