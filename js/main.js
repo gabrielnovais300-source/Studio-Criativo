@@ -1,30 +1,30 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=71';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=71';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=71';
-import { Montagem, ligarFora } from './podcast-ui.js?v=71';
-import * as PM from './podcast.js?v=71';
-import { toMono, resample } from './audio.js?v=71';
-import * as asr from './asr.js?v=71';
-import * as ui from './ui.js?v=71';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=71';
-import { marcarTextos } from './textos.js?v=71';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=71';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=71';
-import { analisarComQwen } from './qwen.js?v=71';
-import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=71';
-import * as el from './eleven.js?v=71';
-import * as gem from './gemini.js?v=71';
-import * as vox from './voxcpm.js?v=71';
-import { promptRoteiros, lerRoteiros } from './roteiros.js?v=71';
-import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=71';
-import * as PR from './presets.js?v=71';
-import { valorPorMenos } from './mov.js?v=71';
-import { Preview } from './preview.js?v=71';
-import { renderTimeline, setPlayhead } from './timeline.js?v=71';
-import { makeZip, emPartes } from './zip.js?v=71';
-import { montarProjeto } from './ponte.js?v=71';
-import * as VM from './variacoes.js?v=71';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=72';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=72';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=72';
+import { Montagem, ligarFora } from './podcast-ui.js?v=72';
+import * as PM from './podcast.js?v=72';
+import { toMono, resample } from './audio.js?v=72';
+import * as asr from './asr.js?v=72';
+import * as ui from './ui.js?v=72';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=72';
+import { marcarTextos } from './textos.js?v=72';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=72';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=72';
+import { analisarComQwen } from './qwen.js?v=72';
+import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=72';
+import * as el from './eleven.js?v=72';
+import * as gem from './gemini.js?v=72';
+import * as vox from './voxcpm.js?v=72';
+import { promptRoteiros, lerRoteiros } from './roteiros.js?v=72';
+import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=72';
+import * as PR from './presets.js?v=72';
+import { valorPorMenos } from './mov.js?v=72';
+import { Preview } from './preview.js?v=72';
+import { renderTimeline, setPlayhead } from './timeline.js?v=72';
+import { makeZip, emPartes } from './zip.js?v=72';
+import { montarProjeto } from './ponte.js?v=72';
+import * as VM from './variacoes.js?v=72';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -32,6 +32,8 @@ const num = (t, d = 2) => (Math.round(t * 10 ** d) / 10 ** d).toFixed(d).replace
 const S = { publico: 'M', versao: 'C1', narrFiles: null, narrOrigem: '', narrGerada: false, narration: null, words: null, transcript: '', legSrc: '', blocksManual: false,
   blocks: [], videos: [], slots: [], plan: [], render: null, offer: null, selK: -1, selB: -1, music: null, lastGen: null, fila: [], rotExtras: [], prontos: [] };
 window.__estudio = S; // ajuda a testar/depurar
+const IA_USO = { claude: 0, reserva: {} }; S.ia = null; // quem analisou: o Claude ou a IA reserva
+const quemIA = () => S.ia && S.ia.reserva ? `A IA reserva (${S.ia.reserva.provedor})` : 'O Claude';
 
 // ---------- interface: avisos, progresso, etapas ----------
 const ESPELHO = { stVid: 'stVid1', pVid: 'pVid1', vmSt: 'pbSt', vmPG: 'pbPG' }; // o andamento dos vídeos aparece também na tela da Narração
@@ -1323,7 +1325,7 @@ async function tagNow() {
     aplicarPublicoAuto(); marcarPessoaOposta();
     renderVideos(); prog('pVid', 1); stepState('s3', 'done');
     const tot = S.videos.reduce((k, v) => k + v.shots.length, 0), sem = n ? tot - n : 0;
-    status('stVid', `O Claude descreveu ${n} takes (peças, cores, partes e ação).${sem ? ` ${sem} ${sem === 1 ? 'ficou' : 'ficaram'} sem descrição e só ${sem === 1 ? 'entra' : 'entram'} se faltar opção.` : ''}`, 'ok'); toast(`O Claude descreveu ${n} takes.`, 'ok');
+    status('stVid', `${quemIA()} descreveu ${n} takes (peças, cores, partes e ação).${sem ? ` ${sem} ${sem === 1 ? 'ficou' : 'ficaram'} sem descrição e só ${sem === 1 ? 'entra' : 'entram'} se faltar opção.` : ''}`, 'ok'); toast(`${quemIA()} descreveu ${n} takes.`, 'ok');
   } catch (e) { stepState('s3', 'done'); status('stVid', errorText(e), 'err'); prog('pVid', 0); throw e; }
   finally { $('btnTag').disabled = !S.videos.length; }
 }
@@ -1394,10 +1396,14 @@ async function testarClaude() {
     if (!r || !r.ok) { const x = new Error(r && r.erro || 'sem resposta'); if (r && r.codigo) { x.code = r.codigo; x.org = r.org; x.chave = r.chave; } throw x; }
     semCreditos = null; try { localStorage.removeItem('estudio-sem-creditos'); } catch {} $('chipAi').title = '';
     const org = r.org ? ` Organização da chave: ${r.org.nome ? `«${r.org.nome}»` : `ID ${r.org.id}`}${r.chave ? ` (chave ${r.chave})` : ''} — é dela que os créditos saem.` : '';
+    if (r.soReserva || r.reserva) { const m = `O site não tem o Claude, mas a IA reserva está respondendo (${r.modelo}, em ${num((r.ms || performance.now() - t0) / 1000, 1)} s): a análise segue com ela, com as mesmas regras.`; quemAnalisaTxt(); $('quemNota').textContent = m; toast(m, 'ok'); return; }
     const m = `Claude funcionando${r.modelo ? ` (${r.modelo})` : ''}: respondeu em ${num((r.ms || performance.now() - t0) / 1000, 1)} s${r.semImagem ? ', mas aqui ele não recebe imagens' : ' e leu a imagem de teste'}.${org}`;
     if (!aiImages) { aiOk = !!(await getSample()); aiImages = !!(await imageLimits()); chip('chipAi', aiImages ? 'Claude ok' : aiOk ? 'Claude: só texto' : 'Seleção local', true); }
     quemAnalisaTxt(); $('quemNota').textContent = m; toast(m, 'ok');
   } catch (e) {
+    let rv = null;
+    if (window.__estudioWeb && window.__estudioWeb.testarReserva) { try { const c = document.createElement('canvas'); c.width = c.height = 48; c.getContext('2d').fillRect(0, 0, 48, 48); rv = await window.__estudioWeb.testarReserva(await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9))); } catch {} }
+    if (rv && rv.ok) { const m = `O Claude não respondeu (${(e && e.message ? e.message : errorText(e)).slice(0, 160)}), mas a IA reserva está funcionando (${rv.modelo}): a análise continua com ela, com as mesmas regras e o mesmo formato.`; $('quemNota').textContent = m; toast(m, 'warn'); return; }
     if (ehSemCreditos(e)) marcarSemCreditos(e);
     const m = 'O Claude não respondeu: ' + (e && e.message ? e.message : errorText(e)); $('quemNota').textContent = m; toast(m, 'err');
   } finally { b.disabled = false; }
@@ -1579,7 +1585,7 @@ async function planVendo() {
     marcarRevisados();
     const semOpcao = !Object.keys(res).length && !S.plan.some(p => p && (p.alts || []).length);
     afterPlan(semOpcao ? `O Claude não tinha outra opção de take para comparar: todo o vídeo bruto já está em uso neste criativo. Envie mais vídeos brutos para ele ter escolha.`
-      : `O Claude olhou as opções de ${vistos} de ${S.slots.length} takes e trocou ${trocas} por uma melhor; nenhum trecho se repete.${res.lotesFalharam ? ` (${res.lotesFalharam} lote${res.lotesFalharam > 1 ? 's' : ''} de imagens não voltou do Claude: esses takes ficaram com a escolha das regras.)` : ''}`);
+      : `${quemIA()} olhou as opções de ${vistos} de ${S.slots.length} takes e trocou ${trocas} por uma melhor; nenhum trecho se repete.${res.lotesFalharam ? ` (${res.lotesFalharam} lote${res.lotesFalharam > 1 ? 's' : ''} de imagens não voltou do Claude: esses takes ficaram com a escolha das regras.)` : ''}`);
     ui.anunciar(`Seleção pronta: ${S.slots.length} takes, ${vistos} escolhidos pelo Claude.`);
   } catch (e) { stepState('s4', 'err'); status('stPlan', errorText(e), 'err'); prog('pPlan', 0); throw e; }
   finally { $('btnPlan').disabled = false; ui.ocupado($('btnPlan'), false); refreshButtons(); }
@@ -1629,7 +1635,7 @@ async function revisarTakesClaude({ stId = 'stPlan', excluir = {}, onStep = null
   S.plan = planDeterministic(S.slots, S.videos, { locked: L, excluir });
   S.plan.forEach((p, k) => { if (p && !p.faltou && (pend.has(k) || esc[k])) revisados.add(sigRev(k, p)); });
   const vistos = Object.keys(res).filter(k => pend.has(+k)).length;
-  afterPlan(`O Claude revisou ${vistos} take${vistos === 1 ? '' : 's'} antes de gravar e trocou ${trocas}${trocas ? ' por um que mostra melhor o que a fala diz' : ''}; nenhum trecho se repete.${res.lotesFalharam ? ` (${res.lotesFalharam} lote${res.lotesFalharam > 1 ? 's' : ''} de imagens não voltou: esses takes ficaram com a escolha das regras.)` : ''}`);
+  afterPlan(`${quemIA()} revisou ${vistos} take${vistos === 1 ? '' : 's'} antes de gravar e trocou ${trocas}${trocas ? ' por um que mostra melhor o que a fala diz' : ''}; nenhum trecho se repete.${res.lotesFalharam ? ` (${res.lotesFalharam} lote${res.lotesFalharam > 1 ? 's' : ''} de imagens não voltou: esses takes ficaram com a escolha das regras.)` : ''}`);
   return { vistos, trocas, lotesFalharam: res.lotesFalharam || 0 };
 }
 let revAvisado = false;
@@ -2771,7 +2777,7 @@ async function abrirTimeline(pronto, origem) {
     clearTimeout(TL.relogio); TL.relogio = setTimeout(() => { if (!$('tlEspera').hidden) { $('tlMsg').textContent = 'A timeline está demorando para abrir.'; $('tlSub').textContent = 'Se não abrir, volte ao estúdio e tente de novo. O criativo continua pronto para gravar.'; } }, 25000);
     const cw = fr.contentWindow;
     if (TL.viva && cw && cw.__fluxcut) await cw.__fluxcut.receber();
-    else { TL.viva = true; fr.src = 'timeline/index.html?v=71'; }
+    else { TL.viva = true; fr.src = 'timeline/index.html?v=72'; }
   } catch (e) { console.error(e); $('tlMsg').textContent = 'Não consegui montar a timeline.'; $('tlSub').textContent = (e && e.message) || String(e); }
 }
 $('btnTl5').addEventListener('click', e => abrirTimeline(null, e.currentTarget));
@@ -3029,10 +3035,22 @@ function refreshUI() {
   ui.setEstado('s5', { gate: hasPlan ? [] : [falta.sel], sum: hasPlan ? `${r.ok}/${r.n} cortes no tempo` : '' });
   ui.setEstado('s6', { gate: hasPlan ? [] : [falta.sel], sum: S.render ? `MP4 pronto · ${num((S.render.blob?.size || 0) / 1048576, 1)} MB` : (hasPlan ? (S.qaBloqueia ? 'Veja a conferência' : 'Pronto para gravar') : '') });
 }
+function iaReservaUi(rv) {
+  if (!rv) return;
+  chip('chipAi', `IA reserva: ${rv.provedor}`, true); $('chipAi').classList.add('reserva');
+  $('chipAi').title = `O Claude ${rv.motivo === 'sem_creditos' ? 'está sem créditos de API' : rv.motivo === 'limite' ? 'chegou no limite de uso' : rv.motivo === 'sem_chave' ? 'não tem chave no site' : 'não respondeu'}: a mesma análise (as mesmas regras dos criativos de referência e o mesmo formato) segue com ${rv.provedor} · ${rv.modelo}.`;
+  chipsResumo();
+}
+window.addEventListener('estudio-ia', (e) => {
+  const d = e.detail || {}; S.ia = d;
+  if (d.reserva) { const k = `${d.reserva.provedor} · ${d.reserva.modelo}`; IA_USO.reserva[k] = (IA_USO.reserva[k] || 0) + 1; iaReservaUi(d.reserva); }
+  else { IA_USO.claude++; if ($('chipAi').classList.contains('reserva')) { $('chipAi').classList.remove('reserva'); chip('chipAi', 'Claude ok', true); } }
+  try { renderPronto(); } catch {}
+});
 function chip(id, txt, on) { $(id).textContent = txt; $(id).dataset.orig = txt; $(id).className = 'chip ' + (on === true ? 'on' : on === false ? 'off' : ''); chipsResumo(); }
 function chipsResumo() {
-  const ids = ['chipEl', 'chipAi', 'chipEnc'], on = ids.filter(i => $(i).classList.contains('on')), ok = on.length === ids.length;
-  for (const i of ids) $(i).hidden = ok ? i !== 'chipAi' : $(i).classList.contains('on');
+  const ids = ['chipEl', 'chipAi', 'chipEnc'], on = ids.filter(i => $(i).classList.contains('on')), res = $('chipAi').classList.contains('reserva'), ok = on.length === ids.length && !res;
+  for (const i of ids) $(i).hidden = ok ? i !== 'chipAi' : $(i).classList.contains('on') && !(i === 'chipAi' && res);
   const box = $('chipEl').parentElement; box.title = ids.map(i => $(i).dataset.orig || $(i).textContent).join(' · ');
   if (ok) $('chipAi').textContent = 'Tudo conectado';
 }
@@ -3065,6 +3083,7 @@ function chipsResumo() {
   const [s, mcp] = await Promise.all([getSample(), el.getMcp()]);
   aiOk = !!s; aiImages = !!(await imageLimits());
   chip('chipAi', aiImages ? 'Claude ok' : aiOk ? 'Claude: só texto' : 'Seleção local', true);
+  if (window.__estudioWeb) window.__estudioWeb.status.then(st => { if (st && !st.claude && (st.reserva || []).length) iaReservaUi({ provedor: st.reserva[0], modelo: 'a melhor disponível', motivo: 'sem_chave' }); }).catch(() => {});
   quemAnalisaTxt();
   if (!aiOk) { $('revisar').checked = false; $('revisar').disabled = true; }
   else { let sc = null; try { sc = JSON.parse(localStorage.getItem('estudio-sem-creditos') || 'null'); } catch {}
@@ -3617,7 +3636,7 @@ async function vmGravarVersao(it, voz, perfil, musica, comp, chaveMatriz) {
   URL.revokeObjectURL(S.render.url); S.render = null; // libera a memória: o vídeo já está salvo
   const prob = json.conferencia.problemas.length, fora = json.conferencia.cortesForaDoTempo + json.conferencia.errosNaSelecao;
   it.estado = prob || fora ? 'aviso' : 'ok';
-  const rv = it.rev ? ` · Claude revisou (trocou ${it.rev.trocas})` : it.revFalhou ? ` · sem revisão do Claude (${it.revFalhou})` : '';
+  const rv = it.rev ? ` · ${S.ia && S.ia.reserva ? 'IA reserva (' + S.ia.reserva.provedor + ')' : 'Claude'} revisou (trocou ${it.rev.trocas})` : it.revFalhou ? ` · sem revisão do Claude (${it.revFalhou})` : '';
   it.txt = `${Math.round(100 * comp.conf.maiorSobreposicao)}% em comum no máximo${prob ? ' · ' + json.conferencia.problemas[0] : ''}${fora ? ` · ${fora} corte(s) a conferir` : ''}${rv}${onde === 'memoria' ? ' · vai no .zip' : ' · na pasta'}`;
   it.comp = { nome: it.nome, voz: voz.voice_id, trechos: comp.trechos, abertura: comp.abertura, hash: comp.hash, plan: S.plan };
   return json;
@@ -3768,7 +3787,8 @@ function renderPronto() {
     : `${N} vídeo${N > 1 ? 's' : ''}${arq ? (nAud > 1 ? ` · ${nAud} áudios` : ' com a voz do áudio enviado') : ` · ${F.length} voz${F.length > 1 ? 'es' : ''} do ElevenLabs`}.`;
   const linhas = [
     arq ? `${ok(prep >= levaN)} Áudios: ${prep} de ${levaN} transcrito${levaN > 1 ? 's' : ''} e com os takes encaixados` : `${ok(true)} Vozes: ${F.length} marcada${F.length > 1 ? 's' : ''}`,
-    `${ok(shots.length ? (nCl === shots.length ? true : nCl ? false : null) : false)} Vídeos brutos: ${nVids} vídeo${nVids > 1 ? 's' : ''}, ${shots.length} takes${nCl ? ` · ${nCl} de ${shots.length} descritos pelo Claude` : ''}${nVis ? ` · ${nVis} analisados no navegador` : ''}`,
+    `${ok(shots.length ? (nCl === shots.length ? true : nCl ? false : null) : false)} Vídeos brutos: ${nVids} vídeo${nVids > 1 ? 's' : ''}, ${shots.length} takes${nCl ? ` · ${nCl} de ${shots.length} descritos pela IA` : ''}${nVis ? ` · ${nVis} analisados no navegador` : ''}`,
+    ...(Object.keys(IA_USO.reserva).length ? [`${ok(false)} Análise: ${IA_USO.claude ? `Claude em ${IA_USO.claude} pedido${IA_USO.claude > 1 ? 's' : ''} e ` : ''}IA reserva em ${Object.entries(IA_USO.reserva).map(([k, n]) => `${n} (${k})`).join(', ')}. O Claude ficou indisponível; a reserva segue as mesmas regras e o mesmo formato.`] : []),
     `${ok(podeRevisar() ? true : revLigado() ? false : null)} ${podeRevisar() ? 'O Claude revisa os takes de cada vídeo antes de gravar' : revLigado() ? 'O Claude não está disponível: os vídeos saem com a seleção das regras' : 'Revisão do Claude desligada'}`,
     `${ok(!travaVis)} ${travaVis ? 'Visual travado: todos com o mesmo visual' : `Visual: cada vídeo com um visual pronto diferente (${nVisu} no rodízio)`}`,
     (() => { const nTx = shots.filter(x => x.letreiro && x.letreiro.tipo !== 'nenhum').length, proc = textosPend.size || S.videos.some(v => v.pool !== 'brinde' && v.textos === undefined);

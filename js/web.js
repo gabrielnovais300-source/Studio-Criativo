@@ -59,9 +59,18 @@
     return out;
   }
   // o mesmo formato da capacidade "sample" do Claude: sample(prompt) → { text }, sample.json(prompt) → objeto
+  // IA reserva: quando o servidor avisa que o Claude está sem créditos (ou sem chave), os próximos pedidos já vão
+  // direto para a reserva por 10 min; cada resposta diz qual IA analisou (o estúdio mostra no topo e na Exportação)
+  const FORA = 'estudio-claude-fora';
+  const claudeFora = () => { try { return Date.now() < +(sessionStorage.getItem(FORA) || 0); } catch { return false; } };
+  function avisarIA(r) {
+    if (r && r.reserva && /sem_creditos|sem_chave|chave_recusada/.test(r.reserva.motivo || '')) { try { sessionStorage.setItem(FORA, String(Date.now() + 600e3)); } catch {} }
+    try { window.dispatchEvent(new CustomEvent('estudio-ia', { detail: { modelo: r && r.modelo || '', reserva: r && r.reserva || null } })); } catch {}
+  }
   function criarSample() {
     const pedir = async (input, opts = {}, json = false) => {
-      const r = await api('claude', { prompt: String(input), json, nivel: opts.modelTier || 'default', imagens: await imagens(opts.images) }, { signal: opts.signal });
+      const r = await api('claude', { prompt: String(input), json, nivel: opts.modelTier || 'default', imagens: await imagens(opts.images), semClaude: claudeFora() }, { signal: opts.signal });
+      avisarIA(r);
       return r;
     };
     const sample = async (input, opts = {}) => { const r = await pedir(input, opts, false); return { text: r.text || '', truncated: !!r.truncated }; };
@@ -84,16 +93,21 @@
     },
   };
   // teste de ponta a ponta: senha → função do site → API do Claude (com uma imagem pequena)
+  async function testarReserva(imagem) {
+    try { const r = await api('claude', { testeReserva: true, imagens: await imagens(imagem ? [imagem] : []) }); avisarIA(r); return r; } catch (e) { return { ok: false, erro: e.message || String(e) }; }
+  }
   async function testarClaude(imagem) {
-    const st = await status; if (!st.claude) return { ok: false, erro: st.senha === false ? 'Falta a variável ACESSO na Vercel.' : 'Falta a variável ANTHROPIC_API_KEY na Vercel.' };
+    const st = await status;
+    if (!st.claude && (st.reserva || []).length) { const r = await testarReserva(imagem); return r.ok ? { ...r, soReserva: true } : r; }
+    if (!st.claude) return { ok: false, erro: st.senha === false ? 'Falta a variável ACESSO na Vercel.' : 'Falta a variável ANTHROPIC_API_KEY na Vercel.' };
     try { return await api('claude', { teste: true, imagens: await imagens(imagem ? [imagem] : []) }); } catch (e) { return { ok: false, erro: e.message || String(e), codigo: e.code === 'sem_creditos' ? 'sem_creditos' : undefined, org: e.org, chave: e.chave }; }
   }
-  window.__estudioWeb = { status, api, testarClaude };
+  window.__estudioWeb = { status, api, testarClaude, testarReserva };
   window.claude = {
     use: async (nome) => {
       const st = await status;
       if (nome === 'downloads') return downloads;
-      if (nome === 'sample') return st.claude ? criarSample() : null;
+      if (nome === 'sample') return st.claude || (st.reserva || []).length ? criarSample() : null; // sem o Claude, a IA reserva faz o mesmo trabalho
       return null; // 'mcp': o ElevenLabs vai pela função /api/eleven (ver js/eleven.js)
     },
   };
