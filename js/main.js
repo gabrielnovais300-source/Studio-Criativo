@@ -1,30 +1,30 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=69';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=69';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=69';
-import { Montagem, ligarFora } from './podcast-ui.js?v=69';
-import * as PM from './podcast.js?v=69';
-import { toMono, resample } from './audio.js?v=69';
-import * as asr from './asr.js?v=69';
-import * as ui from './ui.js?v=69';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=69';
-import { marcarTextos } from './textos.js?v=69';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=69';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=69';
-import { analisarComQwen } from './qwen.js?v=69';
-import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=69';
-import * as el from './eleven.js?v=69';
-import * as gem from './gemini.js?v=69';
-import * as vox from './voxcpm.js?v=69';
-import { promptRoteiros, lerRoteiros } from './roteiros.js?v=69';
-import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=69';
-import * as PR from './presets.js?v=69';
-import { valorPorMenos } from './mov.js?v=69';
-import { Preview } from './preview.js?v=69';
-import { renderTimeline, setPlayhead } from './timeline.js?v=69';
-import { makeZip, emPartes } from './zip.js?v=69';
-import { montarProjeto } from './ponte.js?v=69';
-import * as VM from './variacoes.js?v=69';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=70';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=70';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=70';
+import { Montagem, ligarFora } from './podcast-ui.js?v=70';
+import * as PM from './podcast.js?v=70';
+import { toMono, resample } from './audio.js?v=70';
+import * as asr from './asr.js?v=70';
+import * as ui from './ui.js?v=70';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=70';
+import { marcarTextos } from './textos.js?v=70';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=70';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=70';
+import { analisarComQwen } from './qwen.js?v=70';
+import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=70';
+import * as el from './eleven.js?v=70';
+import * as gem from './gemini.js?v=70';
+import * as vox from './voxcpm.js?v=70';
+import { promptRoteiros, lerRoteiros } from './roteiros.js?v=70';
+import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=70';
+import * as PR from './presets.js?v=70';
+import { valorPorMenos } from './mov.js?v=70';
+import { Preview } from './preview.js?v=70';
+import { renderTimeline, setPlayhead } from './timeline.js?v=70';
+import { makeZip, emPartes } from './zip.js?v=70';
+import { montarProjeto } from './ponte.js?v=70';
+import * as VM from './variacoes.js?v=70';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -121,7 +121,7 @@ const FIELDS = ['produto', 'roteiro', 'rtBrief', 'gTag', 'maxChars', 'advMs', 'p
 const manual = new Set(); // ajustes que a pessoa fez à mão (não sobrescrevo)
 function save() {
   try {
-    const o = { migr10: true, migr31: true, migr36: true, migr40: true, migr57: true, fadeTakes: $('fadeTakes').checked, tratarVoz: $('tratarVoz').checked, brinde: S.brinde ? { tem: S.brinde.tem, nome: S.brinde.nome, modo: S.brinde.modo } : null, tirarPausas: $('tirarPausas').checked, usarQwen: $('usarQwen').checked, pedacos: $('pedacos').checked, roteiros: S.roteiros || [], rotExtras: S.rotExtras || [], rotVozes: S.rotVozes || [], gSexo: S.gSexo || 'F', legModo: S.legModo, blocosColados: S.legModo === 'colar' ? $('blocos').value : '', publico: S.publico, publicoManual: !!S.publicoManual, versao: S.versao, legenda: segVal('legenda'), paleta: segVal('paleta'), quemAnalisa: segVal('quemAnalisa'), enquadrar: segVal('enquadrar'), cortarSil: $('cortarSil').checked, modeloAsr: $('modeloAsr').value, motorVoz: S.motorVoz || 'gemini', gVoz: $('gVoz') ? $('gVoz').value : '', gModelo: $('gModelo') ? $('gModelo').value : '', gEstilo: $('gEstilo') ? $('gEstilo').value : '', compactar: $('compactar').checked, cta: $('cta').checked, descOn: $('descOn').checked, moldura: $('moldura').checked, autoTag: $('autoTag').checked, voz: $('voz').value, tab: narrTab, manual: [...manual], lastGen: S.lastGen };
+    const o = { migr10: true, migr31: true, migr36: true, migr40: true, migr57: true, migr70: true, fadeTakes: $('fadeTakes').checked, tratarVoz: $('tratarVoz').checked, brinde: S.brinde ? { tem: S.brinde.tem, nome: S.brinde.nome, modo: S.brinde.modo } : null, tirarPausas: $('tirarPausas').checked, usarQwen: $('usarQwen').checked, pedacos: $('pedacos').checked, roteiros: S.roteiros || [], rotExtras: S.rotExtras || [], rotVozes: S.rotVozes || [], gSexo: S.gSexo || 'F', legModo: S.legModo, blocosColados: S.legModo === 'colar' ? $('blocos').value : '', publico: S.publico, publicoManual: !!S.publicoManual, versao: S.versao, legenda: segVal('legenda'), paleta: segVal('paleta'), quemAnalisa: segVal('quemAnalisa'), enquadrar: segVal('enquadrar'), cortarSil: $('cortarSil').checked, modeloAsr: $('modeloAsr').value, motorVoz: S.motorVoz || 'gemini', gVoz: $('gVoz') ? $('gVoz').value : '', gModelo: $('gModelo') ? $('gModelo').value : '', gEstilo: $('gEstilo') ? $('gEstilo').value : '', compactar: $('compactar').checked, cta: $('cta').checked, descOn: $('descOn').checked, moldura: $('moldura').checked, autoTag: $('autoTag').checked, voz: $('voz').value, tab: narrTab, manual: [...manual], lastGen: S.lastGen };
     for (const f of FIELDS) o[f] = $(f).value;
     localStorage.setItem('estudio-v3', JSON.stringify(o));
   } catch {}
@@ -207,7 +207,7 @@ function vozesDoProduto() {
   if (S.rotVozes.some(x => !x) && (S.rotExtras || []).length) distribuirVozes();
   // VoxCPM (criar voz): a descrição de exemplo acompanha o produto; a padrão do outro sexo é trocada
   const vc = $('voxCtrl'); if (vc) { vc.placeholder = vc.dataset[h ? 'phM' : 'phF'] || vc.placeholder; if (vc.value.trim() === VOX_DESC[h ? 'F' : 'M']) vc.value = VOX_DESC[sx]; }
-  if (S.motorVoz === 'eleven' && elevenOk && !extraVoices.length && (S.rotExtras || []).length) carregarVozesSePrecisar();
+  carregarVozesSePrecisar().catch(() => {});
 }
 const VOX_DESC = { F: 'mulher jovem, voz animada e clara, fala rápido com entusiasmo de vendedora', M: 'homem adulto, voz grave e firme, fala rápido com energia de vendedor' };
 segInit('publicoVis', (v, user) => { if (user) S.publicoManual = true; setPublico(v, user); });
@@ -247,12 +247,8 @@ function rotStats() {
   $('rotStats').innerHTML = words ? `<span><b>${words}</b> palavras</span><span>≈ <b>${num(words / 2.75, 0)} s</b> de fala</span>${S.motorVoz === 'eleven' ? `<span>≈ <b>${el.estimateCredits(t)}</b> créditos</span>` : ''}` : '';
 }
 $('roteiro').addEventListener('input', rotStats);
-$('btnVozes').addEventListener('click', async () => {
-  $('btnVozes').disabled = true; status('stNarr', 'Buscando vozes em português do Brasil no seu ElevenLabs…');
-  try { const g = S.publico === 'H' ? 'male' : 'female'; extraVoices = await el.listVoices({ gender: g }); extraGenero = g; fillVoices($('voz').value); if ((S.rotExtras || []).length && S.vozesAuto !== false) distribuirVozes(); status('stNarr', `${extraVoices.length} vozes ${g === 'male' ? 'masculinas' : 'femininas'} carregadas.`, 'ok'); }
-  catch (e) { status('stNarr', el.errorText(e), 'err'); }
-  finally { $('btnVozes').disabled = false; }
-});
+// o botão só aparece se a busca automática falhar (para tentar de novo)
+$('btnVozes').addEventListener('click', () => { vozesBuscadas = false; carregarVozesSePrecisar().catch(() => {}); });
 $('voz').addEventListener('change', save);
 $('velocidade').addEventListener('input', () => $('velVal').textContent = num(+$('velocidade').value) + '×');
 $('atropeloFr').addEventListener('input', () => $('atropeloVal').textContent = $('atropeloFr').value + ' ms');
@@ -279,7 +275,7 @@ $('gEstiloPadrao').addEventListener('click', () => { $('gEstilo').value = gem.ES
 ['gVoz', 'gModelo', 'gEstilo'].forEach(id => $(id).addEventListener('change', save));
 function genEstado() {
   const m = S.motorVoz || 'gemini', ok = m === 'gemini' ? geminiOk : m === 'vox' ? !!voxOnde : elevenOk;
-  $('genGemini').hidden = m !== 'gemini'; $('genEleven').hidden = m !== 'eleven'; $('genVox').hidden = m !== 'vox'; $('btnVozes').hidden = m !== 'eleven';
+  $('genGemini').hidden = m !== 'gemini'; $('genEleven').hidden = m !== 'eleven'; $('genVox').hidden = m !== 'vox'; $('btnVozes').hidden = m !== 'eleven' || !vozesFalhou;
   if (m === 'vox') voxUi();
   if (m !== 'eleven') $('btnGenLast').hidden = true; else $('btnGenLast').hidden = !(S.lastGen && S.lastGen.flow_id);
   $('btnGen').disabled = !ok || genBusy; $('btnSerie').disabled = !ok || genBusy || pipeRunning; $('btnVozes').disabled = !elevenOk;
@@ -291,6 +287,7 @@ function genEstado() {
     : (elevenOk ? 'Gasta créditos da sua conta ElevenLabs (cerca de 1 por caractere).' + (web ? '' : ' Na primeira vez o Claude pede permissão para usar o conector.')
       : web ? 'Para gerar a voz com o ElevenLabs neste site, coloque a chave ELEVENLABS_API_KEY nas variáveis do projeto na Vercel.' : 'O ElevenLabs não está conectado na sua conta do Claude.');
   rotStats();
+  if (m === 'eleven') carregarVozesSePrecisar().catch(() => {}); // as vozes em português da conta entram sozinhas
 }
 function setMotor(v) { S.motorVoz = v === 'eleven' ? 'eleven' : v === 'vox' ? 'vox' : 'gemini'; segSet('motorVoz', S.motorVoz); genEstado(); if ($('rotExtras')) renderRotExtras(); }
 // ---------- VoxCPM: clonar a voz enviada / criar uma voz ----------
@@ -441,11 +438,21 @@ $('rotExtras').addEventListener('click', e => { const b = e.target.closest('[dat
 $('btnMaisRot').addEventListener('click', () => { (S.rotExtras = S.rotExtras || []).push(''); if (S.vozesAuto !== false) distribuirVozes(); else renderRotExtras(); const t = $('rotX' + (S.rotExtras.length - 1)); if (t) t.focus(); carregarVozesSePrecisar(); });
 $('btnDistVozes').addEventListener('click', () => { distribuirVozes(); toast('Cada roteiro ficou com uma voz diferente.', 'ok'); });
 // ElevenLabs: com vários roteiros, busca as vozes da conta sozinho (para dar uma diferente a cada um)
-let vozesBuscadas = false;
+var vozesBuscadas = false, vozesFalhou = false, buscandoVozes = false;
+// ElevenLabs: as vozes em português do público (feminino/masculino) da conta entram sozinhas na lista
 async function carregarVozesSePrecisar() {
-  if (S.motorVoz !== 'eleven' || vozesBuscadas || !(S.rotExtras || []).length || !elevenOk) return;
-  vozesBuscadas = true;
-  try { const g = S.publico === 'H' ? 'male' : 'female'; extraVoices = await el.listVoices({ gender: g }); extraGenero = g; fillVoices($('voz').value); if (S.vozesAuto !== false) distribuirVozes(); else renderRotExtras(); } catch { vozesBuscadas = false; }
+  const g = S.publico === 'H' ? 'male' : 'female';
+  if (S.motorVoz !== 'eleven' || !(elevenOk || el.TESTE.listVoices) || buscandoVozes || (vozesBuscadas && extraGenero === g)) return;
+  buscandoVozes = true; vozesFalhou = false; $('btnVozes').hidden = true;
+  status('stNarr', `Buscando as vozes ${g === 'male' ? 'masculinas' : 'femininas'} em português da sua conta do ElevenLabs…`);
+  try {
+    extraVoices = await el.listVoices({ gender: g }); extraGenero = g; vozesBuscadas = true; fillVoices($('voz').value);
+    if ((S.rotExtras || []).length) { if (S.vozesAuto !== false) distribuirVozes(); else renderRotExtras(); }
+    status('stNarr', `${extraVoices.length + 1} vozes ${g === 'male' ? 'masculinas' : 'femininas'} em português na lista (a padrão e as da sua conta).`, 'ok');
+  } catch (e) {
+    vozesBuscadas = false; vozesFalhou = true; $('btnVozes').hidden = false; $('btnVozes').textContent = 'Buscar as vozes de novo';
+    status('stNarr', 'Não consegui buscar as vozes da sua conta: ' + el.errorText(e), 'err');
+  } finally { buscandoVozes = false; }
 }
 $('rtLista').addEventListener('click', e => { const b = e.target.closest('[data-usar]'); if (!b) return; const r = (S.roteiros || [])[+b.closest('.rt-card').dataset.i]; if (!r) return; porRoteiro(r.texto); toast(`Roteiro adicionado: agora são ${1 + rotExtrasTexto().length} criativo${rotExtrasTexto().length ? 's' : ''}.`, 'ok'); });
 $('btnRoteiros').addEventListener('click', async () => {
@@ -2751,7 +2758,7 @@ async function abrirTimeline(pronto, origem) {
     clearTimeout(TL.relogio); TL.relogio = setTimeout(() => { if (!$('tlEspera').hidden) { $('tlMsg').textContent = 'A timeline está demorando para abrir.'; $('tlSub').textContent = 'Se não abrir, volte ao estúdio e tente de novo. O criativo continua pronto para gravar.'; } }, 25000);
     const cw = fr.contentWindow;
     if (TL.viva && cw && cw.__fluxcut) await cw.__fluxcut.receber();
-    else { TL.viva = true; fr.src = 'timeline/index.html?v=69'; }
+    else { TL.viva = true; fr.src = 'timeline/index.html?v=70'; }
   } catch (e) { console.error(e); $('tlMsg').textContent = 'Não consegui montar a timeline.'; $('tlSub').textContent = (e && e.message) || String(e); }
 }
 $('btnTl5').addEventListener('click', e => abrirTimeline(null, e.currentTarget));
@@ -3019,7 +3026,8 @@ function chipsResumo() {
   const o = load();
   pv = new Preview($('pv'), { onTime: onPvTime, onState: onPvState }); pv.drawBlank('A prévia aparece quando a seleção estiver pronta'); window.__pv = pv; // ajuda a testar
   S.publicoManual = !!o?.publicoManual; setPublico(o?.publico === 'H' ? 'H' : 'M'); setVersao('C1'); setLegModo(o?.legModo || 'transcrever');
-  if (o?.legenda && manual.has('legenda')) segSet('legenda', o.legenda); if (o?.paleta) segSet('paleta', o.paleta); if (o?.quemAnalisa) segSet('quemAnalisa', o.migr57 ? o.quemAnalisa : 'claude'); // o Claude analisa os takes por padrão if (o?.enquadrar) segSet('enquadrar', o.enquadrar);
+  if (o?.legenda && manual.has('legenda')) segSet('legenda', o.legenda); if (o?.paleta) segSet('paleta', o.paleta); if (o?.quemAnalisa) segSet('quemAnalisa', o.migr57 ? o.quemAnalisa : 'claude'); // o Claude analisa os takes por padrão
+  segSet('enquadrar', o?.migr70 && o.enquadrar ? o.enquadrar : 'inteiro'); // padrão: imagem inteira (texto do vídeo cru camuflado)
   setModoAudio(o?.cortarSil ? 'takes' : 'pronto');
   // dentro do Claude a página não baixa modelos de fora: o Turbo só roda no site (Vercel)
   if (!window.__estudioWeb) { for (const v of ['turbo', 'large-v3']) { const op = $('modeloAsr').querySelector(`option[value="${v}"]`); op.disabled = true; op.textContent += ' · só no site (Vercel)'; } }
@@ -3067,6 +3075,7 @@ function chipsResumo() {
     setTab(o?.tab || 'up');
   }
   genEstado();
+  try { vmFonteUi(); } catch {} // vozes do ElevenLabs nas variações, se for o caso
   refreshButtons();
 })();
 
@@ -3075,7 +3084,7 @@ function chipsResumo() {
 // guardada neste navegador), a legenda da matriz é encaixada na fala nova (mesmo texto, tempos novos) e saem
 // até 12 versões. Cada versão aplica um perfil e uma seleção de takes que evita os trechos e as aberturas das
 // anteriores; a conferência rejeita e refaz a composição antes de gravar.
-const VMS = { saidos: new Map(), dir: null, prodSaida: '', arqOff: new Set(), fonteManual: false, nomeMatriz: '', vozes: [], escolhidas: new Map(), qtd: new Map(), medido: null, perfis: new Set(VM.PERFIS.filter(p => p.publico !== 'M').map(p => p.id)), vistos: new Set(), autoSel: false, rotEditado: false, travas: new Set(), musicas: [], pasta: null,
+const VMS = { saidos: new Map(), dir: null, prodSaida: '', arqOff: new Set(), fonteManual: false, nomeMatriz: '', vozes: [], escolhidas: new Map(), qtd: new Map(), medido: null, perfis: new Set(VM.PERFIS.filter(p => p.publico !== 'M').map(p => p.id)), vistos: new Set(), autoSel: false, rotEditado: false, travas: new Set(['enquadrar']), musicas: [], pasta: null,
   rodando: false, pausado: false, cancelado: false, itens: [], ultimoGravarS: 0 };
 // biblioteca no navegador: músicas e vozes já convertidas
 function vmDb() {
@@ -3177,6 +3186,7 @@ function vmRoteiroTexto() {
 }
 function vmFonteUi() {
   const tts = vmFonte() === 'tts', arq = vmFonte() === 'arq', ch = vmRoteiroTexto().length;
+  if (!arq && !VMS.vozes.length && !VMS.rodando && !VMS.autoVozes && (elevenOk || voxOnde)) { VMS.autoVozes = true; setTimeout(() => { if (!$('vmCarregar').disabled) $('vmCarregar').click(); }, 0); }
   $('vmRotBox').hidden = !tts; $('vmVozesBox').hidden = arq; $('vmArqBox').hidden = !arq;
   if (arq) { const n = vmArqs().length; $('vmFonteNota').textContent = n > 1
       ? `A mesma voz dos áudios que você enviou, sem gerar voz nova: cada um dos ${n} áudios gera os criativos dele, um depois do outro (os outros já vão sendo transcritos em segundo plano). Não gasta crédito do ElevenLabs.`
@@ -3209,7 +3219,7 @@ function vmRenderPerfis() {
 }
 vmRenderPerfis();
 $('vmPerfis').addEventListener('change', e => { const c = e.target.closest('[data-perfil]'); if (!c) return; if (c.checked) VMS.perfis.add(c.dataset.perfil); else VMS.perfis.delete(c.dataset.perfil); VMS.medido = null; vmTotal(); });
-$('vmTravas').innerHTML = Object.entries(VM.TRAVAS).map(([k, n]) => `<label><input type="checkbox" data-trava="${k}"> ${esc(n)}</label>`).join('');
+$('vmTravas').innerHTML = Object.entries(VM.TRAVAS).map(([k, n]) => `<label><input type="checkbox" data-trava="${k}"${VMS.travas.has(k) ? ' checked' : ''}> ${esc(n)}</label>`).join('');
 $('vmTravas').addEventListener('change', e => { const c = e.target.closest('[data-trava]'); if (!c) return; if (c.checked) VMS.travas.add(c.dataset.trava); else VMS.travas.delete(c.dataset.trava); });
 $('vmN').addEventListener('input', () => { VMS.medido = null; vmRenderQtd(); vmTotal(); });
 $('vmMeta').addEventListener('change', () => { VMS.medido = null; vmTotal(); });
@@ -3747,6 +3757,8 @@ function renderPronto() {
     `${ok(shots.length ? (nCl === shots.length ? true : nCl ? false : null) : false)} Vídeos brutos: ${nVids} vídeo${nVids > 1 ? 's' : ''}, ${shots.length} takes${nCl ? ` · ${nCl} de ${shots.length} descritos pelo Claude` : ''}${nVis ? ` · ${nVis} analisados no navegador` : ''}`,
     `${ok(podeRevisar() ? true : revLigado() ? false : null)} ${podeRevisar() ? 'O Claude revisa os takes de cada vídeo antes de gravar' : revLigado() ? 'O Claude não está disponível: os vídeos saem com a seleção das regras' : 'Revisão do Claude desligada'}`,
     `${ok(!travaVis)} ${travaVis ? 'Visual travado: todos com o mesmo visual' : `Visual: cada vídeo com um visual pronto diferente (${nVisu} no rodízio)`}`,
+    (() => { const nTx = shots.filter(x => x.letreiro && x.letreiro.tipo !== 'nenhum').length, proc = textosPend.size || S.videos.some(v => v.pool !== 'brinde' && v.textos === undefined);
+      return proc ? `${ok(null)} Procurando legendas e letreiros queimados nos vídeos brutos…` : `${ok(true)} ${segVal('enquadrar') === 'inteiro' ? 'Imagem inteira' : 'Produto em destaque'} · ${nTx ? `${nTx} take${nTx > 1 ? 's' : ''} com legenda ou letreiro queimado: camuflado${nTx > 1 ? 's' : ''} antes do vídeo final` : 'nenhuma legenda ou letreiro queimado nos vídeos brutos'}`; })(),
     VMS.travas.has('musica') ? `${ok(null)} Música travada: a mesma em todos` : VMS.musicas.length ? `${ok(true)} Música: ${VMS.musicas.length} no rodízio, uma diferente a cada vídeo` : `${ok(false)} Sem música no rodízio. <label for="vmMus" class="lnk">Enviar músicas</label>`,
   ];
   $('pbChecks').innerHTML = linhas.map(l => `<li>${l}</li>`).join('');

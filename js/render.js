@@ -2,11 +2,11 @@
 // Cada take toca o trecho escolhido do vídeo cru, recortado pra 9:16; por cima, legenda e selos
 // opcionais no estilo dos criativos; por baixo, narração (+ música opcional, mais baixa).
 import { Muxer, ArrayBufferTarget } from '../vendor/mp4-muxer.mjs';
-import { openVideo, seek } from './video.js?v=69';
-import { matchTokens } from './text.js?v=69';
-import { textosNoTrecho, semTexto, cobrirLetreiros } from './textos.js?v=69';
-import { drawCaptionMov, stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov, MOV_POS } from './mov.js?v=69';
-import { CORES, paletaDe, legendaNova, ehLegendaNova, legendaPorPalavra, selosNovos, movimentoDoSelo, FONTES_NOVAS, precoNum, partesDoPreco } from './presets.js?v=69';
+import { openVideo, seek } from './video.js?v=70';
+import { matchTokens } from './text.js?v=70';
+import { textosNoTrecho, semTexto, cobrirLetreiros } from './textos.js?v=70';
+import { drawCaptionMov, stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov, MOV_POS } from './mov.js?v=70';
+import { CORES, paletaDe, legendaNova, ehLegendaNova, legendaPorPalavra, selosNovos, movimentoDoSelo, FONTES_NOVAS, precoNum, partesDoPreco } from './presets.js?v=70';
 
 export const W = 1080, H = 1920;
 export const PALETAS = CORES; // rosa, verde e preto medidos nos modelos + as cores novas (presets.js); 'pers' = cor própria (paletaDe)
@@ -54,10 +54,13 @@ export function framingFor(vid, shot, cfg, p) {
   const lets = textosNoTrecho(vid, a, b);
   if (!lets.length) return fr;
   const manual = !!(p && p.frame && p.frame.z);
-  const k = `${vid.id}|${a.toFixed(3)}|${b.toFixed(3)}|${fr.z},${fr.cx},${fr.cy},${fr.zoom},${fr.ax},${fr.ay}|${manual}|${vid.textos.length}`;
+  // imagem inteira: nada de zoom nem deslocamento para fugir do texto; a legenda/letreiro do vídeo cru é camuflado
+  // com o fundo ao redor, só nos quadros em que aparece
+  const inteiro = !manual && !!cfg && cfg.enquadrar === 'inteiro' && !(vid.cropManual && vid.crop && vid.crop !== 'C');
+  const k = `${vid.id}|${a.toFixed(3)}|${b.toFixed(3)}|${fr.z},${fr.cx},${fr.cy},${fr.zoom},${fr.ax},${fr.ay}|${manual}|${inteiro}|${vid.textos.length}`;
   let r = cacheJanela.get(k);
   if (!r) {
-    r = semTexto(comoJanela(fr), lets, manual ? { zMax: comoJanela(fr).z, fixo: true } : {});
+    r = semTexto(comoJanela(fr), lets, manual || inteiro ? { zMax: comoJanela(fr).z, fixo: true } : {});
     if (cacheJanela.size > 400) cacheJanela.clear();
     cacheJanela.set(k, r);
   }
