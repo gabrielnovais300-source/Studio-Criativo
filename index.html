@@ -7,9 +7,9 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#c80f5c">
 <link rel="apple-touch-icon" href="icones/icone-192.png">
-<link rel="stylesheet" href="css/app.css?v=69">
-<link rel="stylesheet" href="css/hud.css?v=69">
-<link rel="stylesheet" href="css/casa.css?v=69">
+<link rel="stylesheet" href="css/app.css?v=70">
+<link rel="stylesheet" href="css/hud.css?v=70">
+<link rel="stylesheet" href="css/casa.css?v=70">
 <script>{let t=null;try{t=localStorage.getItem('estudio-tema')}catch{}document.documentElement.dataset.theme=t==='dark'?'dark':'light'}</script>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -497,7 +497,7 @@
       </div>
       <div class="row bottom mt4">
         <div><label id="lblPal">Cor dos selos: <b id="corNome">Magenta</b></label><div class="cores" id="paleta" role="group" aria-labelledby="lblPal"><button data-v="rosa" aria-pressed="true" title="Magenta" aria-label="Magenta"><i style="background:#EB008C"></i></button><button data-v="verde" aria-pressed="false" title="Verde" aria-label="Verde"><i style="background:#0D702A"></i></button><button data-v="preto" aria-pressed="false" title="Preto" aria-label="Preto"><i style="background:#141414"></i></button><button data-v="vermelho" aria-pressed="false" title="Vermelho" aria-label="Vermelho"><i style="background:#E10600"></i></button><button data-v="laranja" aria-pressed="false" title="Laranja" aria-label="Laranja"><i style="background:#FF6B00"></i></button><button data-v="amarelo" aria-pressed="false" title="Amarelo" aria-label="Amarelo"><i style="background:#FFC300"></i></button><button data-v="azul" aria-pressed="false" title="Azul" aria-label="Azul"><i style="background:#0A5BFF"></i></button><button data-v="roxo" aria-pressed="false" title="Roxo" aria-label="Roxo"><i style="background:#7A1FE0"></i></button><button data-v="dourado" aria-pressed="false" title="Dourado" aria-label="Dourado"><i style="background:#B8862B"></i></button><button data-v="turquesa" aria-pressed="false" title="Turquesa" aria-label="Turquesa"><i style="background:#00A6A6"></i></button><button data-v="pers" aria-pressed="false" title="Outra cor" aria-label="Outra cor"><i id="corPersDot" style="background:#00B3FF"></i></button><input type="color" id="corPers" value="#00B3FF" aria-label="Escolher a outra cor" title="Escolher a outra cor"></div></div>
-        <div><label id="lblEnq">Enquadramento</label><div class="seg" id="enquadrar" role="group" aria-labelledby="lblEnq"><button data-v="produto" aria-pressed="true">Produto em destaque</button><button data-v="inteiro" aria-pressed="false">Imagem inteira</button></div></div>
+        <div><label id="lblEnq">Enquadramento</label><div class="seg" id="enquadrar" role="group" aria-labelledby="lblEnq"><button data-v="produto" aria-pressed="false">Produto em destaque</button><button data-v="inteiro" aria-pressed="true">Imagem inteira</button></div></div>
         <label class="inl mb12"><input type="checkbox" id="moldura"> Vídeo em moldura</label>
       </div>
       <div class="row"><div class="f1"><label for="preco">Preço (R$)</label><input type="text" id="preco" placeholder="94,90" inputmode="decimal"></div><div class="f1"><label for="desconto">Desconto (%)</label><input type="text" id="desconto" placeholder="50" inputmode="numeric"></div><div class="f1" id="porMenosBox"><label for="porMenos">Selo "Por menos de" (R$)</label><input type="text" id="porMenos" placeholder="automático" inputmode="numeric"></div></div>
@@ -681,7 +681,7 @@
 </div>
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="anuncio" class="sr" aria-live="polite"></div>
-<script src="js/web.js?v=69"></script>
-<script type="module" src="js/main.js?v=69"></script>
+<script src="js/web.js?v=70"></script>
+<script type="module" src="js/main.js?v=70"></script>
 </body>
 </html>
