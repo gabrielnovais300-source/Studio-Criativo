@@ -1,4 +1,5 @@
 import { exigirSenha, soPost, corpo, temClaude } from './_comum.js';
+import { pedirReserva, provedoresReserva } from './_reserva.js';
 
 export const config = { maxDuration: 300 };
 
@@ -8,6 +9,8 @@ export const config = { maxDuration: 300 };
 // função passa para o próximo em vez de falhar
 const MODELOS = ['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-haiku-5-5'];
 const espera = (ms) => new Promise(r => setTimeout(r, ms));
+// Claude sem créditos / sem chave aceita: por 10 min esta instância vai direto para a IA reserva (não paga a espera de novo)
+let claudeForaAte = 0;
 
 // De qual organização do Console é a chave configurada: os créditos são POR organização, e a chave só gasta os
 // da organização onde foi criada. Toda resposta da API traz o ID dela (anthropic-organization-id); o nome vem
@@ -27,16 +30,33 @@ const nomeOrg = (o) => !o ? 'da chave' : o.nome ? `«${o.nome}»` : `de ID ${o.i
 
 export default async function handler(req, res) {
   if (!soPost(req, res) || !exigirSenha(req, res)) return;
-  if (!temClaude()) { res.status(503).json({ erro: 'Falta a variável ANTHROPIC_API_KEY no projeto da Vercel.' }); return; }
+  const reservas = provedoresReserva();
+  if (!temClaude() && !reservas.length) { res.status(503).json({ erro: 'Falta a variável ANTHROPIC_API_KEY no projeto da Vercel.' }); return; }
   const b = corpo(req);
   const t0 = Date.now();
   // teste rápido (botão "Testar o Claude"): texto e, se vier, uma imagem pequena
-  const prompt = b.teste ? 'Teste de conexão do Estúdio de Criativos. Responda só com a palavra ok e, se houver imagem, a cor dela.' : String(b.prompt || '').slice(0, 400000);
+  const prompt = b.teste || b.testeReserva ? 'Teste de conexão do Estúdio de Criativos. Responda só com a palavra ok e, se houver imagem, a cor dela.' : String(b.prompt || '').slice(0, 400000);
   if (!prompt) { res.status(400).json({ erro: 'Pedido vazio.' }); return; }
   const imagens = (Array.isArray(b.imagens) ? b.imagens : []).slice(0, 8).filter(i => i && typeof i.data === 'string' && /^image\/(jpeg|png|webp|gif)$/.test(i.media_type || ''));
   const pedidos = [...new Set([b.nivel === 'complex' ? process.env.CLAUDE_MODEL_COMPLEXO : null, process.env.CLAUDE_MODEL, ...MODELOS].filter(Boolean))];
   const content = [...imagens.map(i => ({ type: 'image', source: { type: 'base64', media_type: i.media_type, data: i.data } })), { type: 'text', text: prompt }];
   const system = b.json ? 'Responda somente com o JSON pedido, sem nenhum texto antes ou depois e sem bloco de código.' : undefined;
+  // IA reserva: o mesmo pedido (texto, imagens, formato) na próxima IA com visão; se ela também falhar, vale o erro do Claude
+  const viaReserva = async (motivo, status, corpoErro) => {
+    if (reservas.length && !b.teste) {
+      try {
+        const r = await pedirReserva({ prompt: b.testeReserva ? 'Teste de conexão do Estúdio de Criativos. Responda só com a palavra ok e, se houver imagem, a cor dela.' : prompt, imagens, json: !!b.json && !b.testeReserva, maxTokens: b.testeReserva ? 60 : 16000, validar: b.json && !b.testeReserva ? (t) => lerJson(t) !== undefined : null });
+        const info = { modelo: `${r.provedor} · ${r.modelo}`, reserva: { provedor: r.provedor, modelo: r.modelo, motivo } };
+        if (b.testeReserva) { res.status(200).json({ ok: true, ms: Date.now() - t0, text: r.text.slice(0, 200), ...info }); return true; }
+        if (!b.json) { res.status(200).json({ text: r.text, truncated: false, ...info }); return true; }
+        res.status(200).json({ json: lerJson(r.text), truncated: false, ...info }); return true;
+      } catch (e) { corpoErro = { ...corpoErro, erro: (corpoErro.erro || '') + ' A IA reserva também não respondeu: ' + String(e && e.message || e).slice(0, 400) }; }
+    }
+    res.status(status).json(corpoErro); return true;
+  };
+  if (b.testeReserva) { await viaReserva('teste', 503, { erro: 'Nenhuma IA reserva configurada (GEMINI_API_KEY, OPENROUTER_API_KEY, GROQ_API_KEY ou HF_TOKEN).' }); return; }
+  if (!temClaude()) { await viaReserva('sem_chave', 503, { erro: 'Falta a variável ANTHROPIC_API_KEY no projeto da Vercel.' }); return; }
+  if (!b.teste && (b.semClaude || Date.now() < claudeForaAte) && reservas.length) { await viaReserva('sem_creditos', 402, { codigo: 'sem_creditos', erro: 'O Claude está sem créditos de API.' }); return; }
   let ultimo = null;
   for (const model of pedidos) {
     for (let tent = 0; tent < 3; tent++) {
@@ -64,10 +84,11 @@ export default async function handler(req, res) {
       }
       const msg = (j && j.error && j.error.message) || `Erro ${r.status} da API do Claude`;
       ultimo = { model, msg, status: r.status };
-      if (r.status === 401 || r.status === 403) { res.status(502).json({ erro: 'A Anthropic recusou a chave ANTHROPIC_API_KEY. Confira a chave nas variáveis do projeto na Vercel. (' + msg + ')' }); return; }
+      if (r.status === 401 || r.status === 403) { claudeForaAte = Date.now() + 600e3; await viaReserva('chave_recusada', 502, { erro: 'A Anthropic recusou a chave ANTHROPIC_API_KEY. Confira a chave nas variáveis do projeto na Vercel. (' + msg + ')' }); return; }
       if (/credit balance|billing|purchase credits/i.test(msg)) {
         const org = await orgDaChave(r.headers.get('anthropic-organization-id')), ch = fimDaChave();
-        res.status(402).json({
+        if (!b.teste) claudeForaAte = Date.now() + 600e3;
+        await viaReserva('sem_creditos', 402, {
           codigo: 'sem_creditos', org, chave: ch,
           erro: `A Anthropic diz que a organização ${nomeOrg(org)} está sem créditos — é dela que a chave configurada na Vercel${ch ? ` (termina em ${ch})` : ''} gasta. `
             + 'Os créditos valem só para a organização onde a chave foi criada: em platform.claude.com/settings/billing, com essa organização selecionada no canto superior esquerdo, confira o saldo. '
@@ -79,10 +100,10 @@ export default async function handler(req, res) {
       if (r.status === 404 || (r.status === 400 && /model/i.test(msg))) break;           // modelo não existe: tenta o próximo
       if (r.status === 413 || /too large|too long|exceed/i.test(msg)) { res.status(413).json({ erro: msg }); return; }
       if ([429, 500, 502, 503, 504, 529].includes(r.status) && tent < 2) { await espera(2000 * (tent + 1) * (tent + 1)); continue; }  // sobrecarga: espera e tenta de novo
-      res.status(r.status === 429 ? 429 : 502).json({ erro: msg, modelo: model }); return;
+      await viaReserva(r.status === 429 ? 'limite' : 'fora_do_ar', r.status === 429 ? 429 : 502, { erro: msg, modelo: model }); return;
     }
   }
-  res.status(502).json({ erro: `O Claude não respondeu${ultimo ? ` (${ultimo.model}: ${ultimo.msg})` : ''}.` });
+  await viaReserva('fora_do_ar', 502, { erro: `O Claude não respondeu${ultimo ? ` (${ultimo.model}: ${ultimo.msg})` : ''}.` });
 }
 
 // aceita JSON puro, JSON dentro de ```, ou o primeiro array/objeto do texto
