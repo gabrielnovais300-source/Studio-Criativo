@@ -1,9 +1,9 @@
 // Claude dentro do app (capacidade "sample"): olha as miniaturas dos planos e descreve cada um;
 // depois monta o plano de takes (grupos de 5 blocos, vídeo + segundos exatos), com justificativa por take.
 // Tudo que vem do Claude é validado no código (sem repetição, dentro do trecho limpo, duração certa).
-import { TAGS, PROBLEMAS, PARTES, freeWindows, literalScore, exigencia, anguloDoTake, falaVisual } from './planner.js?v=68';
-import { contactSheet, thumbAt, quadroNitido, soltarQuadros, adiantarQuadros } from './video.js?v=68';
-import { CATEGORIAS } from './text.js?v=68';
+import { TAGS, PROBLEMAS, PARTES, freeWindows, literalScore, exigencia, anguloDoTake, falaVisual } from './planner.js?v=69';
+import { contactSheet, thumbAt, quadroNitido, soltarQuadros, adiantarQuadros } from './video.js?v=69';
+import { CATEGORIAS } from './text.js?v=69';
 
 let _sample;
 export async function getSample() {
@@ -226,8 +226,20 @@ Responda APENAS um array JSON, um objeto por take listado:
     feitos += ksAll.length; onStep(`O Claude escolheu ${feitos} de ${slots.length} takes olhando as opções…`); onParcial(res);
   };
   onStep(`Mostrando ao Claude as opções de cada take (de ${grupo} em ${grupo} blocos)…`);
-  const fila = jobs.slice(); const workers = Array.from({ length: Math.min(2, fila.length) }, async () => { while (fila.length) await runJob(fila.shift()); });
+  // um lote que falha (tempo esgotado, sobrecarga) tenta de novo e não derruba os outros: os takes dele ficam
+  // com a escolha das regras. Só para tudo quando não há crédito, permissão ou imagens.
+  const falhas = [];
+  const fatal = (e) => !!e && (e.code === 'cancelled' || e.code === 'sem_creditos' || e.code === 'not_granted' || e.code === 'images_unavailable' || e.code === 'needs_reauth' || /sem cr[eé]ditos/i.test(String(e.message || '')) || (signal && signal.aborted));
+  const runSeguro = async (job) => {
+    for (let t = 0; ; t++) {
+      try { return await runJob(job); }
+      catch (e) { if (fatal(e)) throw e; if (t >= 2) { falhas.push(e); return; } onStep(`Um lote de imagens não voltou do Claude; tentando de novo (${t + 2}ª vez)…`); await new Promise(r => setTimeout(r, 3000 * (t + 1))); }
+    }
+  };
+  const fila = jobs.slice(); const workers = Array.from({ length: Math.min(2, fila.length) }, async () => { while (fila.length) await runSeguro(fila.shift()); });
   try { await Promise.all(workers); } finally { soltarQuadros(); }
+  if (falhas.length && falhas.length === jobs.length) throw falhas[0]; // nenhum lote voltou
+  Object.defineProperty(res, 'lotesFalharam', { value: falhas.length, enumerable: false });
   return res;
 }
 

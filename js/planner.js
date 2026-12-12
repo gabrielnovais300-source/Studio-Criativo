@@ -3,7 +3,7 @@
 // Regras tiradas dos criativos de referência (ver "Padrão"): take ~1–1,6 s, corte em início de palavra,
 // o take que ilustra uma palavra-chave entra no começo do bloco que a contém (0–0,35 s antes dela),
 // gancho com o plano mais forte, CTA com o produto de frente.
-import { categoriasDaFala } from './text.js?v=68';
+import { categoriasDaFala } from './text.js?v=69';
 
 export const TAGS = {
   corpo_inteiro: 'corpo inteiro', meio_corpo: 'meio corpo', close_tecido: 'close no tecido', mao_no_tecido: 'mão no tecido',
@@ -1064,7 +1064,11 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
   for (const [k, l] of Object.entries(locked)) {
     const shot = shots.find(s => s.id === l.shotId); if (!shot || !slots[k]) continue;
     const extra = {}; for (const f of ['confClaude', 'travado', 'rejeitados', 'motivoRegras', 'preenchido', 'repetido', 'deOutro', 'brinde']) if (l[f] !== undefined) extra[f] = l[f];
-    take(+k, shot, l.in, l.fonte || 'manual', l.motivo || 'Escolhido à mão', extra);
+    // o take travado fica dentro do trecho limpo; se ele é mais curto que a fala, segura o último quadro (aviso, não erro)
+    const D = slots[k].dur; let x = +l.in;
+    if (shot.end - shot.start < D - 1e-3) { x = shot.start; extra.preenchido = extra.preenchido || 'curto'; }
+    else if (!(x >= shot.start - 1e-3) || x + D > shot.end + 1e-3) x = +Math.max(shot.start, Math.min(isFinite(x) ? x : shot.start, shot.end - D)).toFixed(3);
+    take(+k, shot, x, l.fonte || 'manual', l.motivo || 'Escolhido à mão', extra);
   }
   // ordem: fala que cita quantidade ("leve 6 shorts") primeiro, depois necessidades específicas, gancho e CTA
   const prio = slots.map(s => {
