@@ -3,7 +3,7 @@
 // VOXCPM_URL); no app do Mac, num servidor local (http://127.0.0.1:8765) que o próprio app sobe. A API é a do
 // Nano-vLLM-VoxCPM (a mesma do demo oficial): POST /generate com o texto, o áudio de referência e, no modo fiel,
 // a transcrição da referência; POST /asr transcreve; GET /info diz o que está carregado.
-import { encodeWav } from './audio.js?v=74';
+import { encodeWav } from './audio.js?v=75';
 
 const WEB = () => window.__estudioWeb;
 export const LOCAL = 'http://127.0.0.1:8765';
