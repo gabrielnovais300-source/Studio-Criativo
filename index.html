@@ -7,9 +7,9 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#c80f5c">
 <link rel="apple-touch-icon" href="icones/icone-192.png">
-<link rel="stylesheet" href="css/app.css?v=70">
-<link rel="stylesheet" href="css/hud.css?v=70">
-<link rel="stylesheet" href="css/casa.css?v=70">
+<link rel="stylesheet" href="css/app.css?v=71">
+<link rel="stylesheet" href="css/hud.css?v=71">
+<link rel="stylesheet" href="css/casa.css?v=71">
 <script>{let t=null;try{t=localStorage.getItem('estudio-tema')}catch{}document.documentElement.dataset.theme=t==='dark'?'dark':'light'}</script>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -233,7 +233,7 @@
         <div class="mt8" id="voxCtrlBox" hidden><label for="voxCtrl">Descrição da voz (ou do jeito de falar)</label><textarea id="voxCtrl" class="short" placeholder="Ex.: mulher jovem, voz doce e animada, fala rápido com entusiasmo de vendedora" data-ph-f="Ex.: mulher jovem, voz doce e animada, fala rápido com entusiasmo de vendedora" data-ph-m="Ex.: homem adulto, voz grave e firme, fala rápido com energia de vendedor"></textarea></div>
         <p class="note" id="voxNota"></p>
       </div>
-      <div class="row mt12"><button class="btn pri big" id="btnSerie" type="button">Gerar tudo: vozes, legendas, takes e vídeos</button><button class="btn" id="btnGen">Só gerar a narração</button><button class="btn" id="btnVozes" hidden>Mais vozes em português</button><button class="btn" id="btnGenLast" hidden>Trazer a última gerada</button></div>
+      <div class="row mt12"><button class="btn pri big" id="btnSerie" type="button">Gerar as vozes e preparar tudo</button><button class="btn" id="btnGen" hidden>Só gerar a narração</button><button class="btn" id="btnVozes" hidden>Mais vozes em português</button><button class="btn" id="btnGenLast" hidden>Trazer a última gerada</button></div>
       <p class="xs mute m0 mt6" id="serieNota">Um clique: cada roteiro ganha a sua voz, a voz é tratada e transcrita, os takes são encaixados e revisados pelo Claude, o vídeo é gravado e, no fim, sai o .zip com C1, C2, C3… Dá para acompanhar cada criativo no painel que abre em cima.</p>
       <p class="note" id="genNote"></p>
       <div class="mt12" id="vidSlotGen"><span class="lbl-mini">Vídeos crus</span></div>
@@ -681,7 +681,7 @@
 </div>
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="anuncio" class="sr" aria-live="polite"></div>
-<script src="js/web.js?v=70"></script>
-<script type="module" src="js/main.js?v=70"></script>
+<script src="js/web.js?v=71"></script>
+<script type="module" src="js/main.js?v=71"></script>
 </body>
 </html>
