@@ -6,8 +6,8 @@
 //   "POR MENOS DE R$100": fixo embaixo (1263–1515) do fim do desconto até "acaba neste domingo"
 //   "CLIQUE EM / SAIBA MAIS" com cursor: em cima (650–955) da fala do CTA até o fim
 // A legenda some enquanto o preço, o desconto e a frase do CTA estão na tela (o selo diz a mesma coisa).
-import { matchTokens } from './text.js?v=75';
-import { paletaDe, misturar, precoNum, partesDoPreco } from './presets.js?v=75';
+import { matchTokens } from './text.js?v=76';
+import { paletaDe, misturar, precoNum, partesDoPreco } from './presets.js?v=76';
 
 const W = 1080, H = 1920;
 export const MOV_PAL = {
