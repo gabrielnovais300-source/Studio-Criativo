@@ -1,9 +1,9 @@
 // Claude dentro do app (capacidade "sample"): olha as miniaturas dos planos e descreve cada um;
 // depois monta o plano de takes (grupos de 5 blocos, vídeo + segundos exatos), com justificativa por take.
 // Tudo que vem do Claude é validado no código (sem repetição, dentro do trecho limpo, duração certa).
-import { TAGS, PROBLEMAS, PARTES, freeWindows, literalScore, exigencia, anguloDoTake, falaVisual } from './planner.js?v=72';
-import { contactSheet, thumbAt, quadroNitido, soltarQuadros, adiantarQuadros } from './video.js?v=72';
-import { CATEGORIAS } from './text.js?v=72';
+import { TAGS, PROBLEMAS, PARTES, freeWindows, literalScore, exigencia, anguloDoTake, falaVisual } from './planner.js?v=73';
+import { contactSheet, thumbAt, quadroNitido, soltarQuadros, adiantarQuadros } from './video.js?v=73';
+import { CATEGORIAS } from './text.js?v=73';
 
 let _sample;
 export async function getSample() {
@@ -12,6 +12,7 @@ export async function getSample() {
   catch { _sample = null; }
   return _sample;
 }
+export function resetSample() { _sample = undefined; } // a IA disponível mudou (ex.: a pessoa ligou a IA local)
 export async function imageLimits() {
   const s = await getSample(); if (!s) return null;
   try { const l = await s.limits(); return l.images || null; } catch { return null; }
@@ -114,11 +115,11 @@ quadro = em qual dos 2 quadros aparece o que você contou em qtd e partes: 1 = s
       }
     }
   };
-  try { await rodada(all, 12, false);
+  try { await rodada(all, lim.local ? 6 : 12, false); // IA local: folhas menores
   // numa folha cheia o Claude às vezes pula um ID: pede de novo só os que faltaram, em folhas menores
   // (trecho sem descrição pode ser de pessoa do outro público ou ter letreiro — não dá pra usar às cegas)
   const faltam = all.filter(s => !results[s.id]);
-  if (faltam.length && !(signal && signal.aborted)) await rodada(faltam, 8, true).catch(() => {});
+  if (faltam.length && !(signal && signal.aborted)) await rodada(faltam, lim.local ? 4 : 8, true).catch(() => {});
   } finally { soltarQuadros(); }
   if (!Object.keys(results).length && erros.length) throw erros[erros.length - 1];
   return results;
@@ -165,6 +166,7 @@ Pense em grupos de 5 takes, mas responda tudo de uma vez: APENAS um array JSON, 
 export async function escolherVendo(slots, plan, videos, { publico = 'M', produto = '', onStep = () => {}, signal, grupo = 4, onParcial = () => {} } = {}) {
   const sample = await getSample(); if (!sample) throw { code: 'not_granted' };
   const lim = await imageLimits(); if (!lim) throw { code: 'images_unavailable' };
+  if (lim.local) grupo = Math.min(grupo, 2); // IA local: 2 takes por folha, uma folha por pedido
   const LET = 'ABCD';
   const sv = new Map(videos.flatMap(v => v.shots.map(s => [s.id, { s, v }])));
   const opcoes = {};

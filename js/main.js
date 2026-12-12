@@ -1,30 +1,30 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=72';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=72';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=72';
-import { Montagem, ligarFora } from './podcast-ui.js?v=72';
-import * as PM from './podcast.js?v=72';
-import { toMono, resample } from './audio.js?v=72';
-import * as asr from './asr.js?v=72';
-import * as ui from './ui.js?v=72';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=72';
-import { marcarTextos } from './textos.js?v=72';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=72';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=72';
-import { analisarComQwen } from './qwen.js?v=72';
-import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=72';
-import * as el from './eleven.js?v=72';
-import * as gem from './gemini.js?v=72';
-import * as vox from './voxcpm.js?v=72';
-import { promptRoteiros, lerRoteiros } from './roteiros.js?v=72';
-import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=72';
-import * as PR from './presets.js?v=72';
-import { valorPorMenos } from './mov.js?v=72';
-import { Preview } from './preview.js?v=72';
-import { renderTimeline, setPlayhead } from './timeline.js?v=72';
-import { makeZip, emPartes } from './zip.js?v=72';
-import { montarProjeto } from './ponte.js?v=72';
-import * as VM from './variacoes.js?v=72';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=73';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=73';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=73';
+import { Montagem, ligarFora } from './podcast-ui.js?v=73';
+import * as PM from './podcast.js?v=73';
+import { toMono, resample } from './audio.js?v=73';
+import * as asr from './asr.js?v=73';
+import * as ui from './ui.js?v=73';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=73';
+import { marcarTextos } from './textos.js?v=73';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=73';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=73';
+import { analisarComQwen } from './qwen.js?v=73';
+import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=73';
+import * as el from './eleven.js?v=73';
+import * as gem from './gemini.js?v=73';
+import * as vox from './voxcpm.js?v=73';
+import { promptRoteiros, lerRoteiros } from './roteiros.js?v=73';
+import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=73';
+import * as PR from './presets.js?v=73';
+import { valorPorMenos } from './mov.js?v=73';
+import { Preview } from './preview.js?v=73';
+import { renderTimeline, setPlayhead } from './timeline.js?v=73';
+import { makeZip, emPartes } from './zip.js?v=73';
+import { montarProjeto } from './ponte.js?v=73';
+import * as VM from './variacoes.js?v=73';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1409,6 +1409,40 @@ async function testarClaude() {
   } finally { b.disabled = false; }
 }
 $('btnTestClaude').addEventListener('click', () => testarClaude());
+// ---------- IA local (Ollama), grátis e sem chave: só no site e no app do Mac ----------
+async function iaMudou() { // a IA disponível mudou: recalcula o que o estúdio pode pedir
+  resetSample(); semCreditos = null; try { localStorage.removeItem('estudio-sem-creditos'); } catch {}
+  aiOk = !!(await getSample()); aiImages = !!(await imageLimits());
+  if (!$('chipAi').classList.contains('reserva')) chip('chipAi', aiImages ? 'Claude ok' : aiOk ? 'Claude: só texto' : 'Seleção local', true);
+  $('revisar').disabled = !aiOk; quemAnalisaTxt(); refreshButtons();
+}
+if (window.__estudioWeb && window.__estudioWeb.iaLocal) {
+  const L = window.__estudioWeb.iaLocal;
+  const NOTAS = { claude: 'O Claude analisa; se ele acabar ou falhar, a reserva assume sozinha e os vídeos saem do mesmo jeito.', gratis: 'Sem o Claude: IAs grátis do site (Gemini), depois a IA local e, por último, a análise no navegador.', local: 'Nada sai do seu computador e nenhuma chave é usada: IA local (Ollama) e, se ela não estiver aberta, a análise no navegador.' };
+  $('iaModoBox').hidden = false; $('iaLocalBox').hidden = false; $('iaLocalCmd').textContent = `launchctl setenv OLLAMA_ORIGINS "${L.origem}"`;
+  segSet('iaModo', L.modo()); $('iaModoNota').textContent = NOTAS[L.modo()];
+  const testar = async () => {
+    $('iaLocalTest').disabled = true; status('iaLocalSt', 'Procurando o Ollama neste computador… (se o navegador perguntar, permita o acesso à rede local)');
+    try {
+      const c = document.createElement('canvas'); c.width = c.height = 48; const g = c.getContext('2d'); g.fillStyle = '#d00000'; g.fillRect(0, 0, 48, 48);
+      const r = await L.testar(await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.9)));
+      if (r.ok) { status('iaLocalSt', `IA local funcionando: ${r.modelo.replace('Ollama · ', '')} respondeu em ${num(r.ms / 1000, 1)} s ("${String(r.text).slice(0, 60)}").`, 'ok'); return true; }
+      status('iaLocalSt', r.erro + (r.motivo === 'fechado' ? ' Siga os 3 passos acima e teste de novo.' : r.motivo ? ' Rode o passo 2 e teste de novo.' : ''), 'err'); return false;
+    } finally { $('iaLocalTest').disabled = false; }
+  };
+  $('iaLocalTest').addEventListener('click', async () => { await testar(); await iaMudou(); });
+  segInit('iaModo', async (v) => {
+    L.definirModo(v); $('iaModoNota').textContent = NOTAS[v]; $('chipAi').classList.remove('reserva');
+    let okLocal = true;
+    if (v === 'local') { $('iaLocalBox').open = true; okLocal = await testar(); if (!okLocal) toast('A IA local não respondeu: enquanto isso, a análise é feita no navegador e os vídeos saem pelas regras. Siga os 3 passos e teste de novo.', 'warn'); }
+    await iaMudou();
+    if (v === 'local' && !okLocal) { chip('chipAi', 'Análise no navegador', true); chipsResumo(); }
+    else if (v !== 'claude' && aiImages) { chip('chipAi', v === 'local' ? 'IA local (grátis)' : 'IAs grátis', true); $('chipAi').classList.add('reserva'); $('chipAi').title = NOTAS[v]; chipsResumo(); }
+  });
+  if (L.modo() === 'local') $('iaLocalBox').open = true;
+}
+// IA local (modelo pequeno): só troca o take das regras quando tem certeza; na dúvida, valem as regras calibradas nas referências
+const iaFraca = () => !!(S.ia && S.ia.reserva && /^IA local/.test(S.ia.reserva.provedor || ''));
 $('btnTag').addEventListener('click', () => descrever().catch(() => {}));
 $('btnTagClaude').addEventListener('click', () => tagNow().catch(() => {}));
 // Sem o Claude (site sem chave): os takes são analisados no próprio navegador, para a seleção saber o que
@@ -1577,6 +1611,7 @@ async function planVendo() {
     for (const k of ordem) {
       const r = res[k], dur = S.slots[k].dur, iv = usado[r.videoId] || (usado[r.videoId] = []);
       if (iv.some(([a, b]) => r.in < b + 0.25 && r.in + dur > a - 0.25) || Object.values(L).some(l => l.shotId === r.shotId)) continue; // nunca o mesmo take duas vezes
+      if (iaFraca() && r.opcao !== 'A' && (r.confClaude || 0) < 70) continue;
       iv.push([r.in, r.in + dur]); vistos++; if (r.opcao !== 'A') trocas++;
       const p0 = S.plan[k], mesmo = p0 && p0.shotId === r.shotId && Math.abs(p0.in - r.in) < 0.05;
       L[k] = { shotId: r.shotId, in: r.in, fonte: 'Claude', motivo: r.motivo || 'Escolha do Claude olhando as opções', confClaude: r.confClaude, motivoRegras: p0 && p0.motivo, brinde: p0 && p0.brinde, ...(mesmo ? { preenchido: p0.preenchido, repetido: p0.repetido, deOutro: p0.deOutro } : {}) };
@@ -1621,6 +1656,7 @@ async function revisarTakesClaude({ stId = 'stPlan', excluir = {}, onStep = null
   for (const k of ordem) {
     const r = res[k], dur = S.slots[k].dur;
     if (r.shotId === cur[k].shotId && Math.abs(r.in - cur[k].in) < 0.05) { esc[k] = r; continue; } // o Claude confirmou o das regras
+    if (iaFraca() && (r.confClaude || 0) < 70) continue;
     if (excluir[k] && excluir[k].includes(r.shotId)) continue; // abertura já usada por outra versão
     if (cur.some((c, j) => c && j !== k && (c.shotId === r.shotId || (c.videoId === r.videoId && r.in < c.out + 0.25 && r.in + dur > c.in - 0.25)))) continue; // nunca o mesmo trecho duas vezes
     cur[k] = { shotId: r.shotId, videoId: r.videoId, in: r.in, out: r.in + dur }; esc[k] = r; trocas++;
@@ -2777,7 +2813,7 @@ async function abrirTimeline(pronto, origem) {
     clearTimeout(TL.relogio); TL.relogio = setTimeout(() => { if (!$('tlEspera').hidden) { $('tlMsg').textContent = 'A timeline está demorando para abrir.'; $('tlSub').textContent = 'Se não abrir, volte ao estúdio e tente de novo. O criativo continua pronto para gravar.'; } }, 25000);
     const cw = fr.contentWindow;
     if (TL.viva && cw && cw.__fluxcut) await cw.__fluxcut.receber();
-    else { TL.viva = true; fr.src = 'timeline/index.html?v=72'; }
+    else { TL.viva = true; fr.src = 'timeline/index.html?v=73'; }
   } catch (e) { console.error(e); $('tlMsg').textContent = 'Não consegui montar a timeline.'; $('tlSub').textContent = (e && e.message) || String(e); }
 }
 $('btnTl5').addEventListener('click', e => abrirTimeline(null, e.currentTarget));
@@ -3037,8 +3073,8 @@ function refreshUI() {
 }
 function iaReservaUi(rv) {
   if (!rv) return;
-  chip('chipAi', `IA reserva: ${rv.provedor}`, true); $('chipAi').classList.add('reserva');
-  $('chipAi').title = `O Claude ${rv.motivo === 'sem_creditos' ? 'está sem créditos de API' : rv.motivo === 'limite' ? 'chegou no limite de uso' : rv.motivo === 'sem_chave' ? 'não tem chave no site' : 'não respondeu'}: a mesma análise (as mesmas regras dos criativos de referência e o mesmo formato) segue com ${rv.provedor} · ${rv.modelo}.`;
+  chip('chipAi', /^IA local/.test(rv.provedor) ? 'IA local (grátis)' : `IA reserva: ${rv.provedor}`, true); $('chipAi').classList.add('reserva');
+  $('chipAi').title = rv.motivo === 'escolha' ? `Você escolheu não usar o Claude: a análise é feita por ${rv.provedor} · ${rv.modelo}, com as mesmas regras dos criativos de referência.` : `O Claude ${rv.motivo === 'sem_creditos' ? 'está sem créditos de API' : rv.motivo === 'limite' ? 'chegou no limite de uso' : rv.motivo === 'sem_chave' ? 'não tem chave no site' : 'não respondeu'}: a mesma análise (as mesmas regras dos criativos de referência e o mesmo formato) segue com ${rv.provedor} · ${rv.modelo}.`;
   chipsResumo();
 }
 window.addEventListener('estudio-ia', (e) => {

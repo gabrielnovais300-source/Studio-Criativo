@@ -67,11 +67,73 @@
     if (r && r.reserva && /sem_creditos|sem_chave|chave_recusada/.test(r.reserva.motivo || '')) { try { sessionStorage.setItem(FORA, String(Date.now() + 600e3)); } catch {} }
     try { window.dispatchEvent(new CustomEvent('estudio-ia', { detail: { modelo: r && r.modelo || '', reserva: r && r.reserva || null } })); } catch {}
   }
+  // ---------- IA local, sem chave nenhuma: Ollama rodando no computador da pessoa (http://127.0.0.1:11434) ----------
+  // Totalmente grátis e sem limite: o modelo de visão (Qwen3-VL e parecidos) roda no próprio computador e os quadros
+  // dos vídeos não saem dele. Recebe o MESMO pedido do Claude (texto com as regras, imagens, formato). Entra sozinha
+  // quando o Claude e as reservas do site não respondem, ou sempre, se a pessoa escolher "IA local" no estúdio.
+  const OLLAMA = 'http://127.0.0.1:11434', LOCAL_K = 'estudio-ia-local', LOCAL_ATE = 'estudio-local-ate';
+  const FAMILIAS = ['qwen3-vl', 'qwen2.5vl', 'qwen3.5', 'gemma3', 'llama4', 'llama3.2-vision', 'minicpm-v', 'llava'];
+  const SISTEMA_LOCAL = 'Você está substituindo o Claude nesta tarefa do Estúdio de Criativos (anúncios de moda em vídeo vertical). Siga TODAS as regras do pedido ao pé da letra, na ordem de prioridade em que aparecem; elas vêm dos criativos de referência do anunciante. Olhe a imagem com atenção antes de responder: cada célula tem um rótulo amarelo (ex.: T7B ou V1-S3) e é esse rótulo que identifica a opção. Use exatamente os IDs, rótulos e valores permitidos que o pedido lista; não invente campos nem valores. Responda em português do Brasil.';
+  let ollama = { t: 0, modelo: '' };
+  // modo da IA: 'claude' (padrão, com reserva automática), 'gratis' (nunca o Claude) ou 'local' (só no computador, sem chave)
+  const modo = () => { try { const m = localStorage.getItem(LOCAL_K); return m === 'gratis' || m === 'local' ? m : 'claude'; } catch { return 'claude'; } };
+  const sempreLocal = () => modo() === 'local';
+  const localAtivo = () => { if (sempreLocal()) return true; try { return Date.now() < +(sessionStorage.getItem(LOCAL_ATE) || 0); } catch { return false; } };
+  async function ollamaModelo(forcar = false) { // o melhor modelo de visão instalado ('' = Ollama fechado, bloqueado ou sem modelo de visão)
+    if (!forcar && Date.now() - ollama.t < 60e3) return ollama.modelo;
+    let modelo = '', erro = '';
+    try {
+      const r = await fetch(OLLAMA + '/api/tags', { signal: AbortSignal.timeout(2500) }); const j = await r.json();
+      const L = (j.models || []).map(m => ({ nome: String(m.name || m.model || ''), tam: +m.size || 0 }));
+      const querido = (() => { try { return localStorage.getItem('estudio-ia-local-modelo') || ''; } catch { return ''; } })();
+      if (querido && L.some(m => m.nome === querido)) modelo = querido;
+      else for (const f of FAMILIAS) { const c = L.filter(m => m.nome.startsWith(f)).sort((a, b) => b.tam - a.tam)[0]; if (c) { modelo = c.nome; break; } }
+      if (!modelo) erro = L.length ? 'sem_modelo_visao' : 'sem_modelo';
+    } catch { erro = 'fechado'; }
+    ollama = { t: Date.now(), modelo, erro };
+    return modelo;
+  }
+  const lerJsonSolto = (t) => {
+    const x = String(t || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
+    try { return JSON.parse(x); } catch {}
+    for (const [a, z] of [['[', ']'], ['{', '}']]) { const i = x.indexOf(a), k = x.lastIndexOf(z); if (i >= 0 && k > i) { try { return JSON.parse(x.slice(i, k + 1)); } catch {} } }
+    return undefined;
+  };
+  async function pedirLocal(prompt, imgs, json, signal, motivo = 'local') {
+    const modelo = await ollamaModelo(); if (!modelo) { const e = new Error('IA local não encontrada'); e.code = 'server'; throw e; }
+    for (let t = 0; t < 2; t++) {
+      const r = await fetch(OLLAMA + '/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, signal,
+        body: JSON.stringify({ model: modelo, stream: false, keep_alive: '15m', options: { temperature: 0.2, num_ctx: 16384 },
+          messages: [{ role: 'system', content: SISTEMA_LOCAL + (json ? ' Responda somente com o JSON pedido, sem texto antes ou depois e sem bloco de código.' : '') }, { role: 'user', content: String(prompt), images: imgs.map(i => i.data) }] }) });
+      if (!r.ok) { const e = new Error('A IA local respondeu com erro ' + r.status); e.code = 'server'; throw e; }
+      const j = await r.json(); const text = String(j.message && j.message.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+      const info = { modelo: 'Ollama · ' + modelo, reserva: { provedor: 'IA local (Ollama)', modelo, motivo } };
+      if (!json) { if (text) return { text, truncated: false, ...info }; continue; }
+      const v = lerJsonSolto(text); if (v !== undefined) return { json: v, truncated: false, ...info };
+    }
+    const e = new Error('A IA local respondeu fora do formato pedido.'); e.code = 'invalid_json'; throw e;
+  }
+  // o Claude e as reservas do site estão fora (sem créditos, limite, sem chave)? então vale tentar a IA local
+  const foraDoAr = (e) => !!e && (e.code === 'sem_creditos' || e.code === 'rate_limited' || e.status === 402 || e.status === 503 || /reserva também não respondeu/i.test(String(e.message || '')));
   function criarSample() {
     const pedir = async (input, opts = {}, json = false) => {
-      const r = await api('claude', { prompt: String(input), json, nivel: opts.modelTier || 'default', imagens: await imagens(opts.images), semClaude: claudeFora() }, { signal: opts.signal });
-      avisarIA(r);
-      return r;
+      const imgs = await imagens(opts.images);
+      if (localAtivo()) {
+        try { const r = await pedirLocal(input, imgs, json, opts.signal, sempreLocal() ? 'escolha' : 'local'); avisarIA(r); return r; }
+        catch (e) { if (e && e.name === 'AbortError') throw e; if (sempreLocal()) throw e; try { sessionStorage.removeItem(LOCAL_ATE); } catch {} }
+      }
+      try {
+        if (sempreLocal()) { const e = new Error('A IA local (Ollama) não respondeu.'); e.code = 'server'; throw e; }
+        const r = await api('claude', { prompt: String(input), json, nivel: opts.modelTier || 'default', imagens: imgs, semClaude: claudeFora(), soGratis: modo() === 'gratis' }, { signal: opts.signal });
+        avisarIA(r);
+        return r;
+      } catch (e) {
+        if (e && (e.name === 'AbortError' || e.code === 'not_granted')) throw e;
+        if (!(foraDoAr(e) || modo() !== 'claude') || !(await ollamaModelo())) throw e;
+        let r; try { r = await pedirLocal(input, imgs, json, opts.signal, e.code === 'sem_creditos' ? 'sem_creditos' : 'fora_do_ar'); } catch (e2) { if (e2 && e2.name === 'AbortError') throw e2; throw e; }
+        try { sessionStorage.setItem(LOCAL_ATE, String(Date.now() + 600e3)); } catch {} // os próximos 10 min vão direto para a IA local
+        avisarIA(r); return r;
+      }
     };
     const sample = async (input, opts = {}) => { const r = await pedir(input, opts, false); return { text: r.text || '', truncated: !!r.truncated }; };
     sample.json = async (input, opts = {}) => {
@@ -79,7 +141,8 @@
       if (r.json !== undefined) return r.json;
       const e = new Error('A resposta do Claude veio fora do formato.'); e.code = 'invalid_json'; throw e;
     };
-    sample.limits = async () => ({ maxPromptBytes: 400000, images: { maxCount: 4, maxInputBytes: 3000000, mediaTypes: ['image/jpeg', 'image/png'] } });
+    // IA local: uma folha de imagens por pedido e menos takes por folha (modelo pequeno enxerga melhor assim)
+    sample.limits = async () => ({ maxPromptBytes: 400000, images: { maxCount: localAtivo() ? 1 : 4, local: localAtivo(), maxInputBytes: 3000000, mediaTypes: ['image/jpeg', 'image/png'] } });
     return sample;
   }
   // downloads: num site normal o navegador baixa direto
@@ -93,21 +156,34 @@
     },
   };
   // teste de ponta a ponta: senha → função do site → API do Claude (com uma imagem pequena)
+  async function testarLocal(imagem) { // a IA local responde e vê a imagem?
+    const modelo = await ollamaModelo(true);
+    if (!modelo) return { ok: false, erro: ollama.erro === 'sem_modelo' ? 'O Ollama está aberto, mas sem nenhum modelo baixado.' : ollama.erro === 'sem_modelo_visao' ? 'O Ollama está aberto, mas sem modelo que veja imagem.' : 'Não achei o Ollama neste computador (fechado, não instalado ou sem a liberação do site).', motivo: ollama.erro };
+    const t0 = performance.now();
+    try { const r = await pedirLocal('Teste de conexão do Estúdio de Criativos. Responda só com a palavra ok e, se houver imagem, a cor dela.', await imagens(imagem ? [imagem] : []), false); return { ok: true, ms: performance.now() - t0, text: r.text.slice(0, 200), modelo: r.modelo, reserva: r.reserva, local: true }; }
+    catch (e) { return { ok: false, erro: e.message || String(e) }; }
+  }
   async function testarReserva(imagem) {
-    try { const r = await api('claude', { testeReserva: true, imagens: await imagens(imagem ? [imagem] : []) }); avisarIA(r); return r; } catch (e) { return { ok: false, erro: e.message || String(e) }; }
+    const st = await status;
+    if ((st.reserva || []).length) { try { const r = await api('claude', { testeReserva: true, imagens: await imagens(imagem ? [imagem] : []) }); avisarIA(r); if (r && r.ok) return r; } catch {} }
+    const l = await testarLocal(imagem); if (l.ok) avisarIA(l);
+    return l;
   }
   async function testarClaude(imagem) {
     const st = await status;
-    if (!st.claude && (st.reserva || []).length) { const r = await testarReserva(imagem); return r.ok ? { ...r, soReserva: true } : r; }
+    if (sempreLocal()) { const r = await testarLocal(imagem); return r.ok ? { ...r, soReserva: true } : r; }
+    if (!st.claude) { const r = await testarReserva(imagem); if (r.ok) return { ...r, soReserva: true }; if ((st.reserva || []).length) return r; }
     if (!st.claude) return { ok: false, erro: st.senha === false ? 'Falta a variável ACESSO na Vercel.' : 'Falta a variável ANTHROPIC_API_KEY na Vercel.' };
     try { return await api('claude', { teste: true, imagens: await imagens(imagem ? [imagem] : []) }); } catch (e) { return { ok: false, erro: e.message || String(e), codigo: e.code === 'sem_creditos' ? 'sem_creditos' : undefined, org: e.org, chave: e.chave }; }
   }
-  window.__estudioWeb = { status, api, testarClaude, testarReserva };
+  const iaLocal = { sempre: sempreLocal, modo, definirModo: (m) => { try { if (m === 'gratis' || m === 'local') localStorage.setItem(LOCAL_K, m); else localStorage.removeItem(LOCAL_K); sessionStorage.removeItem(LOCAL_ATE); sessionStorage.removeItem(FORA); } catch {} }, testar: testarLocal, modelo: ollamaModelo, origem: location.origin };
+  window.__estudioWeb = { status, api, testarClaude, testarReserva, iaLocal };
   window.claude = {
     use: async (nome) => {
       const st = await status;
       if (nome === 'downloads') return downloads;
-      if (nome === 'sample') return st.claude || (st.reserva || []).length ? criarSample() : null; // sem o Claude, a IA reserva faz o mesmo trabalho
+      // sem o Claude, a IA reserva faz o mesmo trabalho; sem nenhuma chave no site, a IA local (Ollama), se estiver aberta
+      if (nome === 'sample') return st.claude || (st.reserva || []).length || sempreLocal() || (await ollamaModelo()) ? criarSample() : null;
       return null; // 'mcp': o ElevenLabs vai pela função /api/eleven (ver js/eleven.js)
     },
   };
