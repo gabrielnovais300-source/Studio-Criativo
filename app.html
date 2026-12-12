@@ -1,0 +1,720 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Estúdio de Criativos</title>
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#c80f5c">
+<link rel="apple-touch-icon" href="icones/icone-192.png">
+<link rel="stylesheet" href="css/app.css?v=77">
+<link rel="stylesheet" href="css/hud.css?v=77">
+<link rel="stylesheet" href="css/casa.css?v=77">
+<link rel="stylesheet" href="css/v77.css?v=77">
+<script>{let t=null;try{t=localStorage.getItem('estudio-tema')}catch{}document.documentElement.dataset.theme=t==='dark'?'dark':'light'}</script>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<a class="skip" href="#main">Pular para o conteúdo</a>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></symbol>
+  <symbol id="i-cap" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 13h4M13 13h4M7 16h7"/></symbol>
+  <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 4v16M16 4v16M3 9h5M3 15h5M16 9h5M16 15h5"/></symbol>
+  <symbol id="i-pick" viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="13" width="7" height="7" rx="1.5"/><path d="M14.5 16.5l2.2 2.2 4-4.4"/></symbol>
+  <symbol id="i-sync" viewBox="0 0 24 24"><path d="M3 12h2l2-5 3 10 3-7 2 4h6"/><path d="M12 3v3M12 18v3"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 002 2h10a2 2 0 002-2v-6"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 018 0v3"/></symbol>
+  <symbol id="i-ok" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><path d="M12 11v6M12 7.5v.5"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H10a6 6 0 000 12h3"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M9 3h6l-1 6 4 4H6l4-4z"/><path d="M12 13v8"/></symbol>
+  <symbol id="i-play" viewBox="0 0 20 20"><path d="M6 4l10 6-10 6z" fill="currentColor" stroke="none"/></symbol>
+</svg>
+
+<header class="top">
+  <button class="brand" data-go="home" aria-label="Estúdio de Criativos: ir para o início"><i aria-hidden="true"><svg width="14" height="14" viewBox="0 0 16 16" fill="#fff"><path d="M4 2.5v11l9-5.5z"/></svg></i><span>Estúdio<em> de Criativos</em></span></button>
+  <div class="proj" id="projLine"><b>Novo criativo</b></div>
+  <div class="topr">
+    <a class="btn pf-link" id="pfLink" href="/gerador" hidden>Páginas de produto</a>
+    <div class="chips" aria-label="O que está disponível"><span class="chip" id="chipEl">ElevenLabs</span><span class="chip" id="chipAi">Claude</span><span class="chip" id="chipEnc">Gravação</span></div>
+    <button class="btn como-btn" id="btnDetalhes" type="button" aria-controls="insp" aria-expanded="false" aria-label="Detalhes da etapa" title="Detalhes da etapa"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg><span class="lbl">Detalhes</span></button>
+    <button class="btn como-btn" id="btnAtalhos" type="button" aria-haspopup="dialog" title="Como usar e atalhos do teclado (?)"><svg viewBox="0 0 24 24" width="18" height="18" style="fill:none" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M9.5 9.3a2.6 2.6 0 015 .9c0 1.7-2.5 2.2-2.5 3.8M12 17.2v.3"/></svg><span class="lbl">Como usar</span></button>
+    <button class="icon-btn" id="btnPadrao" aria-label="Padrão dos criativos de referência" title="Padrão dos criativos de referência"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></svg></button>
+    <button class="icon-btn" id="btnTema" aria-label="Alternar tema claro/escuro" title="Tema claro/escuro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></button>
+    <button class="btn pri" id="btnAll"><svg viewBox="0 0 20 20" aria-hidden="true"><use href="#i-play"/></svg><span class="lbl">Fazer tudo</span></button>
+  </div>
+</header>
+
+<div class="shell">
+<nav class="rail" id="steps" aria-label="Etapas do criativo">
+  <div class="rail-top">
+  <button class="hm-btn" data-go="home" id="btnHome"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 01-1 1h-4v-6h-6v6H5a1 1 0 01-1-1z"/></svg><span>Início</span></button>
+  <button class="vg-btn" data-go="sv" id="btnVisao"><span aria-hidden="true">◎</span> Visão geral <small>o que é falado e mostrado</small></button>
+  </div>
+  <ol class="steplist">
+    <li><button class="step" data-s="s1" aria-current="step" aria-describedby="sum-s1"><span class="n" aria-hidden="true"><svg><use href="#i-mic"/></svg><b>1</b></span><span class="txt"><span class="lbl">Narração</span><span class="lbl-s">Voz</span><span class="sum" id="sum-s1">Envie o áudio</span></span><span class="st" aria-hidden="true"></span></button></li>
+    <li><button class="step" data-s="s2" aria-describedby="sum-s2"><span class="n" aria-hidden="true"><svg><use href="#i-cap"/></svg><b>2</b></span><span class="txt"><span class="lbl">Legenda</span><span class="lbl-s">Legenda</span><span class="sum" id="sum-s2">Precisa da narração</span></span><span class="st" aria-hidden="true"></span></button></li>
+    <li><button class="step" data-s="s3" aria-describedby="sum-s3"><span class="n" aria-hidden="true"><svg><use href="#i-film"/></svg><b>3</b></span><span class="txt"><span class="lbl">Vídeos e takes</span><span class="lbl-s">Takes</span><span class="sum" id="sum-s3">Envie os vídeos crus</span></span><span class="st" aria-hidden="true"></span></button></li>
+    <li><button class="step" data-s="s4" aria-describedby="sum-s4"><span class="n" aria-hidden="true"><svg><use href="#i-pick"/></svg><b>4</b></span><span class="txt"><span class="lbl">Seleção</span><span class="lbl-s">Seleção</span><span class="sum" id="sum-s4">Precisa da legenda e dos takes</span></span><span class="st" aria-hidden="true"></span></button></li>
+    <li><button class="step" data-s="s5" aria-describedby="sum-s5"><span class="n" aria-hidden="true"><svg><use href="#i-sync"/></svg><b>5</b></span><span class="txt"><span class="lbl">Sincronia</span><span class="lbl-s">Sincronia</span><span class="sum" id="sum-s5">Precisa da seleção</span></span><span class="st" aria-hidden="true"></span></button></li>
+    <li><button class="step" data-s="s6" aria-describedby="sum-s6"><span class="n" aria-hidden="true"><svg><use href="#i-out"/></svg><b>6</b></span><span class="txt"><span class="lbl">Exportar</span><span class="lbl-s">Exportar</span><span class="sum" id="sum-s6">Precisa da seleção</span></span><span class="st" aria-hidden="true"></span></button></li>
+  </ol>
+  <button class="dock-next" id="dockNext" aria-label="Próxima etapa"><span class="dn-t" id="dockNextTxt">Próxima</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+  <div class="railfoot">
+    <div class="overall"><span class="meter" id="overallMeter" aria-hidden="true"></span><span id="overallTxt">0 de 6 etapas prontas</span></div>
+    <button class="lnk" data-go="sp">Padrão das referências</button>
+  </div>
+</nav>
+
+<main id="main" tabindex="-1">
+<div class="card pipe" id="pipe" hidden aria-live="polite">
+  <div class="row between"><h3 id="pipeTit">Fazendo tudo de uma vez</h3><button class="btn sm" id="pipeCancel">Parar</button></div>
+  <p class="pipe-res" id="pipeResumo" hidden></p>
+  <div class="serie" id="serieCards" hidden></div>
+  <ol id="pipeList"></ol>
+  <div class="prog"><i id="pPipe"></i></div><div class="status" id="stPipe"></div>
+</div>
+
+<!-- Início -->
+<section id="home" class="panel home" hidden aria-labelledby="hht">
+  <div class="hm-hero">
+    <div class="hm-txt">
+      <p class="hm-lede">Do áudio ao vídeo pronto</p>
+      <h2 id="hht" tabindex="-1">A narração manda no corte.</h2>
+      <p class="hm-sub">Envie o áudio e os vídeos crus. O estúdio transcreve, corta cada take no instante da palavra, escolhe a imagem que mostra o que a fala diz e grava o MP4 com legenda.</p>
+      <div class="hm-acts">
+        <button class="btn pri big" data-go="s1" id="hmStart">Começar um criativo</button>
+        <button class="btn big" id="hmCont" hidden>Continuar</button>
+      </div>
+      <p class="hm-note" id="hmNote">Com a narração e os vídeos enviados, o botão <b>Fazer tudo</b> percorre as seis etapas sozinho.</p>
+    </div>
+    <figure class="hm-demo" aria-label="Exemplo: cada trecho da fala e o take que entra com ele">
+      <figcaption>Exemplo de como a fala vira corte</figcaption>
+      <ol class="hm-tl">
+        <li style="--w:13"><q>Mulher,</q><span class="hm-tk a">abertura<small>corpo inteiro</small></span></li>
+        <li style="--w:19"><q>você precisa</q><span class="hm-tk b">produto<small>de frente</small></span></li>
+        <li style="--w:27"><q>desse kit de 6 shorts</q><span class="hm-tk c">kit<small>as peças juntas</small></span></li>
+        <li style="--w:21"><q>que não aperta</q><span class="hm-tk d">cós<small>mãos puxando</small></span></li>
+        <li style="--w:20"><q>e tem bolso.</q><span class="hm-tk e">bolso<small>mão no bolso</small></span></li>
+      </ol>
+      <i class="hm-ph" aria-hidden="true"></i>
+    </figure>
+  </div>
+
+  <h3 class="hm-h">As seis etapas</h3>
+  <ol class="hm-steps" id="hmSteps">
+    <li><button data-go="s1"><svg aria-hidden="true"><use href="#i-mic"/></svg><b><i>1</i>Narração</b><span>Você envia o áudio. As pausas entre as frases saem sozinhas.</span><em data-st="s1"></em></button></li>
+    <li><button data-go="s2"><svg aria-hidden="true"><use href="#i-cap"/></svg><b><i>2</i>Legenda</b><span>Cada palavra é encaixada no instante em que é falada.</span><em data-st="s2"></em></button></li>
+    <li><button data-go="s3"><svg aria-hidden="true"><use href="#i-film"/></svg><b><i>3</i>Vídeos e takes</b><span>Os vídeos crus viram takes, e cada take é analisado: o que mostra e em que segundo.</span><em data-st="s3"></em></button></li>
+    <li><button data-go="s4"><svg aria-hidden="true"><use href="#i-pick"/></svg><b><i>4</i>Seleção</b><span>Cada fala recebe o take que mostra o que ela diz, sem repetir trecho.</span><em data-st="s4"></em></button></li>
+    <li><button data-go="s5"><svg aria-hidden="true"><use href="#i-sync"/></svg><b><i>5</i>Sincronia</b><span>Você confere os cortes e troca o que quiser. Para mexer à mão, o criativo abre na timeline, um editor com trilhas.</span><em data-st="s5"></em></button></li>
+    <li><button data-go="s6"><svg aria-hidden="true"><use href="#i-out"/></svg><b><i>6</i>Exportar</b><span>Grava o MP4 1080×1920 com legenda e selos. Com vários áudios, sai um criativo de cada.</span><em data-st="s6"></em></button></li>
+  </ol>
+
+  <div class="hm-grid">
+    <div class="hm-card t-sage">
+      <h3>Tenha em mãos</h3>
+      <ul>
+        <li><b>A narração</b> em MP3, WAV ou M4A</li>
+        <li><b>Os vídeos crus</b> do produto em MP4, MOV ou WebM</li>
+        <li><b>Mais áudios ou roteiros</b>, se quiser vários criativos do mesmo produto</li>
+      </ul>
+    </div>
+    <button class="hm-card t-blue lk" data-go="sv"><h3>Visão geral</h3><p>O criativo inteiro numa tela: o que a narração fala, o take escolhido e o porquê de cada corte.</p><span class="go" aria-hidden="true"></span></button>
+    <button class="hm-card t-peach lk" data-go="sp"><h3>Padrão das referências</h3><p>O que os seus 22 criativos de referência têm em comum: ritmo, abertura, kit e fechamento.</p><span class="go" aria-hidden="true"></span></button>
+  </div>
+</section>
+
+<!-- 1 · Narração -->
+<section id="s1" class="panel" aria-labelledby="h1t">
+  <header class="sh"><div class="sh-l"><div class="pos" data-pos></div><h2 id="h1t" tabindex="-1">Narração</h2><p>Envie o áudio pronto ou gere a voz a partir dos roteiros.</p></div>
+    <div class="sh-r"><span class="badge-st" data-badge></span></div></header>
+  <div class="card">
+    <div class="row" hidden><div class="f2"><label for="produto" class="t0">Produto</label><input type="text" id="produto" placeholder="Ex.: Shorts Liana" autocomplete="off"></div>
+      <div><label id="lblVer" class="t0">Versão</label><div class="seg" id="versaoSeg" role="group" aria-labelledby="lblVer"><button data-v="C1" aria-pressed="true">C1</button><button data-v="C2" aria-pressed="false">C2</button><button data-v="C3" aria-pressed="false">C3</button><button data-v="C4" aria-pressed="false">C4</button></div></div></div>
+    <div class="guia" id="guia" hidden role="note" aria-label="Como funciona">
+      <ol><li><b>1.</b> Solte aqui os áudios e, ao lado, os vídeos brutos</li><li><b>2.</b> O estúdio faz o resto sozinho (transcreve, separa, descreve e encaixa)</li><li><b>3.</b> Na Exportação, clique em "Gerar os vídeos"</li></ol>
+      <button class="btn sm ghost" id="guiaOk" type="button">Entendi</button>
+    </div>
+    <div class="voz-sexo pub-narr"><span class="t0" id="lblPubNarr">O produto é</span><div class="seg" id="publicoNarr" role="group" aria-labelledby="lblPubNarr"><button type="button" data-v="M" aria-pressed="true">Feminino</button><button type="button" data-v="H" aria-pressed="false">Masculino</button></div><span class="mute sm" id="pubNarrNota">Só vozes femininas na geração dos áudios.</span></div>
+    <div class="tabs" role="tablist" aria-label="Origem da narração">
+      <button role="tab" id="tabUp" aria-selected="true" aria-controls="pUp">Enviar áudio</button>
+      <button role="tab" id="tabGen" aria-selected="false" aria-controls="pGen">Criar roteiro e gerar a voz</button>
+    </div>
+    <div id="pUp" role="tabpanel" aria-labelledby="tabUp">
+      <div class="mt-modo" hidden><span class="lbl-mini" id="lblModoAudio">O que você vai enviar?</span>
+        <div class="seg sm" id="modoAudio" role="group" aria-labelledby="lblModoAudio">
+          <button data-v="takes" aria-pressed="true">Takes separados · montar como podcast</button>
+          <button data-v="pronto" aria-pressed="false">Áudio pronto · só transcrever</button>
+        </div></div>
+      <div class="drops2" id="vidSlotUp">
+        <label class="drop" id="dropNarr"><input type="file" id="narrFiles" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg,.webm" multiple>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="#i-mic"/></svg>
+          <b id="narrDropTxt">Solte os áudios aqui ou clique para escolher</b><small id="narrDropDica">Um arquivo por frase (ex.: os do ElevenLabs). Eu tiro os silêncios, encaixo um no outro com atropelamento e crossfade, e você ajusta na linha do tempo.</small></label>
+        <div class="vid-box" id="vidBox1">
+          <label class="drop" id="dropVid1"><input type="file" id="vidFiles1" accept="video/*,.mp4,.mov,.webm,.m4v" multiple>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="#i-film"/></svg>
+            <b id="vidDropTxt1">Solte os vídeos crus aqui ou clique para escolher</b><small>MP4, MOV ou WebM. A separação em takes e a análise começam na hora. <span id="vidQuem1"></span></small></label>
+          <div class="prog"><i id="pVid1"></i></div><div class="status" id="stVid1" role="status"></div>
+        </div>
+      </div>
+      <p class="xs mute m0 mt6">Pode soltar o áudio e os vídeos juntos em qualquer uma das caixas: cada arquivo vai para o lugar certo.</p>
+      <div class="row mt8"><button class="btn pri big" id="btnTudoUp" type="button">Gerar os criativos</button><span class="mute sm">Um clique: legenda, takes, revisão do Claude, vídeo e o .zip. Com vários áudios, um criativo por áudio.</span></div>
+      <label class="opt-sil" for="tratarVoz"><input type="checkbox" id="tratarVoz" checked><span><b>Tratar a voz</b> <span class="mute">· automático</span><small>Tira ruído e sopro e deixa o volume igual em todas as vozes.</small></span></label>
+      <label class="opt-sil" for="tirarPausas"><input type="checkbox" id="tirarPausas" checked><span><b>Tirar as pausas entre as frases</b> <span class="mute">· automático</span><small>Tira a respiração entre as frases, sem cortar palavra.</small></span></label>
+      <div class="brinde" id="brindeBox">
+        <div class="brinde-t"><b>Este produto tem brinde?</b><div class="seg sm" id="temBrinde" role="group" aria-label="Este produto tem brinde?"><button data-v="nao" aria-pressed="true">Não</button><button data-v="sim" aria-pressed="false">Sim</button></div><span class="mute sm" id="brindeResumo">Sem brinde: todos os takes são do produto.</span></div>
+        <div id="brindeSim" hidden>
+          <div class="row wrap">
+            <label class="f1 mw300">Nome do brinde <input id="brindeNome" placeholder="ex.: relógio tático e óculos de sol" autocomplete="off"></label>
+            <div class="f1">Onde o brinde entra <div class="seg sm" id="brindeOnde" role="group"><button data-v="auto" aria-pressed="true">Automático</button><button data-v="manual" aria-pressed="false">Eu escolho os takes</button></div></div>
+          </div>
+          <label class="drop slim mt8" id="dropBrinde"><input type="file" id="brindeFiles" accept="video/*,.mp4,.mov,.webm,.m4v" multiple>
+            <b id="brindeDropTxt">Solte os vídeos do brinde aqui ou clique para escolher</b><small>Ficam num grupo à parte: só entram quando a fala cita o brinde ou, se a fala não cita, perto do fim, antes do CTA. Nunca no meio das falas do produto.</small></label>
+          <div class="prog"><i id="pBrinde"></i></div><div class="status" id="stBrinde" role="status"></div>
+          <div class="brinde-takes" id="brindeTakes" hidden></div>
+          <p class="note m0" id="brindeNota"></p>
+        </div>
+      </div>
+      <div class="fila" id="filaBox" hidden><div class="fila-t"><b id="filaTit">Criativos desta leva</b><span class="mute sm">Cada áudio vira um criativo, com os seus takes e sem repetir trecho de vídeo entre eles.</span></div><ol id="filaLista"></ol></div>
+      <label class="opt-sil" for="pedacos"><input type="checkbox" id="pedacos"><span><b>Os arquivos são pedaços de uma narração só</b> <span class="mute">· opcional</span><small>Marque se gravou uma narração em vários pedaços. Sem marcar, cada arquivo vira um criativo.</small></span></label>
+      <div class="status" id="stNarr2" role="status"></div>
+      <label class="opt-sil" for="cortarSil"><input type="checkbox" id="cortarSil"><span><b>Recortar os silêncios</b> <span class="mute">· opcional</span><small>Tira as pausas como num podcast, e você ajusta na linha do tempo.</small></span></label>
+    </div>
+    <div id="pGen" role="tabpanel" aria-labelledby="tabGen" hidden>
+      <div class="pf-box" id="pfBox" hidden>
+        <div class="pf-top"><b id="pfNome"></b><span class="mute sm" id="pfInfo"></span></div>
+        <div class="row mt8"><div class="f1"><label for="pfN">Quantos criativos</label><select id="pfN"><option>1</option><option selected>2</option><option>3</option><option>4</option><option>6</option></select></div><div class="f2 rt-amostra"><button class="btn pri" id="btnPfRot" type="button">Criar os roteiros deste produto</button></div></div>
+        <div class="status" id="stPf" role="status"></div>
+      </div>
+      <div class="mt-modo"><span class="lbl-mini" id="lblMotor">Motor de voz</span>
+        <div class="seg sm" id="motorVoz" role="group" aria-labelledby="lblMotor">
+          <button data-v="gemini" aria-pressed="true">Gemini · Game Show Host</button>
+          <button data-v="eleven" aria-pressed="false">ElevenLabs</button>
+          <button data-v="vox" aria-pressed="false">VoxCPM · clonar a sua voz</button>
+        </div></div>
+      <details class="rt-box" id="rtBox" hidden>
+        <summary>Criar roteiros do produto (várias versões)</summary>
+        <label for="rtBrief" class="t0">Produto e oferta</label>
+        <textarea id="rtBrief" class="short" placeholder="Ex.: Kit de shorts femininos de algodão com lycra. Compre 3, leve 6 por R$ 94,90. Cós com cordão, bolsos e fendinha lateral. Do PP ao G2. A oferta acaba no domingo."></textarea>
+        <div class="row mt4"><div class="f1"><label for="rtN">Quantas versões</label><select id="rtN"><option>2</option><option>3</option><option selected>4</option><option>6</option></select></div>
+          <div class="f1"><label for="rtDur">Duração de cada uma</label><select id="rtDur"><option value="28">cerca de 28 s</option><option value="32" selected>cerca de 32 s (referências)</option><option value="40">cerca de 40 s</option></select></div></div>
+        <div class="row mt8"><button class="btn" id="btnRoteiros" type="button">Criar roteiros</button><span class="mute sm">Se já houver um roteiro escrito abaixo, ele entra como base.</span></div>
+        <div class="status" id="stRot" role="status"></div>
+        <div id="rtLista" class="rt-lista"></div>
+      </details>
+      <label for="roteiro" class="t0">Roteiro 1 (o texto exato que a voz vai falar)</label>
+      <textarea id="roteiro" aria-describedby="rotStats" placeholder="Mulher! Você vai arrasar com esse kit de compre 3 e leve 6 shorts por apenas noventa e quatro e noventa! … Clique em Saiba Mais e garanta os seus!"></textarea>
+      <div class="stats" id="rotStats" aria-live="polite"></div>
+      <div id="rotExtras" class="rot-extras"></div>
+      <div class="row mt8"><button class="btn" type="button" id="btnMaisRot">+ Adicionar roteiro (outro criativo)</button><button class="btn" type="button" id="btnDistVozes">Uma voz diferente por roteiro</button><span class="mute sm" id="vozesNota" hidden></span><span class="mute sm">Cada roteiro vira um criativo com a própria voz: todas são geradas de uma vez.</span></div>
+      <div id="genGemini">
+        <div class="voz-sexo" hidden><span id="lblSexo" class="t0">Mostrar vozes</span><div class="seg" id="gSexo" role="group" aria-labelledby="lblSexo"><button type="button" data-v="F" aria-pressed="true">Femininas</button><button type="button" data-v="M" aria-pressed="false">Masculinas</button><button type="button" data-v="T" aria-pressed="false">Todas</button></div></div>
+        <div class="row mt4"><div class="f2"><label for="gVoz" class="t0">Voz do roteiro 1</label><select id="gVoz"></select></div><div class="f1"><label for="gModelo">Modelo</label><select id="gModelo"></select></div></div>
+        <div class="row mt4"><div class="f2"><label for="gTag">Marcação no começo do texto</label><input type="text" id="gTag" value="[high energy/active]" spellcheck="false"></div><div class="f1 rt-amostra"><button class="btn" id="btnVozAmostra" type="button">Ouvir esta voz</button></div></div>
+        <details class="mt10"><summary>Persona e direção da voz (The Game Show Host)</summary>
+          <textarea id="gEstilo" class="mt4" rows="9" aria-label="Persona e direção da voz"></textarea>
+          <div class="row mt4"><button class="btn sm" id="gEstiloPadrao" type="button">Voltar ao padrão</button></div>
+        </details>
+      </div>
+      <div id="genEleven" hidden>
+        <div class="row mt4"><div class="f2"><label for="voz">Voz</label><select id="voz"></select></div><div class="f1"><label for="modelo">Modelo</label><select id="modelo"></select></div></div>
+        <p class="note">Quer este roteiro em todas as vozes femininas ou masculinas da sua conta? Gere com uma voz, monte o criativo e use <b>Variações em massa</b>, no Exportar: cada voz do público lê o mesmo roteiro e ganha X variantes de vídeo.</p>
+      </div>
+      <div id="genVox" hidden>
+        <div class="mt-modo"><span class="lbl-mini" id="lblVoxModo">Como fazer a voz</span>
+          <div class="seg sm" id="voxModo" role="group" aria-labelledby="lblVoxModo"><button data-v="clonar" aria-pressed="true">Clonar a voz do áudio enviado</button><button data-v="fiel" aria-pressed="false">Clonar com o texto (mais fiel)</button><button data-v="criar" aria-pressed="false">Criar uma voz pela descrição</button></div></div>
+        <div class="row mt8 wrap" id="voxRefBox">
+          <div class="f2"><span class="lbl-mini">Áudio de referência (a voz a clonar)</span>
+            <label class="drop slim" id="dropVoxRef"><input type="file" id="voxRefFile" accept="audio/*,.mp3,.wav,.m4a,.ogg"><b id="voxRefTxt">Usa o áudio da Narração enviada, ou solte outro aqui</b><small>Até 40 s de fala limpa. A mesma voz vai ler todos os roteiros.</small></label></div>
+          <div class="f1"><label for="voxCfg">Fidelidade à referência (CFG)</label><input type="range" id="voxCfg" min="1" max="3" step="0.1" value="2"><span class="mute sm" id="voxCfgTxt">2,0</span></div>
+        </div>
+        <div class="mt8" id="voxCtrlBox" hidden><label for="voxCtrl">Descrição da voz (ou do jeito de falar)</label><textarea id="voxCtrl" class="short" placeholder="Ex.: mulher jovem, voz doce e animada, fala rápido com entusiasmo de vendedora" data-ph-f="Ex.: mulher jovem, voz doce e animada, fala rápido com entusiasmo de vendedora" data-ph-m="Ex.: homem adulto, voz grave e firme, fala rápido com energia de vendedor"></textarea></div>
+        <p class="note" id="voxNota"></p>
+      </div>
+      <div class="row mt12"><button class="btn pri big" id="btnSerie" type="button">Gerar as vozes e preparar tudo</button><button class="btn" id="btnGen" hidden>Só gerar a narração</button><button class="btn" id="btnVozes" hidden>Mais vozes em português</button><button class="btn" id="btnGenLast" hidden>Trazer a última gerada</button></div>
+      <p class="xs mute m0 mt6" id="serieNota">Um clique: cada roteiro ganha a sua voz, a voz é tratada e transcrita, os takes são encaixados e revisados pelo Claude, o vídeo é gravado e, no fim, sai o .zip com C1, C2, C3… Dá para acompanhar cada criativo no painel que abre em cima.</p>
+      <p class="note" id="genNote"></p>
+      <div class="mt12" id="vidSlotGen"><span class="lbl-mini">Vídeos crus</span></div>
+    </div>
+    <div class="prog"><i id="pNarr"></i></div><div class="status" id="stNarr" role="status"></div>
+  </div>
+  <div class="card" id="montagem" hidden aria-labelledby="mtTit">
+    <div class="row between"><h3 class="m0" id="mtTit">Silêncios recortados</h3><span class="mute sm" id="mtResumo"></span></div>
+    <div class="mt-ctl">
+      <div class="mt-at">
+        <label for="mtAtrop" class="t0">Atropelamento <span class="mute">(fala com fala)</span>: <b id="mtAtropV"></b></label>
+        <input type="range" id="mtAtrop" min="-300" max="300" step="5" value="60" aria-describedby="mtAtropAj">
+        <div class="seg sm" id="mtPreset" role="group" aria-label="Atalhos do atropelamento">
+          <button data-v="-150" aria-pressed="false">Respiro</button><button data-v="0" aria-pressed="false">Encostado</button><button data-v="60" aria-pressed="true">Atropelado</button><button data-v="140" aria-pressed="false">Bem atropelado</button>
+        </div>
+        <p class="xs mute m0 mt6" id="mtAtropAj">Medido de fala a fala, não pela borda do arquivo: cada take começa a falar exatamente esse tempo antes de o anterior terminar.</p>
+      </div>
+      <div class="mt-opts">
+        <label class="inl t0"><input type="checkbox" id="mtEncurtar" checked> <span>Encurtar pausas dentro dos takes: maiores que <input type="number" id="mtPausaMin" value="200" min="80" max="2000" step="10" class="w84" aria-label="Pausa mínima em milissegundos"> ms viram <input type="number" id="mtPausaManter" value="85" min="20" max="600" step="5" class="w84" aria-label="Respiro que fica, em milissegundos"> ms</span></label>
+        <label class="inl"><input type="checkbox" id="mtNivelar" checked> Igualar o volume da fala entre os takes</label>
+        <label class="inl"><input type="checkbox" id="mtPassaAlta" checked> Tirar ronco e graves inúteis (abaixo de 70 Hz)</label>
+        <div class="row g8"><span class="lbl-mini" id="lblLufs">Volume final</span><div class="seg sm" id="mtLufs" role="group" aria-labelledby="lblLufs"><button data-v="-14" aria-pressed="true">−14 LUFS · redes</button><button data-v="-16" aria-pressed="false">−16 LUFS · podcast</button><button data-v="orig" aria-pressed="false">Sem ajuste</button></div></div>
+      </div>
+    </div>
+    <details class="mt-rot" id="mtRotBox"><summary>Ordem pelo roteiro</summary>
+      <p class="note">Com o roteiro, eu acho a posição de cada take pelo que ele fala, ponho na ordem certa e tiro os repetidos (fica o mais novo). Sem roteiro, vale a ordem dos nomes dos arquivos.</p>
+      <label for="mtRoteiro">Roteiro completo</label><textarea id="mtRoteiro" class="short" placeholder="Cole aqui o roteiro inteiro…"></textarea>
+      <div class="row mt8"><button class="btn sm" id="mtOrdenar">Ordenar pelo roteiro</button></div>
+    </details>
+    <div class="tl-bar" role="toolbar" aria-label="Linha do tempo da montagem">
+      <button class="btn sm pri" id="mtPlay" aria-pressed="false">Tocar</button>
+      <span class="tl-time" id="mtTempo">0:00,000 / 0:00,000</span>
+      <span class="tl-sp"></span>
+      <button class="btn sm" id="mtZoomOut" aria-label="Diminuir o zoom">−</button><button class="btn sm" id="mtZoomFit">Ajustar</button><button class="btn sm" id="mtZoomIn" aria-label="Aumentar o zoom">+</button>
+      <button class="btn sm" id="mtUndo" disabled>Desfazer</button><button class="btn sm" id="mtRedo" disabled>Refazer</button>
+      <button class="btn sm" id="mtRealinhar">Realinhar tudo</button>
+    </div>
+    <div class="tl-wrap"><canvas id="mtTl" tabindex="0" role="application" aria-label="Linha do tempo: os takes alternam em duas faixas. Espaço toca, setas empurram o take selecionado, Alt e setas mudam a ordem, Delete tira o take."></canvas></div>
+    <input type="range" id="mtScroll" class="tl-scroll" min="0" max="0" step="0.01" value="0" aria-label="Rolar a linha do tempo" hidden>
+    <div class="mt-fora" id="mtFora" hidden></div>
+    <div class="mt-insp" id="mtInsp"></div>
+    <div class="prog"><i id="mtProg"></i></div><div class="status" id="mtStatus" role="status"></div>
+    <div class="row between mt12"><button class="btn ghost sm" id="mtLimpar">Limpar montagem</button>
+      <div class="row g8"><button class="btn" id="mtBaixar" disabled>Baixar WAV · 48 kHz · 24 bits</button><button class="btn pri" id="mtUsar" disabled>Usar e transcrever</button></div></div>
+  </div>
+  <div class="card wavecard">
+    <div class="row between"><h3>Forma de onda</h3><span class="mute sm" id="narrResumo">Sem áudio ainda</span></div>
+    <canvas class="wave" id="wave" width="1600" height="220" role="img" aria-label="Forma de onda da narração"></canvas>
+    <audio id="narrPlayer" controls hidden></audio>
+  </div>
+  <footer class="sf"><span></span><button class="btn" data-go="s2" data-next>Próxima: Legenda</button></footer>
+</section>
+
+<!-- 2 · Legenda -->
+<section id="s2" class="panel" hidden aria-labelledby="h2t">
+  <header class="sh"><div class="sh-l"><div class="pos" data-pos></div><h2 id="h2t" tabindex="-1">Legenda</h2><p>A fala vira legenda, cada palavra no instante em que é dita.</p></div>
+    <div class="sh-r"><span class="badge-st" data-badge></span><button class="btn pri" id="btnAlign">Transcrever e encaixar</button></div></header>
+  <div class="gate" data-gate hidden></div>
+  <div class="card">
+    <div class="row between bottom">
+      <div><label id="lblModo" class="t0">Texto da legenda</label><div class="seg" id="legModo" role="group" aria-labelledby="lblModo"><button data-v="transcrever" aria-pressed="true">Transcrever do áudio</button><button data-v="colar" aria-pressed="false">Colar meus blocos</button></div></div>
+      <span class="mute sm" id="legFonte"></span></div>
+    <p class="mute sm mt12" id="legAjuda">Uma linha = um bloco. A ordem das palavras nunca muda.</p>
+    <textarea id="blocos" class="tall" aria-label="Blocos da legenda, um por linha"></textarea>
+    <div class="row mt10 bottom"><div class="w180 soTranscrever"><label for="maxChars" class="t0">Caracteres por bloco</label><input type="number" id="maxChars" value="14" min="6" max="40"></div><button class="btn soTranscrever" id="btnSplit">Dividir de novo</button></div>
+    <div class="row mt10 soTranscrever"><div class="f2"><label for="modeloAsr" class="t0">Modelo de transcrição</label><select id="modeloAsr"><option value="large-v3">Whisper large-v3 · o modelo completo, no servidor (rápido, precisa da chave GROQ_API_KEY na Vercel)</option><option value="turbo">Whisper large-v3 Turbo · o mais preciso (baixa ~560–760 MB na 1ª vez)</option><option value="base">Whisper base · leve e rápido (80 MB, menos preciso)</option></select></div></div>
+    <label class="inl soTranscrever"><input type="checkbox" id="revisar" checked> Revisar e dividir com o Claude, no estilo dos seus criativos (corrige palavras ouvidas errado)</label>
+    <div class="prog"><i id="pAlign"></i></div><div class="status" id="stAlign" role="status"></div>
+    <p class="note" id="trocasNote" hidden></p>
+  </div>
+  <div class="card"><div class="row between"><h3>Legenda com tempo</h3><span class="mute sm" id="srtResumo"></span></div>
+    <div class="scroll"><table class="stack" id="tblSrt"><thead><tr><th>#</th><th>Início</th><th>Fim</th><th>Duração</th><th>Texto</th><th>Confiança</th><th>Ouvir</th></tr></thead><tbody></tbody></table></div></div>
+  <footer class="sf"><button class="btn ghost" data-go="s1">← Narração</button><button class="btn" data-go="s3" data-next>Próxima: Vídeos e takes</button></footer>
+</section>
+
+<!-- 3 · Vídeos e takes -->
+<section id="s3" class="panel" hidden aria-labelledby="h3t">
+  <header class="sh"><div class="sh-l"><div class="pos" data-pos></div><h2 id="h3t" tabindex="-1">Vídeos e takes</h2><p>Os vídeos crus viram takes. Transição, borrão e tela preta ficam de fora.</p></div>
+    <div class="sh-r"><span class="badge-st" data-badge></span><button class="btn" id="btnTagClaude" hidden disabled>Descrever com o Claude</button><button class="btn pri" id="btnTag" disabled>Descrever os takes</button></div></header>
+  <div class="card">
+    <label class="drop" id="dropVid"><input type="file" id="vidFiles" accept="video/*,.mp4,.mov,.webm" multiple>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><use href="#i-film"/></svg>
+      <b id="vidDropTxt">Solte os vídeos crus aqui ou clique para escolher</b><small>MP4, MOV ou WebM. A análise começa sozinha.</small></label>
+    <div class="row mt12 bottom"><div><label id="lblQuem">Como analisar o que cada take mostra</label><div class="seg" id="quemAnalisa" role="group" aria-labelledby="lblQuem"><button data-v="claude" aria-pressed="true" id="quemClaude">Com IA</button><button data-v="local" aria-pressed="false">Rápido, sem IA</button></div></div>
+      <button class="btn sm" id="btnTestClaude" type="button">Testar o Claude</button>
+      <p class="note m0" id="quemNota">A seleção e a sincronia são sempre feitas pelas regras do estúdio. O Claude só descreve os takes, se você ligar.</p></div>
+    <div class="voz-sexo mt10" id="iaModoBox" hidden><span class="t0" id="lblIaModo">Qual IA</span><div class="seg" id="iaModo" role="group" aria-labelledby="lblIaModo"><button type="button" data-v="claude" aria-pressed="true">Claude</button><button type="button" data-v="gratis" aria-pressed="false">IAs grátis</button><button type="button" data-v="local" aria-pressed="false">Só neste computador</button></div><span class="mute sm" id="iaModoNota"></span></div>
+    <details class="mt10" id="iaLocalBox" hidden><summary>IA grátis sem chave: no navegador (já pronta) ou no Ollama (opcional, mais precisa)</summary>
+      <p class="note">Sem instalar nada, o próprio navegador roda uma IA de visão (Qwen, por WebGPU no Chrome): sem chave, sem conta, sem limite, e os quadros dos vídeos não saem do computador. Na primeira vez ela baixa cerca de 2,2 GB, que ficam guardados. Para mais precisão, instale o Ollama com o Qwen3-VL (abaixo): ele passa a ser usado antes. As duas são mais lentas e erram mais em detalhes do que o Claude.</p>
+      <p class="note m0"><b>Opcional: Ollama</b></p>
+      <ol class="como" id="iaLocalPassos">
+        <li>Instale o Ollama (grátis): <a href="https://ollama.com/download" target="_blank" rel="noopener">ollama.com/download</a> e abra o app.</li>
+        <li>No Terminal, baixe o modelo (uma vez, cerca de 6 GB): <code class="cmd">ollama pull qwen3-vl:8b</code></li>
+        <li>Ainda no Terminal, libere este site e reabra o Ollama: <code class="cmd" id="iaLocalCmd"></code></li>
+      </ol>
+      <div class="row wrap gap6"><button class="btn sm" id="iaLocalTest" type="button">Testar a IA local</button></div>
+      <p class="status" id="iaLocalSt" role="status"></p>
+    </details>
+    <div class="row mt12 between"><label class="inl m0"><input type="checkbox" id="autoTag" checked> <span id="autoTagTxt">Analisar o que cada take mostra assim que a separação terminar (no navegador, sem Claude · ~100 MB na 1ª vez)</span></label><button class="btn sm" id="btnAnalyze" disabled>Analisar de novo</button></div>
+    <label class="opt-sil mt12" for="usarQwen"><input type="checkbox" id="usarQwen"><span><b>Conferir o take do kit com o Qwen</b> <span class="mute">· grátis, roda no seu navegador</span><small>Um segundo modelo confere os takes com peça na mão (até 24) e diz se mostram uma peça só ou várias: é o ponto em que a primeira análise mais erra na fala do kit. Baixa cerca de 2,2 GB na primeira vez e precisa de WebGPU (Chrome ou Edge no computador). Nada sai do seu aparelho.</small></span></label>
+    <div class="status" id="stQwen" role="status"></div>
+    <div class="prog"><i id="pVid"></i></div><div class="status" id="stVid" role="status"></div>
+  </div>
+  <div class="row between mb10" id="vidBar" hidden><div class="seg sm" id="vidFiltro" role="group" aria-label="Mostrar"><button data-v="todos" aria-pressed="true">Todos</button><button data-v="usaveis" aria-pressed="false">Usáveis</button><button data-v="descartados" aria-pressed="false">Descartados</button></div><span class="mute sm" id="vidLegenda"></span></div>
+  <div id="vidList"></div>
+  <footer class="sf"><button class="btn ghost" data-go="s2">← Legenda</button><button class="btn" data-go="s4" data-next>Próxima: Seleção</button></footer>
+</section>
+
+<!-- 4 · Seleção -->
+<section id="s4" class="panel" hidden aria-labelledby="h4t">
+  <header class="sh"><div class="sh-l"><div class="pos" data-pos></div><h2 id="h4t" tabindex="-1">Seleção dos takes</h2><p>Cada fala recebe o take que mostra o que ela diz, sem repetir trecho.</p></div>
+    <div class="sh-r"><span class="badge-st" data-badge></span><div class="ur"><button class="icon-btn sm" data-undo aria-label="Desfazer (Ctrl+Z)" title="Desfazer (Ctrl+Z)" disabled><svg><use href="#i-undo"/></svg></button><button class="icon-btn sm" data-redo aria-label="Refazer (Ctrl+Shift+Z)" title="Refazer (Ctrl+Shift+Z)" disabled><svg><use href="#i-redo"/></svg></button></div><button class="btn" id="btnPlanClaude" hidden disabled>Revisar com o Claude</button><button class="btn pri" id="btnPlan">Selecionar os takes</button></div></header>
+  <div class="gate" data-gate hidden></div>
+  <div class="card">
+    <div class="row bottom">
+      <div hidden><label id="lblPub" class="t0">Público</label><div class="seg" id="publico" role="group" aria-labelledby="lblPub"><button data-v="M" aria-pressed="true">Feminino</button><button data-v="H" aria-pressed="false">Masculino</button></div></div>
+      <div class="f1 mw300" hidden><label for="ritmo" class="t0">Ritmo dos cortes</label><select id="ritmo"></select></div>
+      <div class="row" hidden><button class="btn" id="btnPlanRules">Só pelas regras</button><button class="btn" id="btnReuse">Reaproveitar de outra versão</button><input type="file" id="reuseFile" accept=".json" hidden></div>
+    </div>
+    <div class="row wrap mt8" id="ritmoBox"><label class="inl m0" for="velCortes">Ritmo dos cortes <select id="velCortes" style="width:auto"><option value="0.85">15% mais rápido</option><option value="1" selected>Igual às referências</option><option value="1.15">15% mais lento</option><option value="1.3">30% mais lento</option></select></label><span class="mute sm" id="ritmoTxt"></span></div>
+    <label class="inl mt8" id="revTakesBox"><input type="checkbox" id="revTakes" checked> Antes de gravar cada criativo, o Claude revisa os takes e troca os que não mostram o que a fala diz</label>
+    <p class="note" id="revTakesNota" hidden></p>
+    <div class="prog"><i id="pPlan"></i></div><div class="status" id="stPlan" role="status"></div>
+  </div>
+  <div class="kpis" id="selKpis" hidden></div>
+  <div class="row between mb10" id="selBar" hidden><div class="seg sm" id="selFiltro" role="group" aria-label="Mostrar"><button data-v="todos" aria-pressed="true">Todos os takes</button><button data-v="revisar" aria-pressed="false">Para revisar</button></div><span class="mute sm">Clique num take para ver a nota, o motivo e as alternativas.</span></div>
+  <div id="selBoard" class="board" role="list" aria-label="Takes do criativo"></div>
+  <details class="card"><summary>Plano detalhado (de 5 em 5 blocos, com vídeo e segundos exatos)</summary>
+    <div class="row mt10"><button class="btn sm" id="btnPlanTxt">Baixar o plano (TXT)</button><button class="btn sm" id="btnPlanCsv">Baixar o plano (planilha CSV)</button><span class="mute sm">Cada bloco da legenda com a parte do roteiro, o vídeo, os segundos exatos e o motivo.</span></div>
+    <div class="scroll mt10"><table class="stack" id="tblPlan"><thead><tr><th>Take</th><th>Tempo</th><th>Blocos</th><th>Fala</th><th>Vídeo</th><th>Trecho usado</th><th>Quadro</th><th>Por quê</th><th>Trocar</th></tr></thead><tbody></tbody></table></div>
+  </details>
+  <footer class="sf"><button class="btn ghost" data-go="s3">← Vídeos e takes</button><button class="btn" data-go="s5" data-next>Próxima: Sincronia</button></footer>
+</section>
+
+<!-- 5 · Sincronia -->
+<section id="s5" class="panel" hidden aria-labelledby="h5t">
+  <header class="sh"><div class="sh-l"><div class="pos" data-pos></div><h2 id="h5t" tabindex="-1">Sincronia</h2><p>Confira os cortes contra a fala e troque o que quiser.</p></div>
+    <div class="sh-r"><span class="badge-st" data-badge></span><div class="ur"><button class="icon-btn sm" data-undo aria-label="Desfazer (Ctrl+Z)" title="Desfazer (Ctrl+Z)" disabled><svg><use href="#i-undo"/></svg></button><button class="icon-btn sm" data-redo aria-label="Refazer (Ctrl+Shift+Z)" title="Refazer (Ctrl+Shift+Z)" disabled><svg><use href="#i-redo"/></svg></button></div><button class="btn" id="btnTl5" disabled title="Abre o criativo num editor com trilhas: cada take, a narração, a legenda e os selos no mesmo quadro do vídeo final">Abrir na timeline</button><button class="btn pri" id="btnSyncFix" disabled>Corrigir cortes fora do tempo</button></div></header>
+  <div class="gate" data-gate hidden></div>
+  <div class="editor">
+    <div class="card pvcard">
+      <div class="stage"><canvas id="pv" aria-label="Prévia do criativo"></canvas><span class="badge" id="pvBadge">Prévia</span></div>
+      <div class="transport">
+        <button class="btn sm" id="pvBack" aria-label="Voltar meio segundo">−0,5 s</button>
+        <button class="btn pri play" id="pvPlay" aria-label="Tocar a prévia"><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true" id="pvIcon"><path d="M6 4l10 6-10 6z"/></svg></button>
+        <button class="btn sm" id="pvFwd" aria-label="Avançar meio segundo">+0,5 s</button>
+      </div>
+      <div class="tc" id="pvTime"><b>0,00</b> / 0,00 s</div>
+      <p class="mute xs center mt6"><span class="kbd">Espaço</span> toca · <span class="kbd">←</span> <span class="kbd">→</span> 0,5 s · <span class="kbd">Shift</span> 1 quadro</p>
+    </div>
+    <div class="dircol">
+      <div class="card" id="legCard">
+        <div class="row between"><h3>Legenda</h3><button class="btn sm" id="btnRetrans">Transcrever tudo de novo (Whisper)</button></div>
+        <label id="lblLegS" class="t0 mt6">Modelo da legenda <span class="mute sm">· é o mesmo da gravação final</span></label>
+        <div class="models sm" id="legendaSync" role="group" aria-labelledby="lblLegS">
+        <button class="model" data-v="mov" aria-pressed="true"><span class="demo" style="font-family:Poppins,sans-serif;font-style:italic;font-weight:600;letter-spacing:-.02em">frase curta!</span>Seu criativo (.mov)</button>
+        <button class="model" data-v="italico" aria-pressed="false"><span class="demo" style="font-style:italic;font-weight:700">frase curta</span>C1 · Itálico</button>
+        <button class="model" data-v="caixa_alta" aria-pressed="false"><span class="demo" style="font-weight:900">CAIXA ALTA</span>C2 · Caixa alta</button>
+        <button class="model" data-v="karaoke" aria-pressed="false"><span class="demo" style="font-weight:900">OLHA <span style="color:var(--acc-tx);font-size:19px">ESSE</span></span>C1 · Karaokê</button>
+        <button class="model" data-v="karaoke_cor" aria-pressed="false"><span class="demo" style="font-weight:900">OLHA <span style="color:var(--acc-tx)">ESSE</span></span>C2 · Karaokê</button>
+        <button class="model" data-v="caixa_branca" aria-pressed="false"><span class="demo"><span style="font-weight:800;background:#fff;color:#141414;padding:1px 6px;border-radius:5px;box-shadow:0 1px 3px rgba(0,0,0,.25)">Frase curta</span></span>Caixa branca</button>
+        <button class="model" data-v="faixa" aria-pressed="false"><span class="demo"><span style="font-weight:900;background:#141414;color:#fff;padding:1px 6px;border-left:3px solid var(--acc-tx)">FAIXA</span></span>Faixa escura</button>
+        <button class="model" data-v="amarela" aria-pressed="false"><span class="demo"><span style="font-weight:900;color:#FFD60A;background:#141414;padding:1px 6px;border-radius:4px">AMARELA</span></span>Amarela</button>
+        <button class="model" data-v="destaque" aria-pressed="false"><span class="demo" style="font-weight:900">OLHA <span style="background:var(--acc-tx);color:#fff;padding:0 3px;border-radius:3px">ESSE</span></span>Marca-texto</button>
+        <button class="model" data-v="palavra" aria-pressed="false"><span class="demo" style="font-family:Anton,sans-serif;font-weight:400;font-size:19px;letter-spacing:.02em">UMA</span>Uma palavra por vez</button>
+        <button class="model" data-v="impacto" aria-pressed="false"><span class="demo" style="font-family:'Bebas Neue',sans-serif;font-weight:400;font-size:21px;line-height:1">OLHA <span style="color:var(--acc-tx)">ESSE</span></span>Impacto</button>
+        <button class="model" data-v="neon" aria-pressed="false"><span class="demo"><span style="font-style:italic;font-weight:800;color:#fff;background:#1d1d1d;padding:1px 6px;border-radius:4px;text-shadow:0 0 6px var(--acc-tx),0 0 3px var(--acc-tx)">neon</span></span>Neon</button>
+        <button class="model" data-v="elegante" aria-pressed="false"><span class="demo" style="font-family:'Playfair Display',serif;font-style:italic;font-weight:800;font-size:17px">Elegante</span>Elegante</button>
+        <button class="model" data-v="manuscrita" aria-pressed="false"><span class="demo" style="font-family:Caveat,cursive;font-weight:700;font-size:22px;line-height:1">Manuscrita</span>Manuscrita</button>
+        <button class="model" data-v="contorno_cor" aria-pressed="false"><span class="demo"><span style="font-weight:900;color:#fff;background:#1d1d1d;padding:1px 6px;border-radius:4px;text-shadow:-1px -1px 0 var(--acc-tx),1px -1px 0 var(--acc-tx),-1px 1px 0 var(--acc-tx),1px 1px 0 var(--acc-tx)">CONTORNO</span></span>Contorno colorido</button>
+        <button class="model" data-v="nenhuma" aria-pressed="false"><span class="demo">—</span>Sem legenda</button>
+      </div>
+        <div id="legEd" class="leged">
+          <p class="mute sm" id="legVazio">Clique num bloco da faixa <b>Legenda</b> na linha do tempo (ou toque a prévia e use "Bloco no cursor") para corrigir o texto, o tempo ou transcrever o trecho de novo.</p>
+          <div id="legForm" hidden>
+            <div class="row between"><b id="legTit">Bloco</b><span class="navleg"><span class="mute sm" id="legTempo"></span><button class="btn sm ghost" id="legAnt2" aria-label="Bloco anterior">‹</button><button class="btn sm ghost" id="legProx2" aria-label="Próximo bloco">›</button></span></div>
+            <input type="text" id="legTxt" aria-label="Texto do bloco da legenda" autocomplete="off" spellcheck="true">
+            <div class="row legtempo">
+              <div><span class="lbl-mini">Começa</span><div class="nudge"><button class="btn sm" data-nudge="ini:-1" aria-label="Começar 1 quadro antes">−</button><span id="legIni">0,00</span><button class="btn sm" data-nudge="ini:1" aria-label="Começar 1 quadro depois">+</button></div></div>
+              <div><span class="lbl-mini">Termina</span><div class="nudge"><button class="btn sm" data-nudge="fim:-1" aria-label="Terminar 1 quadro antes">−</button><span id="legFim">0,00</span><button class="btn sm" data-nudge="fim:1" aria-label="Terminar 1 quadro depois">+</button></div></div>
+            </div>
+            <div class="row wrap legacoes">
+              <button class="btn sm" id="legOuvir">Ouvir</button>
+              <button class="btn sm" id="legWhisper">Transcrever este bloco (Whisper)</button>
+              <button class="btn sm" id="legDividir">Dividir no cursor</button>
+              <button class="btn sm" id="legJuntar">Juntar com o próximo</button>
+              <button class="btn sm ghost" id="legAnt" aria-label="Bloco anterior">‹</button><button class="btn sm ghost" id="legProx" aria-label="Próximo bloco">›</button>
+            </div>
+            <p class="mute xs">Arraste as pontas do bloco na linha do tempo para mudar o tempo. Mudar a legenda não mexe nos takes escolhidos.</p>
+          </div>
+          <button class="btn sm mt6" id="legCursor">Bloco no cursor</button>
+        </div>
+        <div class="status" id="stLeg" role="status"></div>
+      </div>
+      <div class="card" id="syncCard">
+      <div class="row between"><h3>Cortes × fala</h3><span class="mute sm" id="syncFps"></span></div>
+      <div id="syncResumo" class="syncres"><p class="mute">Aparece quando a seleção estiver pronta.</p></div>
+      <details class="mt10"><summary>Todos os cortes, um a um</summary><div class="scroll mt10"><table class="stack" id="tblSync"><thead><tr><th>Corte</th><th>No vídeo</th><th>Fala começa</th><th>Desvio</th><th>Situação</th><th>Fala</th></tr></thead><tbody></tbody></table></div></details>
+    </div>
+      </div>
+    </div>
+  <div class="card tlcard">
+    <div class="tlhead"><h3>Linha do tempo</h3><div class="row"><span class="legend"><i class="lg ok"></i>no tempo <i class="lg wa"></i>até 3 quadros <i class="lg ba"></i>fora</span><label class="inl m0">Zoom <input type="range" id="zoom" min="30" max="220" value="80" class="w160" aria-label="Zoom da linha do tempo"></label></div></div>
+    <div class="tlwrap" id="tl">
+      <div class="tllabels"><div style="--h:24px">Tempo</div><div style="--h:34px">Palavras</div><div style="--h:42px">Legenda</div><div style="--h:76px">Takes</div><div style="--h:32px">Selos</div><div style="--h:46px">Voz</div></div>
+      <div class="tlscroll" id="tlScroll" role="group" tabindex="0" aria-label="Linha do tempo. Setas movem o cursor; clique num take para ver os detalhes.">
+        <div class="tlinner" id="tlInner">
+          <div class="trk ruler" id="trRuler" style="--h:24px"></div>
+          <div class="trk" id="trWords" style="--h:34px"></div>
+          <div class="trk" id="trBlk" style="--h:42px"></div>
+          <div class="trk" id="trTk" style="--h:76px"></div>
+          <div class="trk" id="trStk" style="--h:32px"></div>
+          <div class="trk" id="trWave" style="--h:46px"><canvas id="tlWave" height="92"></canvas></div>
+          <div class="ph" id="ph"></div>
+        </div>
+      </div>
+    </div>
+    <div class="troca" id="tkTroca" aria-live="polite"><p class="mute sm m0">Clique num take da linha do tempo: as opções para trocar aparecem aqui, e o vídeo de cada uma toca quando você passa o mouse.</p></div>
+  </div>
+  <footer class="sf"><button class="btn ghost" data-go="s4">← Seleção</button><button class="btn" data-go="s6" data-next>Próxima: Exportar</button></footer>
+</section>
+
+<!-- 6 · Exportar -->
+<section id="s6" class="panel" hidden aria-labelledby="h6t">
+  <header class="sh"><div class="sh-l"><div class="pos" data-pos></div><h2 id="h6t" tabindex="-1">Exportar</h2><p>Confira e gere. O resto fica nos ajustes, se precisar.</p></div>
+    <div class="sh-r"><span class="badge-st" data-badge></span><button class="btn" id="btnTl6" disabled title="Abre o criativo num editor com trilhas: cada take, a narração, a legenda e os selos no mesmo quadro do vídeo final">Abrir na timeline</button><button class="btn pri" id="btnRender" disabled>Gravar vídeo final</button></div></header>
+  <div class="gate" data-gate hidden></div>
+  <div class="grid">
+    <section class="card c12 pronto" id="prontoBox" hidden aria-labelledby="pbTit">
+      <div class="pb-l">
+        <h3 id="pbTit">Pronto para gerar</h3>
+        <p class="pb-res" id="pbResumo"></p>
+        <ul class="pb-checks" id="pbChecks"></ul>
+      </div>
+      <div class="pb-r">
+        <div class="pb-ops">
+          <div class="pb-op"><label for="pbQtd">Vídeos</label><input type="number" id="pbQtd" min="1" max="300" value="24" inputmode="numeric"></div>
+          <div class="pb-op" id="iaGerarBox" hidden><span class="lb" id="lblIaGerar">IA que monta e revisa</span><div class="seg sm" id="iaGerar" role="group" aria-labelledby="lblIaGerar"><button type="button" data-v="claude" aria-pressed="true">Claude</button><button type="button" data-v="gratis" aria-pressed="false">Grátis</button></div></div>
+        </div>
+        <button class="btn pri grande" id="pbGerar" type="button">Gerar os vídeos</button>
+        <div class="row gap6" id="pbCtl" hidden><button class="btn f1" id="pbPausa" type="button">Pausar</button><button class="btn f1" id="pbParar" type="button">Cancelar</button></div>
+        <button class="btn" id="pbZip" type="button" hidden>Baixar todos (.zip)</button>
+        <button class="btn ghost sm" id="pbAjustes" type="button" aria-controls="dbAjustes">Ajustes (visual, selos, música, vozes)</button>
+      </div>
+      <div class="pb-prog" id="pbProg" hidden><div class="prog"><i id="pbPG"></i></div><div class="status" id="pbSt" role="status"></div></div>
+      <div class="pb-prog"><p class="vm-porque" id="vmPorque" role="status" hidden></p>
+      <div class="vm-res" id="vmRes"></div></div>
+    </section>
+    
+    
+    
+    
+    <details class="c12 dobra" id="dbAjustes"><summary>Ajustes: visual, selos, música, vozes e quantidade</summary>
+      <div class="grid mt10">
+    <div class="card c7 vm" id="vmCard">
+      <div class="row between"><h3>Variações em massa</h3><span class="badge-st" id="vmTotal">—</span></div>
+      <p class="mute sm">Parte deste criativo (a matriz): cada voz do público lê o mesmo roteiro no ElevenLabs, ou a narração troca de voz no Voice Changer, ou cada áudio que você enviou é transcrito na vez dele; e cada voz ou áudio ganha X variantes de vídeo, com abertura, takes e acabamento diferentes. O roteiro, o preço e a oferta não mudam. Nenhuma IA decide a edição: são as regras de seleção do estúdio com 26 perfis de acabamento (os do público do criativo entram marcados), mais os visuais que você salvar acima (passando do número de perfis marcados, eles se repetem com outros takes).</p>
+      <div class="vm-grid">
+        <div class="vm-col">
+          <label class="t0" id="lblVmFonte">Voz de cada variante</label>
+          <div class="seg sm" id="vmFonte" role="group" aria-labelledby="lblVmFonte"><button data-v="arq" aria-pressed="false">Mesma voz do áudio enviado</button><button data-v="tts" aria-pressed="true">Vozes do ElevenLabs lendo o roteiro</button><button data-v="vc" aria-pressed="false">Trocar a voz da narração</button></div>
+          <p class="note" id="vmFonteNota"></p>
+          <details class="mt4" id="vmRotBox"><summary>Roteiro que cada voz lê</summary>
+            <textarea id="vmRoteiro" class="short" aria-label="Roteiro que cada voz lê"></textarea>
+            <div class="row mt4"><button class="btn sm" id="vmRotRestaurar" type="button">Usar o texto da legenda deste criativo</button><span class="mute sm" id="vmRotInfo"></span></div></details>
+          <div id="vmVozesBox">
+          <label class="mt10" for="vmBusca">Vozes do ElevenLabs <span class="mute sm" id="vmSexoNota">(só femininas: o produto é feminino)</span></label>
+          <div class="row"><input type="text" id="vmBusca" placeholder="Buscar voz" class="f1" aria-label="Buscar voz" autocomplete="off"><div class="seg" id="vmSexo" role="group" aria-label="Filtrar vozes" hidden><button data-v="T" aria-pressed="false">Todas</button><button data-v="female" aria-pressed="true">Femininas</button><button data-v="male" aria-pressed="false">Masculinas</button></div></div>
+          <div class="vm-vozes" id="vmVozes" role="group" aria-label="Vozes do ElevenLabs"><p class="mute sm">As vozes da sua conta do ElevenLabs aparecem aqui.</p></div>
+          <div class="row wrap gap6"><button class="btn sm" id="vmCarregar" type="button">Carregar as vozes da conta</button><button class="btn sm" id="vmTodas" type="button" hidden>Marcar todas as vozes do público</button><button class="btn sm ghost" id="vmNenhuma" type="button" hidden>Desmarcar todas</button></div>
+          <label class="inl sm"><input type="checkbox" id="vmOutrasLinguas"> Incluir vozes que não são do português (falam com sotaque)</label>
+          </div>
+          <div id="vmArqBox" hidden><label class="mt10" id="lblVmArq">Áudios desta leva</label><div class="vm-vozes" id="vmArqs" role="group" aria-labelledby="lblVmArq"></div></div>
+          <div class="vm-qtd" id="vmQtd" hidden></div>
+        </div>
+        <div class="vm-col">
+          <label class="t0">Perfis de edição</label>
+          <div class="vm-perfis" id="vmPerfis"></div>
+          <label class="mt8" id="lblVmModo">Quantidade de vídeos</label>
+          <div class="seg sm" id="vmModoQtd" role="group" aria-labelledby="lblVmModo"><button data-v="voz" aria-pressed="false">X variantes por voz</button><button data-v="total" aria-pressed="true">Total, uma voz em cada</button></div>
+          <p class="note" id="vmModoNota"></p>
+          <div class="row mt8"><div class="f1" id="vmNBox"><label for="vmN">Variantes por voz (X)</label><input type="number" id="vmN" min="1" max="60" value="24" inputmode="numeric"></div>
+            <div class="f1" id="vmTotBox" hidden><label for="vmTotN">Total de vídeos</label><input type="number" id="vmTotN" min="1" max="300" value="24" inputmode="numeric"></div>
+            <div class="f1"><label for="vmMeta">Sobreposição máxima entre versões</label><select id="vmMeta"><option value="0.2">20%</option><option value="0.3" selected>30%</option><option value="0.45">45%</option><option value="0.6">60%</option></select></div></div>
+          <label class="inl mt8"><input type="checkbox" id="vmRevTakes" checked> O Claude revisa os takes de cada criativo antes de gravar (olha as opções de cada trecho e troca as que não combinam com a fala)</label>
+          <p class="note" id="vmEst"></p>
+          <details class="mt8"><summary>Travar o que não deve mudar</summary><div class="vm-travas" id="vmTravas"></div></details>
+          <div class="mt8"><label class="t0">Músicas das variações</label>
+            <label class="drop slim" id="vmDropMus"><input type="file" id="vmMus" accept="audio/*" multiple><b id="vmMusTxt">Enviar músicas liberadas para anúncio (ficam guardadas neste navegador)</b></label>
+            <div class="vm-mus" id="vmMusLista"></div></div>
+        </div>
+      </div>
+      <div class="vm-conf" id="vmConf" hidden></div>
+      <div class="row mt10 wrap">
+        <button class="btn" id="vmPasta" type="button">Escolher a pasta de saída</button>
+        <button class="btn" id="vmSimular" type="button" disabled>Conferir o material</button>
+        <button class="btn pri" id="vmIr" type="button" disabled>Gerar</button>
+        <button class="btn" id="vmPausa" type="button" hidden aria-pressed="false">Pausar</button>
+        <button class="btn" id="vmParar" type="button" hidden>Cancelar</button>
+        <button class="btn" id="vmZip" type="button" hidden>Baixar todos (.zip)</button>
+      </div>
+      <p class="note" id="vmPastaTxt">No fim, sai um .zip só com todos os criativos, nomeados C1, C2, C3…</p>
+      
+      <div class="prog mt8"><i id="vmPG"></i></div><div class="status" id="vmSt" role="status"></div>
+      <div class="prog thin"><i id="vmPA"></i></div>
+      
+    </div>
+    <div class="card c5">
+      <div class="row between wrap vis-topo"><label id="lblVis" class="t0">Visuais prontos <span class="mute sm">· legenda, cor e selos de uma vez</span></label>
+        <div class="row gap6"><span class="mute sm" id="lblPubVis">Público</span><div class="seg sm" id="publicoVis" role="group" aria-labelledby="lblPubVis"><button data-v="M" aria-pressed="true">Feminino</button><button data-v="H" aria-pressed="false">Masculino</button></div></div></div>
+      <div class="visuais" id="visuais" role="group" aria-labelledby="lblVis"></div>
+      <label class="inl sm"><input type="checkbox" id="visTodos"> Mostrar também os do outro público</label>
+      <div class="row bottom mt6 visnovo"><div class="f1"><label for="visNome" class="sr">Nome do visual</label><input type="text" id="visNome" placeholder="Nome para o seu visual (opcional)" autocomplete="off"></div><button class="btn sm" id="visSalvar" type="button">Salvar o visual atual</button></div>
+      <label class="mt10" id="lblAmostra">Amostra do acabamento</label>
+      <div class="amostra" id="amostra" role="group" aria-labelledby="lblAmostra">
+        <figure><canvas id="am1" width="270" height="480" aria-label="Amostra da legenda"></canvas><figcaption>Legenda</figcaption></figure>
+        <figure><canvas id="am2" width="270" height="480" aria-label="Amostra do preço"></canvas><figcaption>Preço</figcaption></figure>
+        <figure><canvas id="am3" width="270" height="480" aria-label="Amostra do CTA"></canvas><figcaption>CTA</figcaption></figure>
+      </div>
+      <p class="mute xs mt6" id="amostraNota">Com as escolhas de agora. Sem preço preenchido, a amostra usa R$ 94,90.</p>
+      <label id="lblLeg" class="mt10">Modelo da legenda</label>
+      <div class="models" id="legenda" role="group" aria-labelledby="lblLeg">
+        <button class="model" data-v="mov" aria-pressed="true"><span class="demo" style="font-family:Poppins,sans-serif;font-style:italic;font-weight:600;letter-spacing:-.02em">frase curta!</span>Seu criativo (.mov)</button>
+        <button class="model" data-v="italico" aria-pressed="false"><span class="demo" style="font-style:italic;font-weight:700">frase curta</span>C1 · Itálico</button>
+        <button class="model" data-v="caixa_alta" aria-pressed="false"><span class="demo" style="font-weight:900">CAIXA ALTA</span>C2 · Caixa alta</button>
+        <button class="model" data-v="karaoke" aria-pressed="false"><span class="demo" style="font-weight:900">OLHA <span style="color:var(--acc-tx);font-size:19px">ESSE</span></span>C1 · Karaokê</button>
+        <button class="model" data-v="karaoke_cor" aria-pressed="false"><span class="demo" style="font-weight:900">OLHA <span style="color:var(--acc-tx)">ESSE</span></span>C2 · Karaokê</button>
+        <button class="model" data-v="caixa_branca" aria-pressed="false"><span class="demo"><span style="font-weight:800;background:#fff;color:#141414;padding:1px 6px;border-radius:5px;box-shadow:0 1px 3px rgba(0,0,0,.25)">Frase curta</span></span>Caixa branca</button>
+        <button class="model" data-v="faixa" aria-pressed="false"><span class="demo"><span style="font-weight:900;background:#141414;color:#fff;padding:1px 6px;border-left:3px solid var(--acc-tx)">FAIXA</span></span>Faixa escura</button>
+        <button class="model" data-v="amarela" aria-pressed="false"><span class="demo"><span style="font-weight:900;color:#FFD60A;background:#141414;padding:1px 6px;border-radius:4px">AMARELA</span></span>Amarela</button>
+        <button class="model" data-v="destaque" aria-pressed="false"><span class="demo" style="font-weight:900">OLHA <span style="background:var(--acc-tx);color:#fff;padding:0 3px;border-radius:3px">ESSE</span></span>Marca-texto</button>
+        <button class="model" data-v="palavra" aria-pressed="false"><span class="demo" style="font-family:Anton,sans-serif;font-weight:400;font-size:19px;letter-spacing:.02em">UMA</span>Uma palavra por vez</button>
+        <button class="model" data-v="impacto" aria-pressed="false"><span class="demo" style="font-family:'Bebas Neue',sans-serif;font-weight:400;font-size:21px;line-height:1">OLHA <span style="color:var(--acc-tx)">ESSE</span></span>Impacto</button>
+        <button class="model" data-v="neon" aria-pressed="false"><span class="demo"><span style="font-style:italic;font-weight:800;color:#fff;background:#1d1d1d;padding:1px 6px;border-radius:4px;text-shadow:0 0 6px var(--acc-tx),0 0 3px var(--acc-tx)">neon</span></span>Neon</button>
+        <button class="model" data-v="elegante" aria-pressed="false"><span class="demo" style="font-family:'Playfair Display',serif;font-style:italic;font-weight:800;font-size:17px">Elegante</span>Elegante</button>
+        <button class="model" data-v="manuscrita" aria-pressed="false"><span class="demo" style="font-family:Caveat,cursive;font-weight:700;font-size:22px;line-height:1">Manuscrita</span>Manuscrita</button>
+        <button class="model" data-v="contorno_cor" aria-pressed="false"><span class="demo"><span style="font-weight:900;color:#fff;background:#1d1d1d;padding:1px 6px;border-radius:4px;text-shadow:-1px -1px 0 var(--acc-tx),1px -1px 0 var(--acc-tx),-1px 1px 0 var(--acc-tx),1px 1px 0 var(--acc-tx)">CONTORNO</span></span>Contorno colorido</button>
+        <button class="model" data-v="nenhuma" aria-pressed="false"><span class="demo">—</span>Sem legenda</button>
+      </div>
+      <div class="row bottom mt4">
+        <div><label id="lblPal">Cor dos selos: <b id="corNome">Magenta</b></label><div class="cores" id="paleta" role="group" aria-labelledby="lblPal"><button data-v="rosa" aria-pressed="true" title="Magenta" aria-label="Magenta"><i style="background:#EB008C"></i></button><button data-v="verde" aria-pressed="false" title="Verde" aria-label="Verde"><i style="background:#0D702A"></i></button><button data-v="preto" aria-pressed="false" title="Preto" aria-label="Preto"><i style="background:#141414"></i></button><button data-v="vermelho" aria-pressed="false" title="Vermelho" aria-label="Vermelho"><i style="background:#E10600"></i></button><button data-v="laranja" aria-pressed="false" title="Laranja" aria-label="Laranja"><i style="background:#FF6B00"></i></button><button data-v="amarelo" aria-pressed="false" title="Amarelo" aria-label="Amarelo"><i style="background:#FFC300"></i></button><button data-v="azul" aria-pressed="false" title="Azul" aria-label="Azul"><i style="background:#0A5BFF"></i></button><button data-v="roxo" aria-pressed="false" title="Roxo" aria-label="Roxo"><i style="background:#7A1FE0"></i></button><button data-v="dourado" aria-pressed="false" title="Dourado" aria-label="Dourado"><i style="background:#B8862B"></i></button><button data-v="turquesa" aria-pressed="false" title="Turquesa" aria-label="Turquesa"><i style="background:#00A6A6"></i></button><button data-v="pers" aria-pressed="false" title="Outra cor" aria-label="Outra cor"><i id="corPersDot" style="background:#00B3FF"></i></button><input type="color" id="corPers" value="#00B3FF" aria-label="Escolher a outra cor" title="Escolher a outra cor"></div></div>
+        <div><label id="lblEnq">Enquadramento</label><div class="seg" id="enquadrar" role="group" aria-labelledby="lblEnq"><button data-v="produto" aria-pressed="false">Produto em destaque</button><button data-v="inteiro" aria-pressed="true">Imagem inteira</button></div></div>
+        <label class="inl mb12"><input type="checkbox" id="moldura"> Vídeo em moldura</label>
+      </div>
+      <div class="row"><div class="f1"><label for="preco">Preço (R$)</label><input type="text" id="preco" placeholder="94,90" inputmode="decimal"></div><div class="f1"><label for="desconto">Desconto (%)</label><input type="text" id="desconto" placeholder="50" inputmode="numeric"></div><div class="f1" id="porMenosBox"><label for="porMenos">Selo "Por menos de" (R$)</label><input type="text" id="porMenos" placeholder="automático" inputmode="numeric"></div></div>
+      <div class="row"><div class="f1"><label for="ofTop">Oferta: linha de cima</label><input type="text" id="ofTop" placeholder="COMPRE 3"></div><div class="f1"><label for="ofBig">Oferta: linha grande</label><input type="text" id="ofBig" placeholder="LEVE 6"></div></div>
+      <p class="note" id="autoNote">Preencho sozinho com o que a narração fala.</p>
+      <label class="inl"><input type="checkbox" id="cta" checked> Selo "CLIQUE EM / SAIBA MAIS"</label>
+      <div class="row bottom"><label class="inl mb12"><input type="checkbox" id="descOn"> Selo de desconto: <b id="descTxt">50% OFF</b></label>
+        <div class="f1"><label for="descQuando">Quando o selo de desconto aparece</label><select id="descQuando"><option value="auto">Como no modelo escolhido</option><option value="fala">Quando a narração falar do desconto</option><option value="todo">O vídeo todo</option><option value="inicio">Só nos primeiros segundos</option></select></div></div>
+      <h4 class="mt14 selos-tit">Estilo dos selos</h4>
+      <div class="row"><div class="f1"><label for="ctaEstilo">CTA</label><select id="ctaEstilo"><option value="caixa">Caixas (modelo)</option><option value="botao">Botão com cursor</option><option value="pulso">Botão pulsando</option><option value="seta">Seta para o botão</option><option value="fita">Faixa inclinada</option></select></div><div class="f1"><label for="ctaTexto">Texto do CTA</label><select id="ctaTexto"><option value="auto">Como a narração fala (Clique em Saiba mais)</option><option value="compre">Compre agora</option><option value="garanta">Garanta o seu</option><option value="aproveite">Aproveite agora</option><option value="peca">Peça já o seu</option><option value="toque">Toque em Saiba mais</option><option value="ultimas">Últimas unidades</option><option value="link">Clique no link</option><option value="pers">Escrever o meu</option></select></div></div>
+      <div class="row" id="ctaPersBox" hidden><div class="f1"><label for="ctaTopTxt">CTA: linha de cima</label><input type="text" id="ctaTopTxt" placeholder="CLIQUE EM" autocomplete="off"></div><div class="f1"><label for="ctaBigTxt">CTA: linha grande</label><input type="text" id="ctaBigTxt" placeholder="SAIBA MAIS" autocomplete="off"></div></div>
+      <div class="row"><div class="f1"><label for="precoEstilo">Preço</label><select id="precoEstilo"><option value="caixa">Caixas (modelo)</option><option value="de_por">De / Por</option><option value="etiqueta">Etiqueta</option><option value="explosao">Explosão</option><option value="parcelado">Parcelado</option><option value="minimal">Só os números</option><option value="cupom">Cupom</option></select></div><div class="f1"><label for="descEstilo">Desconto</label><select id="descEstilo"><option value="caixa">Caixas (modelo)</option><option value="selo">Selo redondo</option><option value="fita">Faixa inclinada</option></select></div></div>
+      <div class="row"><div class="f1" id="precoDeBox"><label for="precoDe">Preço "De" (R$)</label><input type="text" id="precoDe" placeholder="pelo desconto" inputmode="decimal"></div><div class="f1" id="parcelasBox"><label for="parcelas">Parcelas</label><input type="text" id="parcelas" placeholder="3" inputmode="numeric"></div><div class="f1" id="chamadaBox"><label for="precoChamada">Chamada do preço</label><input type="text" id="precoChamada" placeholder="POR APENAS" autocomplete="off"></div></div>
+      <div class="row bottom">
+        <div class="f2"><label for="musica">Música (opcional)</label><label class="drop slim" id="dropMus"><input type="file" id="musica" accept="audio/*"><b id="musName">Escolher música</b></label></div>
+        <div class="f1"><label for="musVol">Volume: <b id="musVolVal">-20 dB</b></label><input type="range" id="musVol" min="-36" max="-8" value="-20"></div>
+      </div>
+      <div class="row"><div class="f1"><label for="fps">Quadros por segundo</label><select id="fps"><option value="60">60 fps (igual aos modelos)</option><option value="30">30 fps (grava mais rápido)</option></select></div></div>
+      <label class="inl mt8"><input type="checkbox" id="fadeTakes" checked> Fade de 0,2 s entre os takes (o take seguinte entra sobreposto ao atual, em todos os cortes)</label>
+    </div>
+      </div></details>
+    <details class="c12 dobra" id="dbUm"><summary>Gravar só este criativo e conferir</summary>
+      <div class="grid mt10">
+    <div class="card c7">
+      <div class="row between"><h3>Vídeo final</h3><button class="btn" id="btnCancel" hidden>Cancelar</button></div>
+      <div class="prog"><i id="pRender"></i></div><div class="status" id="stRender" role="status"></div>
+      <div class="result mt14">
+        <video id="outVideo" controls playsinline aria-label="Vídeo final"></video>
+        <div><p id="outInfo" class="mute">O vídeo aparece aqui depois de gravado (1080×1920, com legenda e selos).</p>
+          <div id="qaReport" class="report"></div>
+          <div class="files"><button class="btn pri" id="btnDlMp4" disabled>Baixar MP4</button><button class="btn" id="btnDlPack" disabled>Baixar pacote (.zip)</button></div>
+          <div id="prontos" class="prontos" hidden></div>
+          <div class="files" id="c2Box" hidden><button class="btn" id="btnC2">Fazer os outros criativos</button><span class="mute sm">Guarda este e monta os próximos da leva, sem repetir os trechos.</span></div>
+          <p class="note">O pacote leva o SRT para o CapCut, o texto da legenda, o plano de takes (TXT e CSV), a narração em WAV e o projeto.</p>
+          <details class="mt10" id="cmpBox"><summary>Comparar lado a lado com o seu criativo</summary>
+            <label class="drop slim mt8" id="dropRef"><input type="file" id="refFile" accept="video/*,.mov"><b id="refName">Escolher o seu criativo (.mov ou .mp4)</b></label>
+            <div class="cmp2 mt8" id="cmpVids" hidden><figure><video id="cmpOut" playsinline muted aria-label="Vídeo gerado"></video><figcaption>Gerado agora</figcaption></figure><figure><video id="cmpRef" playsinline muted aria-label="Seu criativo"></video><figcaption>Seu criativo</figcaption></figure></div>
+            <div class="row mt8" id="cmpCtl" hidden><button class="btn sm" id="cmpPlay">Tocar os dois juntos</button><button class="btn sm" id="cmpSom" aria-pressed="false">Som: do gerado</button><input type="range" id="cmpPos" min="0" max="1000" value="0" aria-label="Posição dos dois vídeos" class="f1"></div>
+          </details></div>
+      </div>
+      <canvas id="renderCanvas" width="1080" height="1920" hidden></canvas>
+    </div>
+    <div class="card c5">
+      <h3>Conferência antes de gravar</h3>
+      <ul class="qa" id="qaList"><li class="mute">Aparece quando a seleção estiver pronta.</li></ul>
+    </div>
+      </div></details>
+  </div>
+  <footer class="sf"><button class="btn ghost" data-go="s5">← Sincronia</button><span></span></footer>
+</section>
+
+<section id="sv" class="panel" hidden aria-labelledby="hvt">
+  <header class="sh"><div class="sh-l"><h2 id="hvt" tabindex="-1">Visão geral</h2><p>O criativo inteiro numa tela: a fala, o take escolhido e o porquê.</p></div>
+    <div class="sh-r"><button class="btn" id="btnGuia" disabled>Baixar guia de edição</button></div></header>
+  <div id="visao"></div>
+</section>
+<section id="sp" class="panel" hidden aria-labelledby="hpt">
+  <header class="sh"><div class="sh-l"><h2 id="hpt" tabindex="-1">Padrão dos criativos de referência</h2><p>O que os criativos de referência têm em comum. A montagem segue isso.</p></div><div class="sh-r"><button class="btn" data-go="s4">Voltar para a seleção</button></div></header>
+  <div id="padrao"></div>
+</section>
+</main>
+
+<aside class="insp" id="insp" aria-label="Detalhes da etapa">
+  <div class="insp-fecha"><span>Detalhes da etapa</span><button class="icon-btn sm" id="inspFecha" type="button" aria-label="Fechar os detalhes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="ipane" data-for="s1">
+    <div class="card"><h3>Arquivo</h3><dl class="dl" id="narrInfo"><dt>Duração</dt><dd>—</dd><dt>Origem</dt><dd>—</dd></dl></div>
+    <div class="card"><h3>Ritmo da voz</h3>
+      <label class="inl" hidden><input type="checkbox" id="compactar"> Cortar pausas longas (narração mais corrida)</label>
+      <div class="row" hidden><div class="f1"><label for="pausaMin">Pausa mínima (ms)</label><input type="number" id="pausaMin" value="150" min="80" max="1000" step="10"></div><div class="f1"><label for="respiro">Respiro (ms)</label><input type="number" id="respiro" value="80" min="0" max="400" step="10"></div></div>
+      <label for="atropeloFr">Atropelamento entre as frases: <b id="atropeloVal">60 ms</b></label>
+      <input type="range" id="atropeloFr" min="0" max="150" step="10" value="60">
+      <p class="note">Com “Tirar as pausas” ligado: onde há respiração entre uma frase e outra, ela sai e a frase seguinte entra por cima do fim da anterior. 0 = encostadas, sem sobrepor.</p>
+      <label for="velocidade">Velocidade: <b id="velVal">1,00×</b> <span class="mute">(sem mudar o tom)</span></label>
+      <input type="range" id="velocidade" min="0.85" max="1.45" step="0.01" value="1">
+      <div class="row mt8"><button class="btn sm" id="btnReprocess" disabled>Aplicar</button></div>
+      <p class="note">Sem ajuste, o áudio entra exatamente como você enviou.</p>
+    </div>
+  </div>
+  <div class="ipane" data-for="s2" hidden>
+    <div class="card"><h3>O que a narração fala</h3>
+      <ul class="found" id="found"><li><span class="ic" aria-hidden="true">·</span><div><em>Aparece depois da transcrição.</em></div></li></ul>
+      <p class="note">Preço, desconto, oferta e "Clique em Saiba Mais" viram selos no vídeo final, na hora em que a narração fala deles.</p></div>
+    <div class="card"><h3>Arquivo SRT</h3>
+      <div class="row"><button class="btn sm" id="btnCopySrt" disabled>Copiar SRT</button><button class="btn sm" id="btnZipSrt" disabled>Baixar SRT (.zip)</button><button class="btn sm" id="btnImportSrt">Usar um SRT pronto</button><input type="file" id="srtFile" accept=".srt,.txt" hidden></div>
+      <details class="mt10"><summary>Calibração para o CapCut</summary>
+        <div class="row"><div class="f1"><label for="advMs">Avanço (ms)</label><input type="number" id="advMs" value="-40"></div><div class="f1"><label for="preMs">Pré (ms)</label><input type="number" id="preMs" value="40"></div><div class="f1"><label for="postMs">Pós (ms)</label><input type="number" id="postMs" value="25"></div><div class="f1"><label for="minDurMs">Mín. (ms)</label><input type="number" id="minDurMs" value="190"></div></div>
+      </details></div>
+  </div>
+  <div class="ipane" data-for="s3" hidden>
+    <div class="card"><h3>Resumo dos takes</h3><div id="takesResumo"><p class="mute">Envie os vídeos para ver quantos takes servem.</p></div></div>
+    <div class="card"><h3>Como leio cada take</h3><ul class="legendlist">
+      <li><span class="tag ok">nítido</span> borda forte, foco no produto</li>
+      <li><span class="tag">movimento</span> a imagem muda (pessoa, mão, câmera)</li>
+      <li><span class="tag warn">escuro</span> ou <span class="tag warn">estourado</span> pesa contra na seleção</li>
+      <li><span class="tag bad">descartado</span> transição, borrão, tela preta, parado ou curto: nunca entra</li></ul></div>
+  </div>
+  <div class="ipane" data-for="s4" hidden>
+    <div class="card" id="selInsp"><h3>Take selecionado</h3><p class="mute">Clique num take da lista.</p></div>
+  </div>
+  <div class="ipane" data-for="s5" hidden>
+    <div class="card takeinfo" id="takeInfo"><h3>Take selecionado</h3><p class="mute">Clique num take da linha do tempo.</p></div>
+    <div class="card" id="validCard" hidden><h3>Conferência</h3><ul class="list" id="validList"></ul></div>
+  </div>
+  <div class="ipane" data-for="s6" hidden>
+    <div class="card"><h3>Resumo do criativo</h3><dl class="dl" id="expResumo"><dt>Duração</dt><dd>—</dd></dl></div>
+  </div>
+  <div class="ipane" data-for="sp" hidden></div>
+</aside>
+<div class="insp-veu" id="inspVeu" aria-hidden="true"></div>
+</div>
+
+<dialog id="dlgPick" aria-labelledby="pickTitle"><div class="row between"><h3 id="pickTitle">Trocar take</h3><button class="btn sm" id="pickClose">Fechar</button></div><p class="mute" id="pickSub"></p><div class="picker" id="pickGrid"></div></dialog>
+<dialog id="dlgConfirm" aria-labelledby="cfTitle" aria-describedby="cfText"><h3 id="cfTitle">Confirmar</h3><p id="cfText"></p><div class="row end mt14"><button class="btn" id="cfCancel">Cancelar</button><button class="btn pri" id="cfOk">Continuar</button></div></dialog>
+<dialog id="dlgAtalhos" aria-labelledby="atTitle"><div class="row between"><h3 id="atTitle">Como usar</h3><button class="btn sm" id="atClose">Fechar</button></div>
+  <ol class="como">
+    <li><b>Envie os áudios e os vídeos brutos</b> na Narração: um ou vários áudios (cada um vira um criativo) e todos os vídeos crus. Diga se o produto é feminino ou masculino logo acima.</li>
+    <li><b>Espere, sem clicar em nada.</b> O estúdio transcreve cada áudio, separa os takes, o Claude descreve cada take, e os takes de cada áudio são encaixados na fala. O quadro no topo mostra cada etapa, com os números.</li>
+    <li><b>Na Exportação, clique em "Gerar os vídeos".</b> O padrão é 24 vídeos repartidos entre os áudios; cada um sai com takes, visual pronto e música diferentes, e o Claude revisa os takes antes de gravar. No fim baixa um .zip (C1, C2…).</li>
+  </ol>
+  <p class="mute sm">Para mudar: quantidade, perfis e músicas em "Mudar a quantidade e os ajustes" (Exportação); um take específico na Sincronia.</p>
+  <h4 class="mt10">Atalhos do teclado</h4>
+  <table class="keys"><tbody>
+    <tr><td><span class="kbd">Alt</span> + <span class="kbd">1</span>…<span class="kbd">6</span></td><td>Ir para a etapa</td></tr>
+    <tr><td><span class="kbd">Ctrl</span> + <span class="kbd">Z</span> / <span class="kbd">Ctrl</span> + <span class="kbd">Shift</span> + <span class="kbd">Z</span></td><td>Desfazer / refazer na seleção e na sincronia</td></tr>
+    <tr><td><span class="kbd">J</span> / <span class="kbd">K</span></td><td>Take anterior / próximo</td></tr>
+    <tr><td><span class="kbd">Espaço</span></td><td>Tocar ou pausar a prévia</td></tr>
+    <tr><td><span class="kbd">←</span> <span class="kbd">→</span> (<span class="kbd">Shift</span>)</td><td>Andar 0,5 s (1 quadro)</td></tr>
+    <tr><td><span class="kbd">?</span></td><td>Abrir esta lista</td></tr>
+    <tr><td><span class="kbd">Esc</span></td><td>Fechar janela</td></tr>
+  </tbody></table></dialog>
+<div id="tlTela" class="tl-tela" role="dialog" aria-modal="true" aria-label="Timeline do criativo" hidden>
+  <iframe id="tlFrame" title="Timeline do criativo" allow="autoplay; fullscreen; clipboard-write"></iframe>
+  <div class="tl-espera" id="tlEspera"><div class="tl-cx" role="status"><b id="tlMsg">Montando a timeline…</b><p id="tlSub"></p><button class="btn" id="tlVoltar" type="button">Voltar ao estúdio</button></div></div>
+</div>
+<div id="toasts" role="status" aria-live="polite"></div>
+<div id="anuncio" class="sr" aria-live="polite"></div>
+<script src="js/web.js?v=77"></script>
+<script type="module" src="js/main.js?v=77"></script>
+</body>
+</html>

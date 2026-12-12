@@ -46,5 +46,18 @@
         }
       ]
     }
+  ],
+  "rewrites": [
+    {
+      "source": "/app",
+      "destination": "/app.html"
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/app/",
+      "destination": "/app",
+      "permanent": false
+    }
   ]
 }
