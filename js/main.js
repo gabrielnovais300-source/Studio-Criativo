@@ -1,30 +1,30 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=70';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=70';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=70';
-import { Montagem, ligarFora } from './podcast-ui.js?v=70';
-import * as PM from './podcast.js?v=70';
-import { toMono, resample } from './audio.js?v=70';
-import * as asr from './asr.js?v=70';
-import * as ui from './ui.js?v=70';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=70';
-import { marcarTextos } from './textos.js?v=70';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=70';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=70';
-import { analisarComQwen } from './qwen.js?v=70';
-import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=70';
-import * as el from './eleven.js?v=70';
-import * as gem from './gemini.js?v=70';
-import * as vox from './voxcpm.js?v=70';
-import { promptRoteiros, lerRoteiros } from './roteiros.js?v=70';
-import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=70';
-import * as PR from './presets.js?v=70';
-import { valorPorMenos } from './mov.js?v=70';
-import { Preview } from './preview.js?v=70';
-import { renderTimeline, setPlayhead } from './timeline.js?v=70';
-import { makeZip, emPartes } from './zip.js?v=70';
-import { montarProjeto } from './ponte.js?v=70';
-import * as VM from './variacoes.js?v=70';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=71';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=71';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=71';
+import { Montagem, ligarFora } from './podcast-ui.js?v=71';
+import * as PM from './podcast.js?v=71';
+import { toMono, resample } from './audio.js?v=71';
+import * as asr from './asr.js?v=71';
+import * as ui from './ui.js?v=71';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=71';
+import { marcarTextos } from './textos.js?v=71';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=71';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=71';
+import { analisarComQwen } from './qwen.js?v=71';
+import { getSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=71';
+import * as el from './eleven.js?v=71';
+import * as gem from './gemini.js?v=71';
+import * as vox from './voxcpm.js?v=71';
+import { promptRoteiros, lerRoteiros } from './roteiros.js?v=71';
+import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=71';
+import * as PR from './presets.js?v=71';
+import { valorPorMenos } from './mov.js?v=71';
+import { Preview } from './preview.js?v=71';
+import { renderTimeline, setPlayhead } from './timeline.js?v=71';
+import { makeZip, emPartes } from './zip.js?v=71';
+import { montarProjeto } from './ponte.js?v=71';
+import * as VM from './variacoes.js?v=71';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -186,7 +186,12 @@ function setPublico(v, user) {
   marcarPessoaOposta(); if (S.videos.length) renderVideos();
   if (!manual.has('paleta')) segSet('paleta', v === 'H' ? 'verde' : 'rosa');
   vozesDoProduto(); updateProj();
-  if (user && S.blocks.length && S.slots.length) toast('Público mudou: faça a seleção de novo para os takes respeitarem o público.', '');
+  if (user && S.blocks.length && S.slots.length && !S.prontos.length && !pipeRunning) { // refaz o encaixe para o público novo
+    S.publicoMudouEm = Date.now();
+    if (!S.plan.some(p => p && p.fonte === 'manual')) { S.plan = []; S.slots = []; renderBoard(); }
+    toast(S.fila.length ? 'Público mudou: refazendo o encaixe dos takes de cada áudio.' : S.plan.length ? 'Público mudou: você trocou takes à mão, então refaça a seleção (Seleção dos takes).' : 'Público mudou: refazendo o encaixe dos takes.', '');
+    encaixarAuto();
+  }
   drawWave(); schedulePreview();
   segSet('publicoVis', v); try { renderVisuais(); vmPublicoMudou(); } catch {} // (no começo, as variações ainda não existem)
 }
@@ -759,7 +764,7 @@ function preTranscreverLeva() {
 // separados em takes, o estúdio passa por C1, C2, C3…: legenda + takes de cada um (sem repetir os trechos dos
 // anteriores) e guarda a "foto" de cada criativo. "Gerar os criativos" depois só grava; clicar no cartão abre o criativo.
 let prepLeva = null;
-const vidSig = () => S.videos.map(v => `${v.id}:${(v.shots || []).length}:${(v.shots || []).filter(x => x.claude || x.vis).length}`).join('|') + `|b${S.brinde && S.brinde.tem ? S.brinde.nome || 1 : 0}`;
+const vidSig = () => S.publico + '|' + S.videos.map(v => `${v.id}:${(v.shots || []).length}:${(v.shots || []).filter(x => x.claude || x.vis).length}`).join('|') + `|b${S.brinde && S.brinde.tem ? S.brinde.nome || 1 : 0}`;
 const fotoValida = (f) => !!(f && f.sig === vidSig() && f.plan && f.plan.length);
 const levaPronta = () => !!S.fila.length && fotoValida(S.fotoC1) && S.fila.every(it => fotoValida(it.foto));
 function mostrarLeva() {
@@ -1299,7 +1304,15 @@ $('vidList').addEventListener('change', e => {
 async function tagNow() {
   $('btnTag').disabled = true; prog('pVid', 0.05); stepState('s3', 'work');
   try {
-    const res = await tagShots(S.videos.filter(v => v.pool !== 'brinde'), { publico: S.publico, produto: $('produto').value, onStep: m => status('stVid', m) });
+    const opts = { publico: S.publico, produto: $('produto').value, onStep: m => status('stVid', m) };
+    const res = await tagShots(S.videos.filter(v => v.pool !== 'brinde'), opts);
+    // takes que ficaram sem descrição (lote que não voltou, ID pulado): mais uma rodada só com eles, depois de uma pausa
+    const faltam = () => S.videos.filter(v => v.pool !== 'brinde').map(v => ({ ...v, shots: v.shots.filter(x => !res[x.id]) })).filter(v => v.shots.length);
+    if (Object.keys(res).length) for (let t = 0; t < 2 && faltam().length; t++) {
+      const nf = faltam().reduce((a, v) => a + v.shots.length, 0);
+      status('stVid', `O Claude não descreveu ${nf} take${nf > 1 ? 's' : ''}; pedindo de novo só ${nf > 1 ? 'esses' : 'esse'}…`); await espera(2500 * (t + 1));
+      try { Object.assign(res, await tagShots(faltam(), opts)); } catch (e) { if (e && e.code === 'cancelled') throw e; if (ehSemCreditos(e)) break; }
+    }
     let n = 0;
     for (const v of S.videos) for (const s of v.shots) {
       if (v.pool === 'brinde') continue;
@@ -2758,7 +2771,7 @@ async function abrirTimeline(pronto, origem) {
     clearTimeout(TL.relogio); TL.relogio = setTimeout(() => { if (!$('tlEspera').hidden) { $('tlMsg').textContent = 'A timeline está demorando para abrir.'; $('tlSub').textContent = 'Se não abrir, volte ao estúdio e tente de novo. O criativo continua pronto para gravar.'; } }, 25000);
     const cw = fr.contentWindow;
     if (TL.viva && cw && cw.__fluxcut) await cw.__fluxcut.receber();
-    else { TL.viva = true; fr.src = 'timeline/index.html?v=70'; }
+    else { TL.viva = true; fr.src = 'timeline/index.html?v=71'; }
   } catch (e) { console.error(e); $('tlMsg').textContent = 'Não consegui montar a timeline.'; $('tlSub').textContent = (e && e.message) || String(e); }
 }
 $('btnTl5').addEventListener('click', e => abrirTimeline(null, e.currentTarget));
@@ -2867,9 +2880,10 @@ function etapa(c, id, estado) {
 const criativoAtual = () => Math.max(0, numVersao() - 1);
 $('btnSerie').addEventListener('click', async () => {
   if (pipeRunning || genBusy) return;
-  if (!S.videos.length && !vidFilesSel.length) { toast('Solte os vídeos crus (abaixo) antes de gerar.', 'err'); return; }
   try { await generateNarration(); } catch { return; }
-  fazerTudo();
+  const n = 1 + S.fila.length;
+  toast(S.videos.length || vidFilesSel.length ? `${n} voz${n > 1 ? 'es' : ''} gerada${n > 1 ? 's' : ''}. Agora transcrevo e encaixo os takes de cada uma; a Exportação abre sozinha com os vídeos prontos para gerar.`
+    : `${n} voz${n > 1 ? 'es' : ''} gerada${n > 1 ? 's' : ''}. Solte os vídeos brutos: o resto é feito sozinho.`, 'ok');
 });
 $('btnTudoUp').addEventListener('click', () => { if ($('btnTudoUp').dataset.modo === 'exp') { go('s6', true); setTimeout(() => $('prontoBox').scrollIntoView({ behavior: 'smooth', block: 'start' }), 200); } else fazerTudo(); });
 // ---------- fazer tudo ----------
@@ -3170,7 +3184,7 @@ function vmRenderArqs() {
 }
 $('vmArqs').addEventListener('change', e => { const c = e.target.closest('[data-arq]'); if (!c) return; if (c.checked) VMS.arqOff.delete(c.dataset.arq); else VMS.arqOff.add(c.dataset.arq); vmRenderQtd(); vmTotal(); });
 // mais de um áudio enviado: as variações passam a sair dos áudios (até a pessoa escolher outra fonte)
-const vmFontePadrao = () => (S.fila.length || (S.narration && !S.narrGerada) ? 'arq' : 'tts');
+const vmFontePadrao = () => (S.fila.length || S.narration ? 'arq' : 'tts');
 function vmLevaMudou() {
   if (!VMS.rodando) VMS.nomeMatriz = S.narrOrigem || '';
   if (!VMS.fonteManual && !VMS.rodando) segSet('vmFonte', vmFontePadrao());
@@ -3248,7 +3262,7 @@ function vmModoUi() {
   $('vmTotN').max = String(VM_MAX * Math.max(1, nv));
   const N = vmTotPedido();
   $('vmModoNota').textContent = tot
-    ? (nv ? (N < nv ? `${N} vídeo${N > 1 ? 's' : ''}, cada um com ${arq ? 'um áudio' : 'uma voz'} diferente: só ${arq ? `os ${N} primeiros áudios entram` : `as ${N} primeiras vozes marcadas entram (as outras não gastam crédito)`}.` : `${N} vídeos repartidos entre ${arq ? `os ${nv} áudios` : `as ${nv} vozes`}: ${N % nv ? `${N % nv} com ${Math.ceil(N / nv)} e ${arq ? 'os outros' : 'as outras'} com ${Math.floor(N / nv)}` : `${N / nv} para cada ${arq ? 'áudio' : 'voz'}`}.`) : arq ? 'Envie os áudios na Narração: o total se reparte entre eles.' : 'Marque as vozes: o total se reparte entre elas, uma voz em cada vídeo.')
+    ? (nv ? (N < nv ? `${N} vídeo${N > 1 ? 's' : ''}, cada um com ${arq ? 'um áudio' : 'uma voz'} diferente: só ${arq ? `os ${N} primeiros áudios entram` : `as ${N} primeiras vozes marcadas entram (as outras não gastam crédito)`}.` : `${N} vídeos repartidos entre ${arq ? `os ${nv} áudios` : `as ${nv} vozes`}: ${N % nv ? `${N % nv} com ${Math.ceil(N / nv)} e ${nv - N % nv === 1 ? (arq ? 'o outro' : 'a outra') : (arq ? 'os outros' : 'as outras')} com ${Math.floor(N / nv)}` : `${N / nv} para cada ${arq ? 'áudio' : 'voz'}`}.`) : arq ? 'Envie os áudios na Narração: o total se reparte entre eles.' : 'Marque as vozes: o total se reparte entre elas, uma voz em cada vídeo.')
     : um ? `Os X criativos saem com a voz do áudio enviado, cada um com takes e visual diferentes.`
     : arq ? 'Cada áudio ganha X variantes, um áudio depois do outro (dá para mudar áudio a áudio na lista).' : 'Cada voz marcada ganha X variantes (dá para mudar voz a voz na lista).';
 }
@@ -3773,8 +3787,11 @@ $('pbAjustes').addEventListener('click', () => { const c = $('vmCard'); c.scroll
 // tudo pronto depois do envio: vem para a Exportação uma vez por leva (áudios + vídeos)
 function autoExportar() {
   if (pipeRunning || S.prontos.length) return; try { if (VMS.rodando) return; } catch {}
-  const ch = [S.narrOrigem, S.fila.map(it => it.nome).join(','), vidSig()].join('#'); if (S.autoFeito === ch) return; S.autoFeito = ch;
+  const base = [S.narrOrigem, S.fila.map(it => it.nome).join(',')].join('#'), ch = base + '#' + vidSig(); if (S.autoFeito === ch) return;
+  const soPublico = (S.autoBase === base && S.autoFeito) || Date.now() - (S.publicoMudouEm || 0) < 120e3; S.autoFeito = ch; S.autoBase = base;
   try { if (!VMS.fonteManual) segSet('vmFonte', vmFontePadrao()); VMS.arqOff.clear(); vmFonteUi(); vmRenderArqs(); vmRenderQtd(); vmTotal(); } catch {}
+  // só o público (ou os vídeos) mudou depois de pronto: refaz em silêncio, sem tirar a pessoa da tela em que está
+  if (soPublico && curStep !== 's6') { toast(`Encaixe refeito para o público ${S.publico === 'H' ? 'masculino' : 'feminino'}. A Exportação continua pronta.`, 'ok'); return; }
   go('s6', true); setTimeout(() => { $('prontoBox').scrollIntoView({ behavior: 'smooth', block: 'start' }); $('pbGerar').focus({ preventScroll: true }); }, 300);
   const N = vmFontes().reduce((a, v) => a + vmQtdDe(v.voice_id), 0);
   toast(`Tudo pronto. Confira e clique em "Gerar os ${N} vídeos".`, 'ok'); ui.anunciar && ui.anunciar('Tudo pronto para gerar os vídeos.');
