@@ -6,11 +6,11 @@
 //  · os selos (preço, desconto, oferta, CTA) viram imagens com a mesma entrada e saída;
 //  · a narração (já sem as pausas) entra em zero; a música entra baixa e some no fim.
 // Nada aqui grava vídeo: só descreve a edição para a timeline abrir.
-import { W, H, paletaDe, MOLDURA, cropFor, cover, frameRect, framingFor, stickerDrawers, stickerTimeline, captionGroups, pop, loadFonts, legendaEscondida } from './render.js?v=75';
-import { stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov } from './mov.js?v=75';
-import { selosNovos, movimentoDoSelo, LEGENDAS_NOVAS } from './presets.js?v=75';
-import { TOL } from './textos.js?v=75';
-import { ESTILOS, idDoEstilo, faixa, ehKaraoke } from './ponte-legenda.js?v=75';
+import { W, H, paletaDe, MOLDURA, cropFor, cover, frameRect, framingFor, stickerDrawers, stickerTimeline, captionGroups, pop, loadFonts, legendaEscondida } from './render.js?v=76';
+import { stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov } from './mov.js?v=76';
+import { selosNovos, movimentoDoSelo, LEGENDAS_NOVAS } from './presets.js?v=76';
+import { TOL } from './textos.js?v=76';
+import { ESTILOS, idDoEstilo, faixa, ehKaraoke } from './ponte-legenda.js?v=76';
 
 export const VERSAO_PONTE = 1;
 const P = (v) => ({ v, k: [] });
@@ -252,6 +252,7 @@ export async function montarProjeto(e) {
 
   // --- takes ---
   const medidas = new Map(); let cobertos = 0, semTake = 0;
+  let nTk = 0;
   for (const tk of takes) {
     const p = e.plan[tk.k], sl = e.slots[tk.k];
     const vid = p && !p.faltou ? e.videos.find(v => v.id === p.videoId && v.file) : null;
@@ -272,6 +273,8 @@ export async function montarProjeto(e) {
     clips[id] = clipe(id, 'video', { trackId: 'trk_e_takes', assetId: aid, name: `${tk.k + 1} · ${curto(sl.fala || (e.blocks[sl.b0] || {}).text)}`, start, duration, in: p.in, fit: 'fill',
       props: { scaleX: P(tr.escala), scaleY: P(tr.escala), x: P(tr.x), y: P(tr.y) }, effects, audio: { muted: true },
       extra: { estudio: { take: tk.k + 1, shot: p.shotId, f0: tk.f0, f1: tk.f1 } } });
+    // fade entre os takes (o mesmo do vídeo final): fusão na entrada de cada take, menos o primeiro
+    if (e.fade > 0 && nTk++ > 0) clips[id].transitionIn = { type: 'dissolve', duration: Math.min(e.fade, duration) };
   }
 
   // --- moldura ---

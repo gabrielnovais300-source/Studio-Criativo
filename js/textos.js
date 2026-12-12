@@ -11,7 +11,7 @@ export const TOL = 0.75;                  // o letreiro pode ter começado/termi
 let W = null, seq = 0; const pend = new Map();
 function worker() {
   if (W) return W;
-  W = new Worker(new URL('./texto-worker.js?v=75', import.meta.url), { type: 'module' });
+  W = new Worker(new URL('./texto-worker.js?v=76', import.meta.url), { type: 'module' });
   W.onmessage = (e) => { const m = e.data, p = pend.get(m.id); if (!p) return; pend.delete(m.id); m.type === 'error' ? p.rej(new Error(m.message)) : p.res(m); };
   W.onerror = (e) => { for (const p of pend.values()) p.rej(new Error(e.message || 'falha no detector de texto')); pend.clear(); W = null; };
   return W;
@@ -59,15 +59,31 @@ export function letreiros(res) {
     const parado = iou(t[0][1], t[t.length - 1][1]) >= 0.5 || mesmaFaixa(t[0][1], t[t.length - 1][1]);
     if (!((t.length >= 2 && nLinha * 2 >= t.length) || (t.length >= 4 && parado))) continue;
     const box = [1, 1, 0, 0]; for (const [, b] of t) { box[0] = Math.min(box[0], b[0]); box[1] = Math.min(box[1], b[1]); box[2] = Math.max(box[2], b[2]); box[3] = Math.max(box[3], b[3]); }
-    out.push({ t0: res[t[0][0]].t, t1: res[t[t.length - 1][0]].t, n: t.length, box: box.map(v => +v.toFixed(4)) });
+    // legenda que troca de frase: a largura da caixa muda ao longo do rastro (logo na roupa não muda de tamanho assim)
+    const ws = t.map(([, b]) => b[2] - b[0]), troca = t.length >= 2 && Math.max(...ws) - Math.min(...ws) > 0.06 && nLinha * 2 >= t.length;
+    out.push({ t0: res[t[0][0]].t, t1: res[t[t.length - 1][0]].t, n: t.length, box: box.map(v => +v.toFixed(4)), troca });
   }
   return out;
 }
 
+// Só é escondido o que tem cara de legenda/letreiro do vídeo: faixa larga de texto, texto na borda da tela
+// (letreiro chinês na lateral, legenda embaixo, título em cima) ou legenda que troca de frase. Texto pequeno no
+// meio da tela é marca/estampa/etiqueta da roupa: fica como está, sem borrar nem cobrir.
+export function ehLetreiro(x) {
+  const b = x && x.box; if (!b) return false;
+  const w = b[2] - b[0], h = b[3] - b[1], cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2;
+  const deitado = w * LW >= 1.8 * h * LH, emPe = h * LH >= 2.2 * w * LW;
+  if (x.troca) return true;                                        // legenda trocando de frase
+  if (deitado && w >= 0.38) return true;                           // faixa larga de legenda, em qualquer altura
+  if (deitado && (cy < 0.2 || cy > 0.7)) return true;              // legenda embaixo / título em cima
+  if (emPe && (cx < 0.2 || cx > 0.8)) return true;                 // letreiro chinês em pé na lateral
+  if ((b[0] < 0.03 || b[2] > 0.97) && (deitado || emPe)) return true; // colado na borda da tela
+  return false;
+}
 // letreiros na tela durante o trecho [a, b] do vídeo cru
 export function textosNoTrecho(vid, a, b) {
   const L = vid && vid.textos; if (!L || !L.length || !(b > a)) return [];
-  return L.filter(x => x.t0 - TOL < b && x.t1 + TOL > a);
+  return L.filter(x => x.t0 - TOL < b && x.t1 + TOL > a && ehLetreiro(x));
 }
 const ativo = (x, t) => x.t0 - TOL <= t && t <= x.t1 + TOL;
 

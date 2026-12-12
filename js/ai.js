@@ -1,9 +1,10 @@
 // Claude dentro do app (capacidade "sample"): olha as miniaturas dos planos e descreve cada um;
 // depois monta o plano de takes (grupos de 5 blocos, vídeo + segundos exatos), com justificativa por take.
 // Tudo que vem do Claude é validado no código (sem repetição, dentro do trecho limpo, duração certa).
-import { TAGS, PROBLEMAS, PARTES, freeWindows, literalScore, exigencia, anguloDoTake, falaVisual } from './planner.js?v=75';
-import { contactSheet, thumbAt, quadroNitido, soltarQuadros, adiantarQuadros } from './video.js?v=75';
-import { CATEGORIAS } from './text.js?v=75';
+import { TAGS, PROBLEMAS, PARTES, freeWindows, literalScore, exigencia, anguloDoTake, falaVisual } from './planner.js?v=76';
+import { contactSheet, thumbAt, quadroNitido, soltarQuadros, adiantarQuadros } from './video.js?v=76';
+import { CATEGORIAS } from './text.js?v=76';
+const IA = () => (globalThis.__nomeIA ? globalThis.__nomeIA() : 'O Claude'), ia = () => IA().replace(/^A /, 'a ').replace(/^O /, 'o '), aoIA = () => (IA().startsWith('O ') ? 'ao ' : 'à ') + IA().slice(2), proIA = () => (IA().startsWith('O ') ? 'pro ' : 'para a ') + IA().slice(2);
 
 let _sample;
 export async function getSample() {
@@ -58,7 +59,7 @@ export async function tagShots(videos, { publico = 'M', produto = '', onStep = (
     for (let i = 0; i < lista.length; i += perSheet) sheets.push(lista.slice(i, i + perSheet));
     for (let c = 0; c < sheets.length; c += perCall) {
       const group = sheets.slice(c, c + perCall);
-      onStep(`${extra ? 'Conferindo de novo ' : 'Mostrando '}${group.reduce((n, g) => n + g.length, 0)} planos pro Claude (${Math.min(c + perCall, sheets.length)}/${sheets.length} folhas)…`);
+      onStep(`${extra ? 'Conferindo de novo ' : 'Mostrando '}${group.reduce((n, g) => n + g.length, 0)} planos ${proIA()} (${Math.min(c + perCall, sheets.length)}/${sheets.length} folhas)…`);
       const imgs = [];
       // quadros nítidos do vídeo original (não as miniaturas), 4 trechos por linha, 144×256 cada quadro
       for (const g of group) {
@@ -93,7 +94,7 @@ quadro = em qual dos 2 quadros aparece o que você contou em qtd e partes: 1 = s
         try { ans = await sample.json(prompt, { images: imgs, modelTier: 'default', signal }); }
         catch (e) {
           if ((signal && signal.aborted) || ['not_granted', 'sampling_disabled', 'session_expired', 'images_unavailable'].includes(e && e.code)) throw e;
-          erros.push(e); if (tent === 0) { onStep('O Claude não respondeu este lote; tentando de novo…'); await new Promise(r => setTimeout(r, 2500)); }
+          erros.push(e); if (tent === 0) { onStep(`${IA()} não respondeu este lote; tentando de novo…`); await new Promise(r => setTimeout(r, 2500)); }
         }
       }
       for (const r of Array.isArray(ans) ? ans : []) {
@@ -134,7 +135,7 @@ export async function planWithClaude(slots, blocks, videos, { publico = 'M', pro
   })));
   const linhas = slots.map(s => { const ex = exigencia(falaVisual(s)); const pede = ex.itens.map(i => i.rotulo).join(' + '); return `T${s.k + 1} | ${s.t0.toFixed(2)}–${s.t1.toFixed(2)}s (${s.dur.toFixed(2)}s) | blocos ${s.b0 + 1}${s.b1 > s.b0 ? '–' + (s.b1 + 1) : ''} | "${s.fala}"${pede ? ` | precisa mostrar: ${pede}` : ''}`; }).join('\n');
   const guia = Object.values(CATEGORIAS).map(c => `- ${c.nome}: ${c.mostrar}`).join('\n');
-  onStep('O Claude está montando o plano de takes (pode levar 1–2 minutos)…');
+  onStep(`${IA()} está montando o plano de takes (pode levar 1–2 minutos)…`);
   const prompt = `Você é o editor de criativos de anúncio mais exigente do Brasil. Monte o plano de takes de um criativo vertical (9:16) de ${produto || 'moda'} para ${publico === 'H' ? 'homens' : 'mulheres'}${publicoIdade ? ' (' + publicoIdade + ')' : ''}. Os vídeos são considerados SEM áudio: a escolha é só visual.
 
 TAKES (já cortados no início de blocos do SRT — não mude tempos):
@@ -225,9 +226,9 @@ Responda APENAS um array JSON, um objeto por take listado:
       if (!o) continue;
       res[k] = { shotId: o.shotId, videoId: o.videoId, in: o.in, opcao: LET[i], confClaude: Math.max(0, Math.min(100, Math.round(+r.confianca || 60))), motivo: String(r.motivo || '').slice(0, 180) };
     }
-    feitos += ksAll.length; onStep(`O Claude escolheu ${feitos} de ${slots.length} takes olhando as opções…`); onParcial(res);
+    feitos += ksAll.length; onStep(`${IA()} escolheu ${feitos} de ${slots.length} takes olhando as opções…`); onParcial(res);
   };
-  onStep(`Mostrando ao Claude as opções de cada take (de ${grupo} em ${grupo} blocos)…`);
+  onStep(`Mostrando ${aoIA()} as opções de cada take (de ${grupo} em ${grupo} blocos)…`);
   // um lote que falha (tempo esgotado, sobrecarga) tenta de novo e não derruba os outros: os takes dele ficam
   // com a escolha das regras. Só para tudo quando não há crédito, permissão ou imagens.
   const falhas = [];
@@ -235,7 +236,7 @@ Responda APENAS um array JSON, um objeto por take listado:
   const runSeguro = async (job) => {
     for (let t = 0; ; t++) {
       try { return await runJob(job); }
-      catch (e) { if (fatal(e)) throw e; if (t >= 2) { falhas.push(e); return; } onStep(`Um lote de imagens não voltou do Claude; tentando de novo (${t + 2}ª vez)…`); await new Promise(r => setTimeout(r, 3000 * (t + 1))); }
+      catch (e) { if (fatal(e)) throw e; if (t >= 2) { falhas.push(e); return; } onStep(`Um lote de imagens não voltou ${IA().startsWith('O ') ? 'do' : 'da'} ${IA().slice(2)}; tentando de novo (${t + 2}ª vez)…`); await new Promise(r => setTimeout(r, 3000 * (t + 1))); }
     }
   };
   const fila = jobs.slice(); const workers = Array.from({ length: Math.min(2, fila.length) }, async () => { while (fila.length) await runSeguro(fila.shift()); });

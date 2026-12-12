@@ -5,8 +5,8 @@
 // atual e os dois seguintes). No corte é só dar play. Antes a prévia usava um <video> por vídeo cru e buscava o
 // ponto de entrada na hora do corte — a imagem parava uns décimos de segundo, principalmente quando dois takes
 // seguidos vinham do mesmo vídeo cru, e o corte parecia atrasado em relação à fala.
-import { W, H, framingFor, makeOverlay, loadFonts, drawVideoLayer } from './render.js?v=75';
-import { openVideo, seek } from './video.js?v=75';
+import { W, H, framingFor, makeOverlay, loadFonts, drawVideoLayer } from './render.js?v=76';
+import { openVideo, seek } from './video.js?v=76';
 
 const SCALE = 0.5;      // a prévia desenha em 540×960 (metade), a gravação em 1080×1920
 const ADIANTE = 3;      // takes seguintes já posicionados
@@ -95,9 +95,16 @@ export class Preview {
     for (const kk of [...this.uso.keys()]) if (kk < k || kk > k + ADIANTE) this.soltar(kk);
     for (let d = 1; d <= ADIANTE; d++) this.preparar(k + d);
   }
-  paint(v, crop, t) {
+  paint(v, crop, t, mix = null) {
     const lg = this.lg;
-    if (v === null || (v && v.readyState >= 2 && !v.seeking)) { lg.setTransform(SCALE, 0, 0, SCALE, 0, 0); drawVideoLayer(lg, v, crop, this.p && this.p.stickers); lg.setTransform(1, 0, 0, 1, 0, 0); }
+    const pintou = v === null || (v && v.readyState >= 2 && !v.seeking);
+    if (pintou) { lg.setTransform(SCALE, 0, 0, SCALE, 0, 0); drawVideoLayer(lg, v, crop, this.p && this.p.stickers); lg.setTransform(1, 0, 0, 1, 0, 0); }
+    // fade entre os takes (igual ao vídeo final): o take seguinte entra sobreposto nos últimos quadros do atual
+    if (pintou && mix && mix.e && mix.e.readyState >= 2 && !mix.e.seeking && mix.a > 0) {
+      if (!this.mf) { this.mf = document.createElement('canvas'); this.mf.width = this.lf.width; this.mf.height = this.lf.height; this.mg = this.mf.getContext('2d', { alpha: false }); }
+      this.mg.setTransform(SCALE, 0, 0, SCALE, 0, 0); drawVideoLayer(this.mg, mix.e, mix.crop, this.p && this.p.stickers); this.mg.setTransform(1, 0, 0, 1, 0, 0);
+      lg.save(); lg.setTransform(1, 0, 0, 1, 0, 0); lg.globalAlpha = Math.min(1, mix.a); lg.drawImage(this.mf, 0, 0); lg.restore();
+    }
     const g = this.g; g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(this.lf, 0, 0);
     g.setTransform(SCALE, 0, 0, SCALE, 0, 0); this.overlay && this.overlay(t);
     g.setTransform(1, 0, 0, 1, 0, 0);
@@ -188,7 +195,9 @@ export class Preview {
       }
       // nunca passa do ponto de saída do take (logo adiante pode vir outra cena): segura o quadro
       if (!e.seeking && e.currentTime >= u.fim - 0.03 && !e.paused) e.pause();
-      this.paint(e, u.crop, t);
+      const F = this.p.fade || 0, falta = i.s.t1 - t; let mix = null;
+      if (F > 0 && falta < F) { const n = this.uso.get(k + 1); if (n && n.ok) mix = { e: n.e, crop: n.crop, a: 1 - falta / F }; }
+      this.paint(e, u.crop, t, mix);
     } else this.paint(undefined, null, t);
     this.onTime(t);
   }
