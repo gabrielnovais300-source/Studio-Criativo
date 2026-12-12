@@ -7,9 +7,9 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#c80f5c">
 <link rel="apple-touch-icon" href="icones/icone-192.png">
-<link rel="stylesheet" href="css/app.css?v=72">
-<link rel="stylesheet" href="css/hud.css?v=72">
-<link rel="stylesheet" href="css/casa.css?v=72">
+<link rel="stylesheet" href="css/app.css?v=73">
+<link rel="stylesheet" href="css/hud.css?v=73">
+<link rel="stylesheet" href="css/casa.css?v=73">
 <script>{let t=null;try{t=localStorage.getItem('estudio-tema')}catch{}document.documentElement.dataset.theme=t==='dark'?'dark':'light'}</script>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -320,6 +320,17 @@
     <div class="row mt12 bottom"><div><label id="lblQuem">Quem analisa o que cada take mostra</label><div class="seg" id="quemAnalisa" role="group" aria-labelledby="lblQuem"><button data-v="claude" aria-pressed="true" id="quemClaude">Com o Claude</button><button data-v="local" aria-pressed="false">No navegador (sem Claude)</button></div></div>
       <button class="btn sm" id="btnTestClaude" type="button">Testar o Claude</button>
       <p class="note m0" id="quemNota">A seleção e a sincronia são sempre feitas pelas regras do estúdio. O Claude só descreve os takes, se você ligar.</p></div>
+    <div class="voz-sexo mt10" id="iaModoBox" hidden><span class="t0" id="lblIaModo">IA da análise</span><div class="seg" id="iaModo" role="group" aria-labelledby="lblIaModo"><button type="button" data-v="claude" aria-pressed="true">Claude (reserva automática)</button><button type="button" data-v="gratis" aria-pressed="false">Só IAs grátis</button><button type="button" data-v="local" aria-pressed="false">Só no meu computador (sem chave)</button></div><span class="mute sm" id="iaModoNota"></span></div>
+    <details class="mt10" id="iaLocalBox" hidden><summary>IA local grátis, sem chave nenhuma (Ollama no seu computador)</summary>
+      <p class="note">Um modelo de visão (Qwen3-VL) roda no seu próprio computador: sem chave, sem conta, sem limite de uso, e os quadros dos vídeos não saem dele. Ele entra sozinho quando o Claude e as outras IAs do site não respondem. É mais lento e erra mais em detalhes do que o Claude.</p>
+      <ol class="como" id="iaLocalPassos">
+        <li>Instale o Ollama (grátis): <a href="https://ollama.com/download" target="_blank" rel="noopener">ollama.com/download</a> e abra o app.</li>
+        <li>No Terminal, baixe o modelo (uma vez, cerca de 6 GB): <code class="cmd">ollama pull qwen3-vl:8b</code></li>
+        <li>Ainda no Terminal, libere este site e reabra o Ollama: <code class="cmd" id="iaLocalCmd"></code></li>
+      </ol>
+      <div class="row wrap gap6"><button class="btn sm" id="iaLocalTest" type="button">Testar a IA local</button></div>
+      <p class="status" id="iaLocalSt" role="status"></p>
+    </details>
     <div class="row mt12 between"><label class="inl m0"><input type="checkbox" id="autoTag" checked> <span id="autoTagTxt">Analisar o que cada take mostra assim que a separação terminar (no navegador, sem Claude · ~100 MB na 1ª vez)</span></label><button class="btn sm" id="btnAnalyze" disabled>Analisar de novo</button></div>
     <label class="opt-sil mt12" for="usarQwen"><input type="checkbox" id="usarQwen"><span><b>Conferir o take do kit com o Qwen</b> <span class="mute">· grátis, roda no seu navegador</span><small>Um segundo modelo confere os takes com peça na mão (até 24) e diz se mostram uma peça só ou várias: é o ponto em que a primeira análise mais erra na fala do kit. Baixa cerca de 2,2 GB na primeira vez e precisa de WebGPU (Chrome ou Edge no computador). Nada sai do seu aparelho.</small></span></label>
     <div class="status" id="stQwen" role="status"></div>
@@ -681,7 +692,7 @@
 </div>
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="anuncio" class="sr" aria-live="polite"></div>
-<script src="js/web.js?v=72"></script>
-<script type="module" src="js/main.js?v=72"></script>
+<script src="js/web.js?v=73"></script>
+<script type="module" src="js/main.js?v=73"></script>
 </body>
 </html>
