@@ -7,7 +7,7 @@ const fs = require('fs');
 const http = require('http');
 const montarMenu = require('./menu.js');
 
-const SITE = process.env.ESTUDIO_URL || 'https://studio-criativo-zeta.vercel.app/';
+const SITE = process.env.ESTUDIO_URL || 'https://studio-criativo-zeta.vercel.app/app';
 // arquivos que rodam fora do app (python e shell não leem de dentro do app.asar)
 const FORA = __dirname.replace(/app\.asar(?=[\\/]|$)/, 'app.asar.unpacked');
 const LOCAL = path.join(__dirname, '..', 'index.html');
