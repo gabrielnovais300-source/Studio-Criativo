@@ -6,7 +6,7 @@ import { confirmDlg, toast } from '../ui/common.js';
 import { entrega } from './midia.js';
 
 let assinar = null;
-try { ({ assinar } = await import('../../../js/ponte.js?v=73')); } catch (e) { console.warn('[estúdio] ponte indisponível', e); }
+try { ({ assinar } = await import('../../../js/ponte.js?v=74')); } catch (e) { console.warn('[estúdio] ponte indisponível', e); }
 
 /**
  * Abre o projeto entregue pelo estúdio. Regra:
