@@ -1,30 +1,30 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=73';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=73';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=73';
-import { Montagem, ligarFora } from './podcast-ui.js?v=73';
-import * as PM from './podcast.js?v=73';
-import { toMono, resample } from './audio.js?v=73';
-import * as asr from './asr.js?v=73';
-import * as ui from './ui.js?v=73';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=73';
-import { marcarTextos } from './textos.js?v=73';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=73';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=73';
-import { analisarComQwen } from './qwen.js?v=73';
-import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=73';
-import * as el from './eleven.js?v=73';
-import * as gem from './gemini.js?v=73';
-import * as vox from './voxcpm.js?v=73';
-import { promptRoteiros, lerRoteiros } from './roteiros.js?v=73';
-import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=73';
-import * as PR from './presets.js?v=73';
-import { valorPorMenos } from './mov.js?v=73';
-import { Preview } from './preview.js?v=73';
-import { renderTimeline, setPlayhead } from './timeline.js?v=73';
-import { makeZip, emPartes } from './zip.js?v=73';
-import { montarProjeto } from './ponte.js?v=73';
-import * as VM from './variacoes.js?v=73';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=74';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=74';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=74';
+import { Montagem, ligarFora } from './podcast-ui.js?v=74';
+import * as PM from './podcast.js?v=74';
+import { toMono, resample } from './audio.js?v=74';
+import * as asr from './asr.js?v=74';
+import * as ui from './ui.js?v=74';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=74';
+import { marcarTextos } from './textos.js?v=74';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=74';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=74';
+import { analisarComQwen } from './qwen.js?v=74';
+import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=74';
+import * as el from './eleven.js?v=74';
+import * as gem from './gemini.js?v=74';
+import * as vox from './voxcpm.js?v=74';
+import { promptRoteiros, lerRoteiros } from './roteiros.js?v=74';
+import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=74';
+import * as PR from './presets.js?v=74';
+import { valorPorMenos } from './mov.js?v=74';
+import { Preview } from './preview.js?v=74';
+import { renderTimeline, setPlayhead } from './timeline.js?v=74';
+import { makeZip, emPartes } from './zip.js?v=74';
+import { montarProjeto } from './ponte.js?v=74';
+import * as VM from './variacoes.js?v=74';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -123,7 +123,7 @@ const FIELDS = ['produto', 'roteiro', 'rtBrief', 'gTag', 'maxChars', 'advMs', 'p
 const manual = new Set(); // ajustes que a pessoa fez à mão (não sobrescrevo)
 function save() {
   try {
-    const o = { migr10: true, migr31: true, migr36: true, migr40: true, migr57: true, migr70: true, fadeTakes: $('fadeTakes').checked, tratarVoz: $('tratarVoz').checked, brinde: S.brinde ? { tem: S.brinde.tem, nome: S.brinde.nome, modo: S.brinde.modo } : null, tirarPausas: $('tirarPausas').checked, usarQwen: $('usarQwen').checked, pedacos: $('pedacos').checked, roteiros: S.roteiros || [], rotExtras: S.rotExtras || [], rotVozes: S.rotVozes || [], gSexo: S.gSexo || 'F', legModo: S.legModo, blocosColados: S.legModo === 'colar' ? $('blocos').value : '', publico: S.publico, publicoManual: !!S.publicoManual, versao: S.versao, legenda: segVal('legenda'), paleta: segVal('paleta'), quemAnalisa: segVal('quemAnalisa'), enquadrar: segVal('enquadrar'), cortarSil: $('cortarSil').checked, modeloAsr: $('modeloAsr').value, motorVoz: S.motorVoz || 'gemini', gVoz: $('gVoz') ? $('gVoz').value : '', gModelo: $('gModelo') ? $('gModelo').value : '', gEstilo: $('gEstilo') ? $('gEstilo').value : '', compactar: $('compactar').checked, cta: $('cta').checked, descOn: $('descOn').checked, moldura: $('moldura').checked, autoTag: $('autoTag').checked, voz: $('voz').value, tab: narrTab, manual: [...manual], lastGen: S.lastGen };
+    const o = { migr10: true, migr31: true, migr36: true, migr40: true, migr57: true, migr70: true, migr73: true, fadeTakes: $('fadeTakes').checked, tratarVoz: $('tratarVoz').checked, brinde: S.brinde ? { tem: S.brinde.tem, nome: S.brinde.nome, modo: S.brinde.modo } : null, tirarPausas: $('tirarPausas').checked, usarQwen: $('usarQwen').checked, pedacos: $('pedacos').checked, roteiros: S.roteiros || [], rotExtras: S.rotExtras || [], rotVozes: S.rotVozes || [], gSexo: S.gSexo || 'F', legModo: S.legModo, blocosColados: S.legModo === 'colar' ? $('blocos').value : '', publico: S.publico, publicoManual: !!S.publicoManual, versao: S.versao, legenda: segVal('legenda'), paleta: segVal('paleta'), quemAnalisa: segVal('quemAnalisa'), enquadrar: segVal('enquadrar'), cortarSil: $('cortarSil').checked, modeloAsr: $('modeloAsr').value, motorVoz: S.motorVoz || 'gemini', gVoz: $('gVoz') ? $('gVoz').value : '', gModelo: $('gModelo') ? $('gModelo').value : '', gEstilo: $('gEstilo') ? $('gEstilo').value : '', compactar: $('compactar').checked, cta: $('cta').checked, descOn: $('descOn').checked, moldura: $('moldura').checked, autoTag: $('autoTag').checked, voz: $('voz').value, tab: narrTab, manual: [...manual], lastGen: S.lastGen };
     for (const f of FIELDS) o[f] = $(f).value;
     localStorage.setItem('estudio-v3', JSON.stringify(o));
   } catch {}
@@ -2813,7 +2813,7 @@ async function abrirTimeline(pronto, origem) {
     clearTimeout(TL.relogio); TL.relogio = setTimeout(() => { if (!$('tlEspera').hidden) { $('tlMsg').textContent = 'A timeline está demorando para abrir.'; $('tlSub').textContent = 'Se não abrir, volte ao estúdio e tente de novo. O criativo continua pronto para gravar.'; } }, 25000);
     const cw = fr.contentWindow;
     if (TL.viva && cw && cw.__fluxcut) await cw.__fluxcut.receber();
-    else { TL.viva = true; fr.src = 'timeline/index.html?v=73'; }
+    else { TL.viva = true; fr.src = 'timeline/index.html?v=74'; }
   } catch (e) { console.error(e); $('tlMsg').textContent = 'Não consegui montar a timeline.'; $('tlSub').textContent = (e && e.message) || String(e); }
 }
 $('btnTl5').addEventListener('click', e => abrirTimeline(null, e.currentTarget));
@@ -3099,7 +3099,7 @@ function chipsResumo() {
   setModoAudio(o?.cortarSil ? 'takes' : 'pronto');
   // dentro do Claude a página não baixa modelos de fora: o Turbo só roda no site (Vercel)
   if (!window.__estudioWeb) { for (const v of ['turbo', 'large-v3']) { const op = $('modeloAsr').querySelector(`option[value="${v}"]`); op.disabled = true; op.textContent += ' · só no site (Vercel)'; } }
-  $('modeloAsr').value = !window.__estudioWeb ? 'base' : ['base', 'turbo', 'large-v3'].includes(o?.modeloAsr) ? o.modeloAsr : 'large-v3'; asr.setModelo($('modeloAsr').value);
+  $('modeloAsr').value = !window.__estudioWeb ? 'base' : o?.migr73 && ['base', 'turbo', 'large-v3'].includes(o?.modeloAsr) ? o.modeloAsr : 'turbo'; // padrão: Whisper large-v3 Turbo (sem chave, o mais preciso no navegador) asr.setModelo($('modeloAsr').value);
   // large-v3 precisa da chave da Groq no site: sem ela, avisa na opção e usa o Turbo
   if (window.__estudioWeb) window.__estudioWeb.status.then(st => {
     const op = $('modeloAsr').querySelector('option[value="large-v3"]');
