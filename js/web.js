@@ -113,24 +113,45 @@
     }
     const e = new Error('A IA local respondeu fora do formato pedido.'); e.code = 'invalid_json'; throw e;
   }
+  // ---------- IA do navegador (sem chave e sem instalar nada): o Qwen do estúdio, por WebGPU ----------
+  const nav = () => window.__qwenNavegador || null;
+  let gpuOk = null;
+  const navegadorOk = async () => { if (!nav()) return false; if (gpuOk === null) { try { gpuOk = !!(await nav().temWebGPU()); } catch { gpuOk = false; } } return gpuOk; };
+  async function pedirNavegador(prompt, imgs, json, motivo = 'local') {
+    if (!(await navegadorOk())) { const e = new Error('Este navegador não roda a IA (sem WebGPU).'); e.code = 'server'; throw e; }
+    const url = imgs[0] ? `data:${imgs[0].media_type};base64,${imgs[0].data}` : null;
+    const info = { modelo: 'Navegador · Qwen 3.5', reserva: { provedor: 'IA local (navegador)', modelo: 'Qwen 3.5 no navegador', motivo } };
+    for (let t = 0; t < 2; t++) {
+      const txt = String(await nav().responder(SISTEMA_LOCAL + (json ? ' Responda somente com o JSON pedido, sem texto antes ou depois.' : '') + '\n\n' + prompt, url, json ? 1400 : 700)).replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+      if (!json) { if (txt) return { text: txt, truncated: false, ...info }; continue; }
+      const v = lerJsonSolto(txt); if (v !== undefined) return { json: v, truncated: false, ...info };
+    }
+    const e = new Error('A IA do navegador respondeu fora do formato pedido.'); e.code = 'invalid_json'; throw e;
+  }
+  // as IAs sem chave em ordem: Ollama (se aberto, mais preciso) → IA do navegador
+  async function pedirSemChave(prompt, imgs, json, signal, motivo) {
+    if (await ollamaModelo()) { try { return await pedirLocal(prompt, imgs, json, signal, motivo); } catch (e) { if (e && e.name === 'AbortError') throw e; } }
+    return await pedirNavegador(prompt, imgs, json, motivo);
+  }
+  const semChaveOk = async () => !!(await ollamaModelo()) || (await navegadorOk());
   // o Claude e as reservas do site estão fora (sem créditos, limite, sem chave)? então vale tentar a IA local
   const foraDoAr = (e) => !!e && (e.code === 'sem_creditos' || e.code === 'rate_limited' || e.status === 402 || e.status === 503 || /reserva também não respondeu/i.test(String(e.message || '')));
   function criarSample() {
     const pedir = async (input, opts = {}, json = false) => {
       const imgs = await imagens(opts.images);
       if (localAtivo()) {
-        try { const r = await pedirLocal(input, imgs, json, opts.signal, sempreLocal() ? 'escolha' : 'local'); avisarIA(r); return r; }
+        try { const r = await pedirSemChave(input, imgs, json, opts.signal, sempreLocal() ? 'escolha' : 'local'); avisarIA(r); return r; }
         catch (e) { if (e && e.name === 'AbortError') throw e; if (sempreLocal()) throw e; try { sessionStorage.removeItem(LOCAL_ATE); } catch {} }
       }
       try {
-        if (sempreLocal()) { const e = new Error('A IA local (Ollama) não respondeu.'); e.code = 'server'; throw e; }
+        if (sempreLocal()) { const e = new Error('A IA sem chave não respondeu.'); e.code = 'server'; throw e; }
         const r = await api('claude', { prompt: String(input), json, nivel: opts.modelTier || 'default', imagens: imgs, semClaude: claudeFora(), soGratis: modo() === 'gratis' }, { signal: opts.signal });
         avisarIA(r);
         return r;
       } catch (e) {
         if (e && (e.name === 'AbortError' || e.code === 'not_granted')) throw e;
-        if (!(foraDoAr(e) || modo() !== 'claude') || !(await ollamaModelo())) throw e;
-        let r; try { r = await pedirLocal(input, imgs, json, opts.signal, e.code === 'sem_creditos' ? 'sem_creditos' : 'fora_do_ar'); } catch (e2) { if (e2 && e2.name === 'AbortError') throw e2; throw e; }
+        if (!(foraDoAr(e) || modo() !== 'claude') || !(await semChaveOk())) throw e;
+        let r; try { r = await pedirSemChave(input, imgs, json, opts.signal, e.code === 'sem_creditos' ? 'sem_creditos' : 'fora_do_ar'); } catch (e2) { if (e2 && e2.name === 'AbortError') throw e2; throw e; }
         try { sessionStorage.setItem(LOCAL_ATE, String(Date.now() + 600e3)); } catch {} // os próximos 10 min vão direto para a IA local
         avisarIA(r); return r;
       }
@@ -142,7 +163,7 @@
       const e = new Error('A resposta do Claude veio fora do formato.'); e.code = 'invalid_json'; throw e;
     };
     // IA local: uma folha de imagens por pedido e menos takes por folha (modelo pequeno enxerga melhor assim)
-    sample.limits = async () => ({ maxPromptBytes: 400000, images: { maxCount: localAtivo() ? 1 : 4, local: localAtivo(), maxInputBytes: 3000000, mediaTypes: ['image/jpeg', 'image/png'] } });
+    sample.limits = async () => (localAtivo() && await ollamaModelo(), { maxPromptBytes: 400000, images: { maxCount: localAtivo() ? 1 : 4, local: localAtivo(), navegador: localAtivo() && !ollama.modelo, maxInputBytes: 3000000, mediaTypes: ['image/jpeg', 'image/png'] } });
     return sample;
   }
   // downloads: num site normal o navegador baixa direto
@@ -183,7 +204,7 @@
       const st = await status;
       if (nome === 'downloads') return downloads;
       // sem o Claude, a IA reserva faz o mesmo trabalho; sem nenhuma chave no site, a IA local (Ollama), se estiver aberta
-      if (nome === 'sample') return st.claude || (st.reserva || []).length || sempreLocal() || (await ollamaModelo()) ? criarSample() : null;
+      if (nome === 'sample') return st.claude || (st.reserva || []).length || sempreLocal() || (await semChaveOk()) ? criarSample() : null;
       return null; // 'mcp': o ElevenLabs vai pela função /api/eleven (ver js/eleven.js)
     },
   };

@@ -31,14 +31,17 @@ async function carregar(modelo, host, device, ort, lib) {
 }
 
 async function perguntar(url, perguntas, lado, maxTokens) {
-  let img = await T.RawImage.read(url);
-  const k = lado / Math.max(img.width, img.height);
-  img = await img.resize(Math.max(32, Math.round(img.width * k / 32) * 32), Math.max(32, Math.round(img.height * k / 32) * 32));
+  let img = null;
+  if (url) { // sem imagem: pergunta só de texto (ex.: revisar a legenda)
+    img = await T.RawImage.read(url);
+    const k = lado / Math.max(img.width, img.height);
+    img = await img.resize(Math.max(32, Math.round(img.width * k / 32) * 32), Math.max(32, Math.round(img.height * k / 32) * 32));
+  }
   const out = [];
   for (let i = 0; i < perguntas.length; i++) {
-    const conversa = [{ role: 'user', content: [{ type: 'image' }, { type: 'text', text: perguntas[i] }] }];
+    const conversa = [{ role: 'user', content: [...(img ? [{ type: 'image' }] : []), { type: 'text', text: perguntas[i] }] }];
     const texto = proc.apply_chat_template(conversa, { add_generation_prompt: true, enable_thinking: false });
-    const inputs = await proc(texto, img);
+    const inputs = img ? await proc(texto, img) : await proc(texto);
     const ids = await model.generate({ ...inputs, max_new_tokens: Array.isArray(maxTokens) ? maxTokens[i] : maxTokens, do_sample: false });
     out.push(proc.batch_decode(ids.slice(null, [inputs.input_ids.dims.at(-1), null]), { skip_special_tokens: true })[0].trim());
   }

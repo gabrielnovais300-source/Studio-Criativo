@@ -2,7 +2,7 @@
 // Ele responde perguntas fechadas sobre o quadro do meio do take; a resposta só AJUSTA a análise que o estúdio
 // já fez (js/visao.js) nos pontos em que medimos que ele acerta mais: tem peça na mão? é uma ou são várias?
 // Nada aqui manda vídeo para fora do aparelho.
-import { quadroNitido } from './video.js?v=74';
+import { quadroNitido } from './video.js?v=75';
 
 export const QWEN = { modelo: 'onnx-community/Qwen3.5-2B-ONNX', lado: 512, mb: 2200 };
 export const PERGUNTA = `Look at this frame from a clothing ad and answer exactly in this format, nothing else:
@@ -54,7 +54,7 @@ export function descreverQwen(q) {
 let worker = null, seq = 0, ultimoSinal = 0; const espera = new Map(); let aoBaixar = null;
 function chamar(msg) {
   if (!worker) {
-    worker = new Worker(new URL('./qwen-worker.js?v=74', import.meta.url), { type: 'module' });
+    worker = new Worker(new URL('./qwen-worker.js?v=75', import.meta.url), { type: 'module' });
     worker.onmessage = (e) => { const d = e.data; if (d.tipo === 'baixando') { ultimoSinal = performance.now(); if (aoBaixar) aoBaixar(d); return; } const p = espera.get(d.id); if (!p) return; espera.delete(d.id); d.ok ? p.ok(d) : p.err(new Error(d.erro)); };
     worker.onerror = (e) => { for (const p of espera.values()) p.err(new Error(e.message || 'o Qwen parou')); espera.clear(); worker = null; };
   }
@@ -62,6 +62,16 @@ function chamar(msg) {
   return new Promise((ok, err) => { const id = ++seq; const limite = msg.cmd === 'load' ? 600000 : 180000; let visto = performance.now();
     const tic = setInterval(() => { if (performance.now() - Math.max(visto, ultimoSinal) > limite) { clearInterval(tic); espera.delete(id); soltarQwen(); err(new Error('demorou_demais')); } }, 5000);
     espera.set(id, { ok: (d) => { clearInterval(tic); ok(d); }, err: (e) => { clearInterval(tic); err(e); } }); worker.postMessage({ id, ...msg }); });
+}
+// IA do navegador como reserva sem chave: o mesmo pedido do Claude (texto com as regras e, se houver, a folha de
+// imagens), respondido pelo Qwen na placa de vídeo do próprio aparelho. Baixa ~2,2 GB só na 1ª vez.
+export async function responderNavegador(prompt, url, maxTokens = 900, aoBaixarCb = null) {
+  if (!(await temWebGPU())) throw new Error('sem_webgpu');
+  let host = null, modelo = QWEN.modelo; try { host = localStorage.getItem('estudio-hf-host'); modelo = localStorage.getItem('estudio-qwen-modelo') || modelo; } catch {}
+  const base = { modelo, host };
+  aoBaixar = aoBaixarCb; try { await chamar({ cmd: 'load', ...base }); } finally { aoBaixar = null; }
+  const r = await chamar({ cmd: 'ask', ...base, url: url || null, perguntas: [prompt], lado: 896, maxTokens });
+  return r.respostas[0] || '';
 }
 export function soltarQwen() { if (worker) { worker.terminate(); worker = null; espera.clear(); } }
 export async function temWebGPU() { try { return !!(navigator.gpu && await navigator.gpu.requestAdapter()); } catch { return false; } }

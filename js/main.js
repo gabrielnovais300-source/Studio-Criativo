@@ -1,30 +1,30 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=74';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=74';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=74';
-import { Montagem, ligarFora } from './podcast-ui.js?v=74';
-import * as PM from './podcast.js?v=74';
-import { toMono, resample } from './audio.js?v=74';
-import * as asr from './asr.js?v=74';
-import * as ui from './ui.js?v=74';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=74';
-import { marcarTextos } from './textos.js?v=74';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=74';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=74';
-import { analisarComQwen } from './qwen.js?v=74';
-import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=74';
-import * as el from './eleven.js?v=74';
-import * as gem from './gemini.js?v=74';
-import * as vox from './voxcpm.js?v=74';
-import { promptRoteiros, lerRoteiros } from './roteiros.js?v=74';
-import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=74';
-import * as PR from './presets.js?v=74';
-import { valorPorMenos } from './mov.js?v=74';
-import { Preview } from './preview.js?v=74';
-import { renderTimeline, setPlayhead } from './timeline.js?v=74';
-import { makeZip, emPartes } from './zip.js?v=74';
-import { montarProjeto } from './ponte.js?v=74';
-import * as VM from './variacoes.js?v=74';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=75';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=75';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=75';
+import { Montagem, ligarFora } from './podcast-ui.js?v=75';
+import * as PM from './podcast.js?v=75';
+import { toMono, resample } from './audio.js?v=75';
+import * as asr from './asr.js?v=75';
+import * as ui from './ui.js?v=75';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=75';
+import { marcarTextos } from './textos.js?v=75';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=75';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=75';
+import { analisarComQwen, responderNavegador, temWebGPU } from './qwen.js?v=75';
+import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=75';
+import * as el from './eleven.js?v=75';
+import * as gem from './gemini.js?v=75';
+import * as vox from './voxcpm.js?v=75';
+import { promptRoteiros, lerRoteiros } from './roteiros.js?v=75';
+import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=75';
+import * as PR from './presets.js?v=75';
+import { valorPorMenos } from './mov.js?v=75';
+import { Preview } from './preview.js?v=75';
+import { renderTimeline, setPlayhead } from './timeline.js?v=75';
+import { makeZip, emPartes } from './zip.js?v=75';
+import { montarProjeto } from './ponte.js?v=75';
+import * as VM from './variacoes.js?v=75';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1354,7 +1354,8 @@ async function descrever() {
 }
 async function descreverAgora() {
   let falhaClaude = '';
-  if (comClaude()) {
+  const limD = await imageLimits().catch(() => null);
+  if (comClaude() && !(limD && limD.navegador)) {
     try { await tagNow(); if (S.videos.some(v => v.shots.some(s => s.claude))) return; falhaClaude = 'o Claude não devolveu nenhuma descrição'; }
     catch (e) { if (e && e.code === 'cancelled') throw e; if (ehSemCreditos(e)) { marcarSemCreditos(e); falhaClaude = 'sem_creditos'; } else falhaClaude = errorText(e); }
   }
@@ -1418,7 +1419,7 @@ async function iaMudou() { // a IA disponível mudou: recalcula o que o estúdio
 }
 if (window.__estudioWeb && window.__estudioWeb.iaLocal) {
   const L = window.__estudioWeb.iaLocal;
-  const NOTAS = { claude: 'O Claude analisa; se ele acabar ou falhar, a reserva assume sozinha e os vídeos saem do mesmo jeito.', gratis: 'Sem o Claude: IAs grátis do site (Gemini), depois a IA local e, por último, a análise no navegador.', local: 'Nada sai do seu computador e nenhuma chave é usada: IA local (Ollama) e, se ela não estiver aberta, a análise no navegador.' };
+  const NOTAS = { claude: 'O Claude analisa; se ele acabar ou falhar, a reserva assume sozinha e os vídeos saem do mesmo jeito.', gratis: 'Sem o Claude: IAs grátis do site (Gemini), depois a IA do seu computador e, por último, a IA do navegador.', local: 'Sem chave e sem instalar nada: a IA roda no próprio navegador (baixa ~2,2 GB na 1ª vez). Com o Ollama aberto (opcional), ele é usado antes, por ser mais preciso.' };
   $('iaModoBox').hidden = false; $('iaLocalBox').hidden = false; $('iaLocalCmd').textContent = `launchctl setenv OLLAMA_ORIGINS "${L.origem}"`;
   segSet('iaModo', L.modo()); $('iaModoNota').textContent = NOTAS[L.modo()];
   const testar = async () => {
@@ -1427,14 +1428,15 @@ if (window.__estudioWeb && window.__estudioWeb.iaLocal) {
       const c = document.createElement('canvas'); c.width = c.height = 48; const g = c.getContext('2d'); g.fillStyle = '#d00000'; g.fillRect(0, 0, 48, 48);
       const r = await L.testar(await new Promise(ok => c.toBlob(ok, 'image/jpeg', 0.9)));
       if (r.ok) { status('iaLocalSt', `IA local funcionando: ${r.modelo.replace('Ollama · ', '')} respondeu em ${num(r.ms / 1000, 1)} s ("${String(r.text).slice(0, 60)}").`, 'ok'); return true; }
-      status('iaLocalSt', r.erro + (r.motivo === 'fechado' ? ' Siga os 3 passos acima e teste de novo.' : r.motivo ? ' Rode o passo 2 e teste de novo.' : ''), 'err'); return false;
+      const gpu = await temWebGPU();
+      status('iaLocalSt', (r.motivo === 'fechado' ? 'Ollama não encontrado (é opcional). ' : r.erro + ' ') + (gpu ? 'Sem problema: a IA do próprio navegador faz a análise (baixa ~2,2 GB na primeira vez e fica guardada).' : 'Este navegador não tem WebGPU: a análise fica com as regras e a análise leve do navegador. Use o Chrome atualizado para a IA do navegador.'), gpu ? 'ok' : 'warn'); return gpu;
     } finally { $('iaLocalTest').disabled = false; }
   };
   $('iaLocalTest').addEventListener('click', async () => { await testar(); await iaMudou(); });
   segInit('iaModo', async (v) => {
     L.definirModo(v); $('iaModoNota').textContent = NOTAS[v]; $('chipAi').classList.remove('reserva');
     let okLocal = true;
-    if (v === 'local') { $('iaLocalBox').open = true; okLocal = await testar(); if (!okLocal) toast('A IA local não respondeu: enquanto isso, a análise é feita no navegador e os vídeos saem pelas regras. Siga os 3 passos e teste de novo.', 'warn'); }
+    if (v === 'local') { okLocal = await testar(); }
     await iaMudou();
     if (v === 'local' && !okLocal) { chip('chipAi', 'Análise no navegador', true); chipsResumo(); }
     else if (v !== 'claude' && aiImages) { chip('chipAi', v === 'local' ? 'IA local (grátis)' : 'IAs grátis', true); $('chipAi').classList.add('reserva'); $('chipAi').title = NOTAS[v]; chipsResumo(); }
@@ -1443,6 +1445,7 @@ if (window.__estudioWeb && window.__estudioWeb.iaLocal) {
 }
 // IA local (modelo pequeno): só troca o take das regras quando tem certeza; na dúvida, valem as regras calibradas nas referências
 const iaFraca = () => !!(S.ia && S.ia.reserva && /^IA local/.test(S.ia.reserva.provedor || ''));
+window.__qwenNavegador = { responder: responderNavegador, temWebGPU }; // a reserva sem chave do site (js/web.js) usa esta IA
 $('btnTag').addEventListener('click', () => descrever().catch(() => {}));
 $('btnTagClaude').addEventListener('click', () => tagNow().catch(() => {}));
 // Sem o Claude (site sem chave): os takes são analisados no próprio navegador, para a seleção saber o que
@@ -2813,7 +2816,7 @@ async function abrirTimeline(pronto, origem) {
     clearTimeout(TL.relogio); TL.relogio = setTimeout(() => { if (!$('tlEspera').hidden) { $('tlMsg').textContent = 'A timeline está demorando para abrir.'; $('tlSub').textContent = 'Se não abrir, volte ao estúdio e tente de novo. O criativo continua pronto para gravar.'; } }, 25000);
     const cw = fr.contentWindow;
     if (TL.viva && cw && cw.__fluxcut) await cw.__fluxcut.receber();
-    else { TL.viva = true; fr.src = 'timeline/index.html?v=74'; }
+    else { TL.viva = true; fr.src = 'timeline/index.html?v=75'; }
   } catch (e) { console.error(e); $('tlMsg').textContent = 'Não consegui montar a timeline.'; $('tlSub').textContent = (e && e.message) || String(e); }
 }
 $('btnTl5').addEventListener('click', e => abrirTimeline(null, e.currentTarget));
@@ -3702,7 +3705,8 @@ async function vmRodar({ simular = false, so = null } = {}) {
     if (VMS.dir) VMS.prodSaida = VMS.dir.name;
     toast(VMS.dir ? `Os ${nTotal} criativos (C1 a C${nTotal}) vão para ${VMS.pasta.name}/${VMS.dir.name}; no fim sai o .zip com todos.` : `No fim, baixo um .zip só com os ${nTotal} criativos (C1 a C${nTotal}).`, '');
   }
-  VMS.rodando = true; VMS.pausado = false; VMS.cancelado = false; VMS.revisar = podeRevisar(); VMS.revFalhas = 0; VMS.revOk = 0; VMS.revTent = 0; vmTotal();
+  const limN = await imageLimits().catch(() => null); // IA do navegador: lenta demais para revisar vídeo a vídeo; a seleção usa a análise calibrada
+  VMS.rodando = true; VMS.pausado = false; VMS.cancelado = false; VMS.revisar = podeRevisar() && !(limN && limN.navegador); VMS.revFalhas = 0; VMS.revOk = 0; VMS.revTent = 0; vmTotal();
   if (!simular && vmFonte() === 'arq' && S.fila.length) setTimeout(() => preTranscreverLeva().catch(() => {}), 1500); // o próximo áudio já vai sendo transcrito enquanto este grava
   $('vmPausa').hidden = simular; $('vmParar').hidden = false; $('vmPausa').textContent = 'Pausar';
   if (!so) VMS.itens = [];
