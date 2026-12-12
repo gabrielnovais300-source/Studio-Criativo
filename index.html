@@ -11,8 +11,9 @@
 <script>
 // O app mora em /app. Links antigos com etapa (#narracao, #exportar…) e o app do Mac vão direto para ele.
 (function () {
-  var h = location.hash, proprio = { '': 1, '#como': 1, '#estudio': 1, '#ia': 1, '#topo': 1 };
-  if (/Electron/i.test(navigator.userAgent) || !proprio[h]) location.replace('/app' + h);
+  var proprio = { '': 1, '#como': 1, '#estudio': 1, '#ia': 1, '#topo': 1, '#conteudo': 1 };
+  function ir() { var h = location.hash; if (/Electron/i.test(navigator.userAgent) || !proprio[h]) location.replace('/app' + h); }
+  ir(); addEventListener('hashchange', ir);
 })();
 </script>
 <style>
