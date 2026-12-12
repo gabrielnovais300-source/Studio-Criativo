@@ -7,9 +7,9 @@
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#c80f5c">
 <link rel="apple-touch-icon" href="icones/icone-192.png">
-<link rel="stylesheet" href="css/app.css?v=74">
-<link rel="stylesheet" href="css/hud.css?v=74">
-<link rel="stylesheet" href="css/casa.css?v=74">
+<link rel="stylesheet" href="css/app.css?v=75">
+<link rel="stylesheet" href="css/hud.css?v=75">
+<link rel="stylesheet" href="css/casa.css?v=75">
 <script>{let t=null;try{t=localStorage.getItem('estudio-tema')}catch{}document.documentElement.dataset.theme=t==='dark'?'dark':'light'}</script>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -321,8 +321,9 @@
       <button class="btn sm" id="btnTestClaude" type="button">Testar o Claude</button>
       <p class="note m0" id="quemNota">A seleção e a sincronia são sempre feitas pelas regras do estúdio. O Claude só descreve os takes, se você ligar.</p></div>
     <div class="voz-sexo mt10" id="iaModoBox" hidden><span class="t0" id="lblIaModo">IA da análise</span><div class="seg" id="iaModo" role="group" aria-labelledby="lblIaModo"><button type="button" data-v="claude" aria-pressed="true">Claude (reserva automática)</button><button type="button" data-v="gratis" aria-pressed="false">Só IAs grátis</button><button type="button" data-v="local" aria-pressed="false">Só no meu computador (sem chave)</button></div><span class="mute sm" id="iaModoNota"></span></div>
-    <details class="mt10" id="iaLocalBox" hidden><summary>IA local grátis, sem chave nenhuma (Ollama no seu computador)</summary>
-      <p class="note">Um modelo de visão (Qwen3-VL) roda no seu próprio computador: sem chave, sem conta, sem limite de uso, e os quadros dos vídeos não saem dele. Ele entra sozinho quando o Claude e as outras IAs do site não respondem. É mais lento e erra mais em detalhes do que o Claude.</p>
+    <details class="mt10" id="iaLocalBox" hidden><summary>IA grátis sem chave: no navegador (já pronta) ou no Ollama (opcional, mais precisa)</summary>
+      <p class="note">Sem instalar nada, o próprio navegador roda uma IA de visão (Qwen, por WebGPU no Chrome): sem chave, sem conta, sem limite, e os quadros dos vídeos não saem do computador. Na primeira vez ela baixa cerca de 2,2 GB, que ficam guardados. Para mais precisão, instale o Ollama com o Qwen3-VL (abaixo): ele passa a ser usado antes. As duas são mais lentas e erram mais em detalhes do que o Claude.</p>
+      <p class="note m0"><b>Opcional: Ollama</b></p>
       <ol class="como" id="iaLocalPassos">
         <li>Instale o Ollama (grátis): <a href="https://ollama.com/download" target="_blank" rel="noopener">ollama.com/download</a> e abra o app.</li>
         <li>No Terminal, baixe o modelo (uma vez, cerca de 6 GB): <code class="cmd">ollama pull qwen3-vl:8b</code></li>
@@ -692,7 +693,7 @@
 </div>
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="anuncio" class="sr" aria-live="polite"></div>
-<script src="js/web.js?v=74"></script>
-<script type="module" src="js/main.js?v=74"></script>
+<script src="js/web.js?v=75"></script>
+<script type="module" src="js/main.js?v=75"></script>
 </body>
 </html>
