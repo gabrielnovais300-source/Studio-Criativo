@@ -1,30 +1,30 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=76';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=76';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=76';
-import { Montagem, ligarFora } from './podcast-ui.js?v=76';
-import * as PM from './podcast.js?v=76';
-import { toMono, resample } from './audio.js?v=76';
-import * as asr from './asr.js?v=76';
-import * as ui from './ui.js?v=76';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=76';
-import { marcarTextos } from './textos.js?v=76';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=76';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=76';
-import { analisarComQwen, responderNavegador, temWebGPU } from './qwen.js?v=76';
-import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=76';
-import * as el from './eleven.js?v=76';
-import * as gem from './gemini.js?v=76';
-import * as vox from './voxcpm.js?v=76';
-import { promptRoteiros, lerRoteiros } from './roteiros.js?v=76';
-import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=76';
-import * as PR from './presets.js?v=76';
-import { valorPorMenos } from './mov.js?v=76';
-import { Preview } from './preview.js?v=76';
-import { renderTimeline, setPlayhead } from './timeline.js?v=76';
-import { makeZip, emPartes } from './zip.js?v=76';
-import { montarProjeto } from './ponte.js?v=76';
-import * as VM from './variacoes.js?v=76';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=77';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=77';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=77';
+import { Montagem, ligarFora } from './podcast-ui.js?v=77';
+import * as PM from './podcast.js?v=77';
+import { toMono, resample } from './audio.js?v=77';
+import * as asr from './asr.js?v=77';
+import * as ui from './ui.js?v=77';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=77';
+import { marcarTextos } from './textos.js?v=77';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=77';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=77';
+import { analisarComQwen, responderNavegador, temWebGPU } from './qwen.js?v=77';
+import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=77';
+import * as el from './eleven.js?v=77';
+import * as gem from './gemini.js?v=77';
+import * as vox from './voxcpm.js?v=77';
+import { promptRoteiros, lerRoteiros } from './roteiros.js?v=77';
+import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=77';
+import * as PR from './presets.js?v=77';
+import { valorPorMenos } from './mov.js?v=77';
+import { Preview } from './preview.js?v=77';
+import { renderTimeline, setPlayhead } from './timeline.js?v=77';
+import { makeZip, emPartes } from './zip.js?v=77';
+import { montarProjeto } from './ponte.js?v=77';
+import * as VM from './variacoes.js?v=77';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1345,9 +1345,10 @@ function quemAnalisaTxt() {
   if ($('vidQuem1')) $('vidQuem1').textContent = c ? 'Quem analisa: o Claude.' : aiImages ? 'Quem analisa: o navegador (o Claude está desligado em Vídeos e takes).' : 'Quem analisa: o navegador.';
   $('autoTagTxt').textContent = c ? 'Descrever o que cada take mostra assim que a separação terminar (com o Claude; se ele falhar, no navegador)' : 'Analisar o que cada take mostra assim que a separação terminar (no navegador, sem Claude · ~100 MB na 1ª vez)';
   $('quemClaude').disabled = !aiImages;
-  $('quemNota').textContent = !aiImages ? 'O Claude não está disponível aqui: a análise é feita no navegador. A seleção e a sincronia são sempre feitas pelas regras do estúdio.'
-    : c ? 'O Claude descreve cada take (mais preciso em detalhes como bolso, cós, tecido de perto e quantas peças aparecem). A escolha e a sincronia continuam pelas regras do estúdio.'
-    : 'Tudo no navegador, sem Claude. A seleção e a sincronia são sempre feitas pelas regras do estúdio; ligue o Claude se quiser descrições mais exatas dos takes.';
+  $('quemNota').textContent = !aiImages ? 'Sem IA disponível aqui: a análise é feita no navegador, pelas regras do estúdio.'
+    : c ? 'A IA descreve cada take: mais precisa em bolso, cós, tecido de perto e quantas peças aparecem.'
+    : 'Só a análise rápida do navegador. Para descrições mais exatas, escolha "Com IA".';
+  if (window.__estudioWeb && window.__estudioWeb.iaLocal && $('iaModoBox')) { $('iaModoBox').hidden = !c; $('iaLocalBox').hidden = !c; } // "Qual IA" só importa com IA ligada
 }
 segInit('quemAnalisa', () => {
   quemAnalisaTxt(); save();
@@ -1426,7 +1427,7 @@ async function iaMudou() { // a IA disponível mudou: recalcula o que o estúdio
 if (window.__estudioWeb && window.__estudioWeb.iaLocal) {
   const L = window.__estudioWeb.iaLocal;
   const NOTAS = { claude: 'O Claude analisa; se ele acabar ou falhar, a reserva assume sozinha e os vídeos saem do mesmo jeito.', gratis: 'Sem o Claude: IAs grátis do site (Gemini), depois a IA do seu computador e, por último, a IA do navegador.', local: 'Sem chave e sem instalar nada: a IA roda no próprio navegador (baixa ~2,2 GB na 1ª vez). Com o Ollama aberto (opcional), ele é usado antes, por ser mais preciso.' };
-  $('iaModoBox').hidden = false; $('iaLocalBox').hidden = false; $('iaLocalCmd').textContent = `launchctl setenv OLLAMA_ORIGINS "${L.origem}"`;
+  { const ia = segVal('quemAnalisa') !== 'local'; $('iaModoBox').hidden = !ia; $('iaLocalBox').hidden = !ia; } $('iaLocalCmd').textContent = `launchctl setenv OLLAMA_ORIGINS "${L.origem}"`;
   segSet('iaModo', L.modo()); $('iaModoNota').textContent = NOTAS[L.modo()];
   const testar = async () => {
     $('iaLocalTest').disabled = true; status('iaLocalSt', 'Procurando o Ollama neste computador… (se o navegador perguntar, permita o acesso à rede local)');
@@ -2837,7 +2838,7 @@ async function abrirTimeline(pronto, origem) {
     clearTimeout(TL.relogio); TL.relogio = setTimeout(() => { if (!$('tlEspera').hidden) { $('tlMsg').textContent = 'A timeline está demorando para abrir.'; $('tlSub').textContent = 'Se não abrir, volte ao estúdio e tente de novo. O criativo continua pronto para gravar.'; } }, 25000);
     const cw = fr.contentWindow;
     if (TL.viva && cw && cw.__fluxcut) await cw.__fluxcut.receber();
-    else { TL.viva = true; fr.src = 'timeline/index.html?v=76'; }
+    else { TL.viva = true; fr.src = 'timeline/index.html?v=77'; }
   } catch (e) { console.error(e); $('tlMsg').textContent = 'Não consegui montar a timeline.'; $('tlSub').textContent = (e && e.message) || String(e); }
 }
 $('btnTl5').addEventListener('click', e => abrirTimeline(null, e.currentTarget));
@@ -3894,3 +3895,76 @@ $('vmRes').addEventListener('click', e => { const b = e.target.closest('[data-re
 document.addEventListener('etapas', () => { vmTotal(); try { vmFonteUi(); } catch {} });
 vmCarregarMusicas(); vmTotal(); vmFonteUi();
 window.__vm = { VMS, rodar: vmRodar, renderProntos, revisar: revisarTakesClaude }; // ajuda a testar
+
+// ---------- v77: casca mais enxuta ----------
+// Inspetor em gaveta: com tela estreita (ou nas etapas em que ele só resume), o palco fica com a largura toda
+// e os detalhes abrem pelo botão "Detalhes". Na Seleção e na Sincronia ele continua ao lado a partir de 1280 px.
+const COM_INSP = new Set(['s1', 's2', 's3', 's4', 's5', 's6']);
+function gavetaUi() {
+  const v = document.body.dataset.view, w = innerWidth;
+  const gav = COM_INSP.has(v) && (w < 1280 || (w < 1600 && !['s4', 's5'].includes(v)));
+  document.body.classList.toggle('gaveta', gav);
+  if (!gav) fecharDetalhes();
+}
+function abrirDetalhes() { if (!document.body.classList.contains('gaveta')) return; document.body.classList.add('insp-aberto'); $('btnDetalhes').setAttribute('aria-expanded', 'true'); setTimeout(() => { try { $('inspFecha').focus({ preventScroll: true }); } catch {} }, 30); }
+function fecharDetalhes(volta) { const ab = document.body.classList.contains('insp-aberto'); document.body.classList.remove('insp-aberto'); $('btnDetalhes').setAttribute('aria-expanded', 'false'); if (ab && volta) try { $('btnDetalhes').focus(); } catch {} }
+$('btnDetalhes').addEventListener('click', () => { document.body.classList.contains('insp-aberto') ? fecharDetalhes(true) : abrirDetalhes(); });
+$('inspFecha').addEventListener('click', () => fecharDetalhes(true));
+$('inspVeu').addEventListener('click', () => fecharDetalhes(true));
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.body.classList.contains('insp-aberto')) { e.stopPropagation(); fecharDetalhes(true); } }, true);
+addEventListener('resize', () => { clearTimeout(gavetaUi.t); gavetaUi.t = setTimeout(gavetaUi, 120); });
+new MutationObserver(() => { gavetaUi(); fecharDetalhes(); recolherTextos(); }).observe(document.body, { attributes: true, attributeFilter: ['data-view'] });
+// escolher um take com o clique (Seleção/Sincronia) abre os detalhes dele quando estão na gaveta
+document.addEventListener('click', e => {
+  if (!document.body.classList.contains('gaveta') || !['s4', 's5'].includes(curStep)) return;
+  if (e.target.closest('#selBoard .slot, #tblPlan tr[data-row], #s5 [data-k]')) setTimeout(abrirDetalhes, 0);
+});
+gavetaUi();
+
+// Textos longos (notas e explicações) mostram 2 linhas e um "mais"; só os que têm texto corrido, sem controles dentro.
+const SEL_TXT = 'main .panel p.note, main .panel p.mute, main .panel .card > p.sm, .insp p.note, .insp p.mute';
+function recolherTextos() {
+  for (const el of document.querySelectorAll(SEL_TXT)) {
+    if (el.closest('.sh, .pronto, .gate, #pipe, .hm-hero, dialog') || el.querySelector('button, input, select, textarea, label, ol, ul, a.btn')) continue;
+    if (!el.classList.contains('recolhe')) {
+      if ((el.textContent || '').trim().length < 150) continue;
+      el.classList.add('recolhe');
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'mais'; b.textContent = 'mais';
+      b.addEventListener('click', () => { const solto = el.classList.toggle('solto'); b.textContent = solto ? 'menos' : 'mais'; });
+      el.after(b); el._mais = b;
+      new MutationObserver(() => requestAnimationFrame(() => medirTexto(el))).observe(el, { childList: true, characterData: true, subtree: true });
+    }
+    medirTexto(el);
+  }
+}
+function medirTexto(el) {
+  const b = el._mais; if (!b) return;
+  if (el.classList.contains('solto')) { b.hidden = false; return; }
+  b.hidden = !(el.offsetParent && el.scrollHeight > el.clientHeight + 2);
+}
+requestAnimationFrame(recolherTextos);
+addEventListener('resize', () => { clearTimeout(recolherTextos.t); recolherTextos.t = setTimeout(recolherTextos, 200); });
+
+// Cartão "preparando": uma linha com o andamento; os cartões de cada áudio só com "Detalhes".
+{
+  const tit = $('pipeTit'), linha = tit.parentElement, acoes = document.createElement('div');
+  acoes.className = 'pipe-acoes'; linha.appendChild(acoes);
+  const ver = document.createElement('button'); ver.type = 'button'; ver.className = 'btn sm ghost'; ver.id = 'pipeVer'; ver.textContent = 'Detalhes'; ver.setAttribute('aria-expanded', 'false');
+  acoes.appendChild(ver); acoes.appendChild($('pipeCancel'));
+  ver.addEventListener('click', () => { const ab = $('pipe').classList.toggle('aberto'); ver.textContent = ab ? 'Recolher' : 'Detalhes'; ver.setAttribute('aria-expanded', String(ab)); });
+  new MutationObserver(() => { const t = $('stPipe').textContent || '', ok = $('stPipe').classList.contains('ok') || /^Os \d+ áudios estão transcritos/.test(t); $('pipe').classList.toggle('pronto', ok && $('pipeCancel').textContent !== 'Parar'); })
+    .observe($('pipe'), { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['class'] });
+}
+
+// Doca de cada etapa: ← anterior · como está esta etapa · próxima →
+function docaStatus() {
+  for (const sec of document.querySelectorAll('main > section.panel')) {
+    const sf = sec.querySelector(':scope > .sf'); if (!sf) continue;
+    let st = sf.querySelector('.sf-st');
+    if (!st) { st = document.createElement('span'); st.className = 'sf-st'; st.setAttribute('aria-hidden', 'true'); const nx = sf.querySelector('[data-next]'); if (nx) sf.insertBefore(st, nx); else sf.appendChild(st); }
+    const b = document.querySelector(`.step[data-s=${sec.id}]`); if (!b) { st.textContent = ''; continue; }
+    st.textContent = (b.querySelector('.sum') || {}).textContent || '';
+    st.classList.toggle('av', b.dataset.state === 'warn' || b.dataset.state === 'err' || b.dataset.locked === 'true');
+  }
+}
+document.addEventListener('etapas', docaStatus); docaStatus();
