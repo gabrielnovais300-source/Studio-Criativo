@@ -55,6 +55,7 @@ export default async function handler(req, res) {
     res.status(status).json(corpoErro); return true;
   };
   if (b.testeReserva) { await viaReserva('teste', 503, { erro: 'Nenhuma IA reserva configurada (GEMINI_API_KEY, OPENROUTER_API_KEY, GROQ_API_KEY ou HF_TOKEN).' }); return; }
+  if (b.soGratis) { await viaReserva('escolha', 503, { erro: 'Nenhuma IA grátis configurada no site (GEMINI_API_KEY, OPENROUTER_API_KEY, GROQ_API_KEY ou HF_TOKEN).' }); return; } // a pessoa escolheu não usar o Claude
   if (!temClaude()) { await viaReserva('sem_chave', 503, { erro: 'Falta a variável ANTHROPIC_API_KEY no projeto da Vercel.' }); return; }
   if (!b.teste && (b.semClaude || Date.now() < claudeForaAte) && reservas.length) { await viaReserva('sem_creditos', 402, { codigo: 'sem_creditos', erro: 'O Claude está sem créditos de API.' }); return; }
   let ultimo = null;
