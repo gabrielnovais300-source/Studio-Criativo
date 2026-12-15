@@ -87,3 +87,4 @@ body.gaveta .insp{display:block}
 .pb-auto{font-size:14px;margin-top:2px}
 .pb-auto-st{margin:0;font-size:14px;font-weight:600}
 .pb-auto-st button{margin-left:8px}
+.recolhe.pb:not(.solto){padding-bottom:0;border-bottom:var(--pb) solid transparent}
