@@ -822,20 +822,19 @@ async function prepararLeva() {
       // C1: a narração aberta
       if (!S.plan.some(p => p && !p.faltou)) { etapa(0, 'takes', 'work'); passo(`C1: encaixando os takes…`); evitarTrechos(null, null); await planBest(); }
       S.fotoC1 = { ...vmFoto(), sig }; somarTrechos(usado, S.plan); etapa(0, 'takes', 'done'); prog('pPipe', 1 / n);
+      const ganchos = somarTrechos({ porVideo: {}, shots: [] }, S.plan.filter(p => p && !p.faltou && S.slots[p.slot] && S.slots[p.slot].t0 < GANCHO_S));
       for (let k = 0; k < S.fila.length; k++) {
         const it = S.fila[k], c = k + 1, v = 'C' + (k + 2);
-        if (fotoValida(it.foto)) { somarTrechos(usado, it.foto.plan); continue; }
+        if (fotoValida(it.foto)) { somarTrechos(usado, it.foto.plan); somarTrechos(ganchos, it.foto.plan.filter(p => p && !p.faltou && it.foto.slots[p.slot] && it.foto.slots[p.slot].t0 < GANCHO_S)); continue; }
         if (pipeStop) throw new Error('parado');
         setVersao(v); etapa(c, 'tratada', 'work'); passo(`${v}: lendo e tratando o áudio…`);
         await carregarAudio(it.files, it.nome, it); etapa(c, 'tratada', 'done');
         etapa(c, 'legenda', 'work'); passo(`${v}: ${it.transcrito ? 'montando a legenda' : 'transcrevendo'}…`);
         await alignNow(); it.transcrito = true; etapa(c, 'legenda', 'done');
         if (pipeStop) throw new Error('parado');
-        etapa(c, 'takes', 'work'); passo(`${v}: encaixando os takes (sem os trechos de C1${k ? ' a C' + (k + 1) : ''})…`);
-        evitarTrechos(usado.porVideo, usado.shots); S.plan = []; S.slots = []; await planBest();
-        if (S.plan.some(p => !p || p.faltou)) { evitarTrechos(null, usado.shots); S.plan = []; S.slots = []; await planBest(); } // faltou imagem: libera os trechos (o take usado segue perdendo pontos)
-        evitarTrechos(null, null);
-        it.foto = { ...vmFoto(), sig }; somarTrechos(usado, S.plan); etapa(c, 'takes', 'done'); prog('pPipe', (c + 1) / n); renderFila();
+        etapa(c, 'takes', 'work'); passo(`${v}: encaixando os takes (o corpo igual ao do C1 onde a fala se repete, o gancho com takes próprios)…`);
+        await encaixarComoReferencia(S.fotoC1, ganchos);
+        it.foto = { ...vmFoto(), sig }; somarTrechos(usado, S.plan); somarTrechos(ganchos, S.plan.filter(p => p && !p.faltou && S.slots[p.slot] && S.slots[p.slot].t0 < GANCHO_S)); etapa(c, 'takes', 'done'); prog('pPipe', (c + 1) / n); renderFila();
       }
     } catch (e) { falhou = e && e.message === 'parado' ? 'parado' : (e && e.message || String(e)); }
     finally {
@@ -844,7 +843,7 @@ async function prepararLeva() {
       S.levaRodando = false; prepLeva = null; $('pipeCancel').textContent = 'Fechar'; renderFila(); levaCards();
       if (falhou === 'parado') status('stPipe', 'Parei a preparação. O que já ficou pronto está guardado.', '');
       else if (falhou) status('stPipe', 'A preparação da leva parou: ' + falhou, 'err');
-      else { const m = `Os ${n} áudios estão transcritos e com os takes encaixados (sem trecho repetido entre eles). Indo para a Exportação.`; status('stPipe', m, 'ok'); setTimeout(autoExportar, 600); }
+      else { const m = `Os ${n} áudios estão transcritos e com os takes encaixados (como nos seus criativos: mesmo corpo de imagens onde a fala se repete, gancho diferente em cada um). Indo para a Exportação.`; status('stPipe', m, 'ok'); setTimeout(autoExportar, 600); }
     }
   })();
   return prepLeva;
@@ -890,6 +889,7 @@ async function carregarAudio(f, nome, it = {}) {
   } else await useNarrationFiles(f, nome, !!it.gerada, false, true, it.roteiro || null);
 }
 async function planProximo() {
+  if (S.fotoC1 && S.fotoC1.plan && S.fotoC1.plan.length) { const u0 = usadoAteAqui(); evitarTrechos(null, null); await encaixarComoReferencia(S.fotoC1, null); S.repPor = S.repPor || {}; S.repPor[S.versao] = 0; return; }
   await planBest();
   const u = usadoAteAqui(); S.repPor = S.repPor || {}; S.repPor[S.versao] = 0; if (!S.prontos.length) return;
   const falt = S.plan.filter(p => !p || p.faltou).length;
@@ -3624,8 +3624,12 @@ async function vmCompor(nome, grupo, outros) {
   // aberturas já usadas por esta voz ficam fora dos primeiros segundos (e as de outras vozes, quando der)
   const fechar = (lista) => { for (const x of lista) for (const a of x.abertura || []) { const k = a.k; (excluir[k] = excluir[k] || []).push(a.shot); } };
   fechar(grupo);
+  // áudios diferentes (C1, C2… do mesmo produto) seguem o padrão das referências: o gancho muda (as aberturas dos
+  // outros áudios ficam fora desde o início), o corpo pode repetir os trechos do C1. Vozes do mesmo roteiro, não.
+  const comoRef = vmFonte() === 'arq';
+  if (comoRef && outros.length) fechar(outros.slice(-24));
   for (let t = 0; t < metas.tentativas; t++) {
-    vmPlanejar(grupo, [...extra, ...outros.slice(-12).flatMap(o => o.trechos.map(t => t.shot))], excluir, metas.sobreposicaoMax);
+    vmPlanejar(grupo, [...extra, ...(comoRef ? [] : outros.slice(-12).flatMap(o => o.trechos.map(t => t.shot)))], excluir, metas.sobreposicaoMax);
     const comp = { nome, plan: S.plan, slots: S.slots, trechos: VM.trechos(S.plan), abertura: VM.abertura(S.plan, S.slots, metas.abertura), hash: await vmHashAbertura() };
     const conf = VM.conferir(comp, grupo, outros, metas);
     const nota = conf.problemas.length * 10 + conf.maiorSobreposicao;
@@ -3636,7 +3640,7 @@ async function vmCompor(nome, grupo, outros) {
       if (pb.tipo === 'abertura') for (const a of comp.abertura) (excluir[a.k] = excluir[a.k] || []).push(a.shot);
       else for (const tr of comp.trechos) extra.add(tr.shot);
     }
-    if (t === 0 && outros.length) fechar(outros.slice(-24));
+    if (t === 0 && outros.length && !comoRef) fechar(outros.slice(-24));
   }
   if (S.plan !== melhor.plan) { S.plan = melhor.plan; S.slots = melhor.slots; afterPlan(''); }
   return { ...melhor.comp, conf: melhor.conf, tentativas: melhor.tentativa, excluir };
@@ -4142,3 +4146,60 @@ function travUi() {
 $('travCopiar').addEventListener('click', async () => { const txt = JSON.stringify({ versao: 'v78', navegador: navigator.userAgent, nucleos: navigator.hardwareConcurrency, memoria: navigator.deviceMemory, paradas: travadas() }, null, 1); try { await navigator.clipboard.writeText(txt); toast('Registro copiado.', 'ok'); } catch { toast('Não consegui copiar: selecione o texto e copie.', 'err'); } });
 $('travLimpar').addEventListener('click', () => { try { localStorage.removeItem(TRAV_K); } catch {} travUi(); });
 new MutationObserver(() => { if ($('dlgAtalhos').open) travUi(); }).observe($('dlgAtalhos'), { attributes: true, attributeFilter: ['open'] });
+
+// ---------- v81: C1, C2, C3… do mesmo produto como nos seus criativos ----------
+// Nos criativos de referência, o C1 e o C2 usam o mesmo corpo de imagens (do "feita em…" até o fim), take por take;
+// só o gancho (primeiros 5–8 s) muda de fala e de takes. Aqui: o trecho da fala que se repete do C1 ganha o mesmo
+// take do C1 (continuando o mesmo trecho quando a fala do C1 foi cortada em dois); o gancho evita os takes dos
+// ganchos anteriores; o que não se repete escolhe livre, podendo usar trechos do C1.
+const GANCHO_S = 5;
+const palavrasDe = (t) => String(t || '').split(/\s+/).map(w => stripAccents(w.toLowerCase()).replace(/[^a-z0-9]+/g, '')).filter(Boolean);
+function casarFalas(slotsA, slotsB) { // para cada take de B, o take de A com a mesma fala (ou -1)
+  const A = [], B = [];
+  slotsA.forEach((sl, j) => palavrasDe(sl.fala).forEach(w => A.push({ w, j })));
+  slotsB.forEach((sl, k) => palavrasDe(sl.fala).forEach(w => B.push({ w, k })));
+  const n = A.length, m = B.length; if (!n || !m) return slotsB.map(() => -1);
+  const D = Array.from({ length: n + 1 }, () => new Uint16Array(m + 1)); // LCS palavra a palavra
+  for (let i = n - 1; i >= 0; i--) for (let k = m - 1; k >= 0; k--) D[i][k] = A[i].w === B[k].w ? D[i + 1][k + 1] + 1 : Math.max(D[i + 1][k], D[i][k + 1]);
+  const par = new Int32Array(m).fill(-1); let i = 0, k = 0;
+  while (i < n && k < m) { if (A[i].w === B[k].w) { par[k] = i; i++; k++; } else if (D[i + 1][k] >= D[i][k + 1]) i++; else k++; }
+  return slotsB.map((sl, kk) => {
+    const idx = B.map((b, q) => b.k === kk ? q : -1).filter(q => q >= 0); if (!idx.length) return -1;
+    const casadas = idx.filter(q => par[q] >= 0); if (casadas.length / idx.length < 0.7 || casadas.length < 2) return -1;
+    const conta = {}; casadas.forEach(q => { const j = A[par[q]].j; conta[j] = (conta[j] || 0) + 1; });
+    const [j, c] = Object.entries(conta).sort((a, b) => b[1] - a[1])[0]; return c / casadas.length >= 0.6 ? +j : -1;
+  });
+}
+async function encaixarComoReferencia(foto, ganchos) {
+  // 1) a seleção normal, com o gancho longe dos takes dos ganchos anteriores
+  evitarTrechos(ganchos ? ganchos.porVideo : null, ganchos ? ganchos.shots : null); S.plan = []; S.slots = []; await planBest();
+  if (S.plan.some(p => !p || p.faltou)) { evitarTrechos(null, null); S.plan = []; S.slots = []; await planBest(); }
+  evitarTrechos(null, null);
+  if (!foto || !foto.plan || !foto.slots || !S.slots.length) return 0;
+  // 2) onde a fala se repete do C1 (fora do gancho), o mesmo take do C1
+  const par = casarFalas(foto.slots, S.slots), L = {}, presos = []; let n = 0, ultJ = -1, fimAnt = null;
+  S.slots.forEach((sl, k) => {
+    const j = par[k]; if (j < 0 || sl.t0 < GANCHO_S - 0.05 || foto.slots[j].t0 < GANCHO_S - 0.05) { ultJ = -1; return; }
+    const pp = foto.plan[j]; if (!pp || pp.faltou || pp.brinde) { ultJ = -1; return; }
+    const sv = shotById(pp.shotId); if (!sv) { ultJ = -1; return; }
+    let x = j === ultJ && fimAnt != null ? fimAnt : pp.in; // a mesma fala do C1 cortada em dois: continua o mesmo trecho
+    x = Math.min(Math.max(x, sv.s.start), sv.s.end - sl.dur); if (x < sv.s.start - 1e-3) { ultJ = -1; return; }
+    if (presos.some(q => q.v === sv.v.id && x < q.b - 0.02 && x + sl.dur > q.a + 0.02)) { ultJ = -1; return; } // nunca o mesmo trecho duas vezes no mesmo criativo
+    L[k] = { shotId: sv.s.id, in: +x.toFixed(3), fonte: 'igual ao C1', motivo: `Mesma fala do C1: o mesmo take, como nos seus criativos (o C2 repete o corpo do C1, só o gancho muda).` };
+    presos.push({ v: sv.v.id, a: x, b: x + sl.dur }); n++; ultJ = j; fimAnt = x + sl.dur;
+  });
+  // 3) o resto fica como a seleção escolheu, menos o que bate num trecho preso e o gancho que repetiu um take do
+  // gancho de outro criativo (esses são escolhidos de novo, sem aqueles takes)
+  const doGancho = new Set(ganchos ? ganchos.shots : []), excluir = {};
+  let refaz = 0;
+  S.plan.forEach((p, k) => {
+    if (L[k] || !p || p.faltou) return;
+    if (S.slots[k].t0 < GANCHO_S && doGancho.has(p.shotId)) { excluir[k] = [...doGancho]; refaz++; return; }
+    if (presos.some(q => q.v === p.videoId && p.in < q.b - 0.02 && p.out > q.a + 0.02)) { refaz++; return; }
+    L[k] = { shotId: p.shotId, in: p.in, fonte: p.fonte, motivo: p.motivo, travado: p.travado, confClaude: p.confClaude, motivoRegras: p.motivoRegras };
+  });
+  if (!n && !refaz) return 0;
+  S.plan = planDeterministic(S.slots, S.videos, { locked: L, excluir });
+  afterPlan(`${S.versao}: ${n} takes iguais aos do C1 onde a fala se repete; o gancho e o resto com takes próprios.`);
+  return n;
+}
