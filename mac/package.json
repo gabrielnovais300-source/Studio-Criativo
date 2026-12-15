@@ -1,7 +1,7 @@
 {
   "name": "estudio-de-criativos",
   "productName": "Estúdio de Criativos",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Estúdio de Criativos para Mac: o estúdio numa janela própria, com o VoxCPM rodando no seu Mac para clonar a voz.",
   "main": "main.js",
   "license": "UNLICENSED",
@@ -35,15 +35,13 @@
         {
           "target": "dmg",
           "arch": [
-            "arm64",
-            "x64"
+            "arm64"
           ]
         },
         {
           "target": "zip",
           "arch": [
-            "arm64",
-            "x64"
+            "arm64"
           ]
         }
       ],

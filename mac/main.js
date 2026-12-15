@@ -1,6 +1,6 @@
 // Estúdio de Criativos para Mac: abre o estúdio numa janela própria e sobe o servidor local do VoxCPM (se estiver
 // instalado) para clonar a voz sem servidor externo. As chaves (Claude, ElevenLabs, Gemini) continuam no site.
-const { app, BrowserWindow, dialog, shell, Menu } = require('electron');
+const { app, BrowserWindow, dialog, shell, Menu, powerSaveBlocker, ipcMain } = require('electron');
 const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
@@ -8,6 +8,18 @@ const http = require('http');
 const montarMenu = require('./menu.js');
 
 const SITE = process.env.ESTUDIO_URL || 'https://studio-criativo-zeta.vercel.app/app';
+
+// ---- desempenho (Apple Silicon, ex.: MacBook Air M4 16 GB) ----
+// a geração continua no mesmo ritmo com a janela atrás de outra ou minimizada (o Chrome desacelera abas escondidas)
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch('disable-background-timer-throttling');
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+// mais memória para o JavaScript da página (vídeos longos, 24 criativos na mesma sessão): 8 GB dos 16
+app.commandLine.appendSwitch('js-flags', '--max-old-space-size=8192');
+// placa de vídeo do Mac para tudo: WebGPU (Whisper Turbo, IA do navegador), decodificação e desenho dos quadros
+app.commandLine.appendSwitch('ignore-gpu-blocklist');
+app.commandLine.appendSwitch('enable-gpu-rasterization');
+app.commandLine.appendSwitch('enable-zero-copy');
 // arquivos que rodam fora do app (python e shell não leem de dentro do app.asar)
 const FORA = __dirname.replace(/app\.asar(?=[\\/]|$)/, 'app.asar.unpacked');
 const LOCAL = path.join(__dirname, '..', 'index.html');
@@ -24,14 +36,22 @@ function janela() {
   win = new BrowserWindow({
     width: 1440, height: 920, minWidth: 980, minHeight: 640, title: 'Estúdio de Criativos', titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 26, y: 42 },
     backgroundColor: '#f7f7f5',
-    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: false, nodeIntegration: false },
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, sandbox: false, nodeIntegration: false, backgroundThrottling: false, spellcheck: false },
   });
+  // página ocupada demais por um instante (vídeo grande): espera em silêncio, sem a janela "a página não responde"
+  win.on('unresponsive', () => { console.warn('o estúdio está ocupado; esperando'); });
   win.webContents.on('did-finish-load', () => { win.webContents.insertCSS(CSS_APP).catch(() => {}); });
   win.loadURL(SITE);
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
   win.on('closed', () => { win = null; });
 }
 function recarregar() { if (win) win.webContents.reload(); }
+// enquanto o estúdio transcreve, analisa ou gera os vídeos, o Mac não põe o app para dormir (App Nap) nem desacelera
+let bloqueio = null;
+ipcMain.on('ocupado', (_e, v) => {
+  if (v && bloqueio == null) bloqueio = powerSaveBlocker.start('prevent-app-suspension');
+  else if (!v && bloqueio != null) { try { powerSaveBlocker.stop(bloqueio); } catch {} bloqueio = null; }
+});
 function abrirSite() { if (win) win.loadURL(SITE); }
 function abrirLocal() { if (win && fs.existsSync(LOCAL)) win.loadFile(LOCAL); else dialog.showMessageBox({ message: 'A versão local não está nesta cópia do app. Use o site.' }); }
 

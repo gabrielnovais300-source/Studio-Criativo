@@ -5,16 +5,9 @@ O app abre o estúdio numa janela própria (mesmo site, mesmas chaves) e sobe no
 
 ## Instalar o app (uma vez)
 
-Precisa do Node.js (https://nodejs.org, versão LTS). No Terminal:
-
-```bash
-cd mac
-npm install
-npm run dist        # gera dist/Estudio de Criativos-1.0.0-arm64.dmg (e o .zip)
-```
-
-Abra o .dmg e arraste o app para Aplicativos. O arquivo se chama `Estudio de Criativos.app`, sem acento: o
-Electron acha os processos auxiliares pelo nome do app, e com acento ele fechava logo ao abrir.
+Baixe `Estudio de Criativos para Mac - Apple Silicon v4.zip` (feito para M1–M4, como o MacBook Air M4 16 GB),
+dê dois cliques para descompactar e arraste `Estudio de Criativos.app` para Aplicativos. O nome não tem acento de
+propósito: o Electron acha os processos auxiliares pelo nome do app, e com acento ele fechava logo ao abrir.
 
 Como o app não é assinado pela Apple, o macOS diz que ele está "danificado". Rode uma vez no Terminal
 (troque `/Applications` por `~/Downloads` se ele ainda estiver em Downloads):
@@ -23,9 +16,20 @@ Como o app não é assinado pela Apple, o macOS diz que ele está "danificado". 
 xattr -cr "/Applications/Estudio de Criativos.app" && codesign --force --deep --sign - "/Applications/Estudio de Criativos.app" && echo PRONTO
 ```
 
-A janela não tem barra de título: arraste pela barra do topo do estúdio (os três botões coloridos ficam à esquerda dela).
+Para gerar o app a partir do código (precisa do Node.js LTS): `cd mac && npm install && npm run dist`
+(sai em `dist/`, .dmg e .zip arm64). Para testar sem gerar: `npm start`.
 
-Para testar sem gerar o .dmg: `npm start`.
+## O que o app faz de diferente do site no Chrome
+
+- A geração segue no mesmo ritmo com a janela atrás de outra ou minimizada (o Chrome desacelera abas escondidas).
+- Enquanto o estúdio transcreve, analisa ou gera, o Mac não põe o app para dormir (App Nap).
+- Até 8 GB de memória para a página (vídeos longos, 24 criativos na mesma sessão) — metade dos 16 GB do M4.
+- Placa de vídeo do Mac para tudo: o Whisper Turbo e a IA do navegador rodam em WebGPU (Metal).
+- O Whisper e a leitura dos quadros dos vídeos se revezam na placa de vídeo, então a janela não trava ao transcrever
+  e separar os takes.
+- Clona a voz no próprio Mac com o VoxCPM (abaixo), sem créditos.
+
+A janela não tem barra de título: arraste pela barra do topo do estúdio (os três botões coloridos ficam à esquerda dela).
 
 ## VoxCPM no Mac (clonar a voz)
 
