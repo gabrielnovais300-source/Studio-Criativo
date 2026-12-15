@@ -10,7 +10,7 @@
 <link rel="stylesheet" href="css/app.css?v=82">
 <link rel="stylesheet" href="css/hud.css?v=82">
 <link rel="stylesheet" href="css/casa.css?v=82">
-<link rel="stylesheet" href="css/v77.css?v=82">
+<link rel="stylesheet" href="css/v77.css?v=84">
 <script>{let t=null;try{t=localStorage.getItem('estudio-tema')}catch{}document.documentElement.dataset.theme=t==='dark'?'dark':'light'}</script>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -173,6 +173,10 @@
             <label class="f1 mw300">Nome do brinde <input id="brindeNome" placeholder="ex.: relógio tático e óculos de sol" autocomplete="off"></label>
             <div class="f1">Onde o brinde entra <div class="seg sm" id="brindeOnde" role="group"><button data-v="auto" aria-pressed="true">Automático</button><button data-v="manual" aria-pressed="false">Eu escolho os takes</button></div></div>
           </div>
+          <label class="brinde-frase mt8">O brinde entra quando a fala disser <span class="mute">· opcional</span>
+            <input id="brindeFrase" list="brindeFrasesSug" placeholder="ex.: e ainda leva um relógio tático" autocomplete="off">
+            <small class="mute">O take do brinde começa exatamente na 1ª palavra desta frase. Com vários roteiros, separe uma frase de cada com ";": vale a que aparecer em cada áudio. Se não aparecer, fica o automático.</small></label>
+          <datalist id="brindeFrasesSug"></datalist>
           <label class="drop slim mt8" id="dropBrinde"><input type="file" id="brindeFiles" accept="video/*,.mp4,.mov,.webm,.m4v" multiple>
             <b id="brindeDropTxt">Solte os vídeos do brinde aqui ou clique para escolher</b><small>Ficam num grupo à parte: só entram quando a fala cita o brinde ou, se a fala não cita, perto do fim, antes do CTA. Nunca no meio das falas do produto.</small></label>
           <div class="prog"><i id="pBrinde"></i></div><div class="status" id="stBrinde" role="status"></div>
@@ -722,7 +726,7 @@
 </div>
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="anuncio" class="sr" aria-live="polite"></div>
-<script src="js/web.js?v=83"></script>
-<script type="module" src="js/main.js?v=83"></script>
+<script src="js/web.js?v=84"></script>
+<script type="module" src="js/main.js?v=84"></script>
 </body>
 </html>
