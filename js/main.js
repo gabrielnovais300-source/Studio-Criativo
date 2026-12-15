@@ -1,30 +1,30 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=82';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=82';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=82';
-import { Montagem, ligarFora } from './podcast-ui.js?v=82';
-import * as PM from './podcast.js?v=82';
-import { toMono, resample } from './audio.js?v=82';
-import * as asr from './asr.js?v=82';
-import * as ui from './ui.js?v=82';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=82';
-import { marcarTextos } from './textos.js?v=82';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=84';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=82';
-import { analisarComQwen, responderNavegador, temWebGPU } from './qwen.js?v=82';
-import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=84';
-import * as el from './eleven.js?v=82';
-import * as gem from './gemini.js?v=82';
-import * as vox from './voxcpm.js?v=82';
-import { promptRoteiros, lerRoteiros } from './roteiros.js?v=82';
-import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=82';
-import * as PR from './presets.js?v=82';
-import { valorPorMenos } from './mov.js?v=82';
-import { Preview } from './preview.js?v=82';
-import { renderTimeline, setPlayhead } from './timeline.js?v=82';
-import { makeZip, emPartes } from './zip.js?v=82';
-import { montarProjeto } from './ponte.js?v=82';
-import * as VM from './variacoes.js?v=82';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=85';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=85';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=85';
+import { Montagem, ligarFora } from './podcast-ui.js?v=85';
+import * as PM from './podcast.js?v=85';
+import { toMono, resample } from './audio.js?v=85';
+import * as asr from './asr.js?v=85';
+import * as ui from './ui.js?v=85';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=85';
+import { marcarTextos } from './textos.js?v=85';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=85';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=85';
+import { analisarComQwen, responderNavegador, temWebGPU } from './qwen.js?v=85';
+import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=85';
+import * as el from './eleven.js?v=85';
+import * as gem from './gemini.js?v=85';
+import * as vox from './voxcpm.js?v=85';
+import { promptRoteiros, lerRoteiros } from './roteiros.js?v=85';
+import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=85';
+import * as PR from './presets.js?v=85';
+import { valorPorMenos } from './mov.js?v=85';
+import { Preview } from './preview.js?v=85';
+import { renderTimeline, setPlayhead } from './timeline.js?v=85';
+import { makeZip, emPartes } from './zip.js?v=85';
+import { montarProjeto } from './ponte.js?v=85';
+import * as VM from './variacoes.js?v=85';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -132,7 +132,7 @@ const FIELDS = ['produto', 'roteiro', 'rtBrief', 'gTag', 'maxChars', 'advMs', 'p
 const manual = new Set(); // ajustes que a pessoa fez à mão (não sobrescrevo)
 function save() {
   try {
-    const o = { migr10: true, migr31: true, migr36: true, migr40: true, migr57: true, migr70: true, migr73: true, migr75: true, fadeTakes: $('fadeTakes').checked, tratarVoz: $('tratarVoz').checked, brinde: S.brinde ? { tem: S.brinde.tem, nome: S.brinde.nome, modo: S.brinde.modo, frase: S.brinde.frase || '' } : null, tirarPausas: $('tirarPausas').checked, usarQwen: $('usarQwen').checked, pedacos: $('pedacos').checked, roteiros: S.roteiros || [], rotExtras: S.rotExtras || [], rotVozes: S.rotVozes || [], gSexo: S.gSexo || 'F', legModo: S.legModo, blocosColados: S.legModo === 'colar' ? $('blocos').value : '', publico: S.publico, publicoManual: !!S.publicoManual, versao: S.versao, legenda: segVal('legenda'), paleta: segVal('paleta'), quemAnalisa: segVal('quemAnalisa'), enquadrar: segVal('enquadrar'), cortarSil: $('cortarSil').checked, modeloAsr: $('modeloAsr').value, motorVoz: S.motorVoz || 'gemini', gVoz: $('gVoz') ? $('gVoz').value : '', gModelo: $('gModelo') ? $('gModelo').value : '', gEstilo: $('gEstilo') ? $('gEstilo').value : '', compactar: $('compactar').checked, cta: $('cta').checked, descOn: $('descOn').checked, moldura: $('moldura').checked, autoTag: $('autoTag').checked, voz: $('voz').value, tab: narrTab, manual: [...manual], lastGen: S.lastGen };
+    const o = { migr10: true, migr31: true, migr36: true, migr40: true, migr57: true, migr70: true, migr73: true, migr75: true, fadeTakes: $('fadeTakes').checked, tirarLeg: segVal('tirarLeg'), tratarVoz: $('tratarVoz').checked, brinde: S.brinde ? { tem: S.brinde.tem, nome: S.brinde.nome, modo: S.brinde.modo, frase: S.brinde.frase || '' } : null, tirarPausas: $('tirarPausas').checked, usarQwen: $('usarQwen').checked, pedacos: $('pedacos').checked, roteiros: S.roteiros || [], rotExtras: S.rotExtras || [], rotVozes: S.rotVozes || [], gSexo: S.gSexo || 'F', legModo: S.legModo, blocosColados: S.legModo === 'colar' ? $('blocos').value : '', publico: S.publico, publicoManual: !!S.publicoManual, versao: S.versao, legenda: segVal('legenda'), paleta: segVal('paleta'), quemAnalisa: segVal('quemAnalisa'), enquadrar: segVal('enquadrar'), cortarSil: $('cortarSil').checked, modeloAsr: $('modeloAsr').value, motorVoz: S.motorVoz || 'gemini', gVoz: $('gVoz') ? $('gVoz').value : '', gModelo: $('gModelo') ? $('gModelo').value : '', gEstilo: $('gEstilo') ? $('gEstilo').value : '', compactar: $('compactar').checked, cta: $('cta').checked, descOn: $('descOn').checked, moldura: $('moldura').checked, autoTag: $('autoTag').checked, voz: $('voz').value, tab: narrTab, manual: [...manual], lastGen: S.lastGen };
     for (const f of FIELDS) o[f] = $(f).value;
     localStorage.setItem('estudio-v3', JSON.stringify(o));
   } catch {}
@@ -238,6 +238,9 @@ segInit('legenda', v => { manual.add('legenda'); segSet('legendaSync', v); sched
 segInit('legendaSync', v => { manual.add('legenda'); segSet('legenda', v); schedulePreview(); save(); });
 segInit('paleta', () => { manual.add('paleta'); schedulePreview(); save(); });
 segInit('enquadrar', () => { schedulePreview(); save(); });
+// v85: legenda queimada no vídeo bruto — reconstruir o fundo atrás das letras (padrão) ou cobrir com a cor ao redor
+const tirarLegAplicar = () => { try { localStorage.setItem('estudio-legenda-cor', segVal('tirarLeg') === 'cor' ? '1' : '0'); } catch {} };
+segInit('tirarLeg', () => { tirarLegAplicar(); schedulePreview(); save(); });
 
 // ---------- 1) narração ----------
 let narrTab = 'up';
@@ -2881,7 +2884,7 @@ async function abrirTimeline(pronto, origem) {
     clearTimeout(TL.relogio); TL.relogio = setTimeout(() => { if (!$('tlEspera').hidden) { $('tlMsg').textContent = 'A timeline está demorando para abrir.'; $('tlSub').textContent = 'Se não abrir, volte ao estúdio e tente de novo. O criativo continua pronto para gravar.'; } }, 25000);
     const cw = fr.contentWindow;
     if (TL.viva && cw && cw.__fluxcut) await cw.__fluxcut.receber();
-    else { TL.viva = true; fr.src = 'timeline/index.html?v=82'; }
+    else { TL.viva = true; fr.src = 'timeline/index.html?v=85'; }
   } catch (e) { console.error(e); $('tlMsg').textContent = 'Não consegui montar a timeline.'; $('tlSub').textContent = (e && e.message) || String(e); }
 }
 $('btnTl5').addEventListener('click', e => abrirTimeline(null, e.currentTarget));
@@ -3164,6 +3167,7 @@ function chipsResumo() {
   S.publicoManual = !!o?.publicoManual; setPublico(o?.publico === 'H' ? 'H' : 'M'); setVersao('C1'); setLegModo(o?.legModo || 'transcrever');
   if (o?.legenda && manual.has('legenda')) segSet('legenda', o.legenda); if (o?.paleta) segSet('paleta', o.paleta); if (o?.quemAnalisa) segSet('quemAnalisa', o.migr57 ? o.quemAnalisa : 'claude'); // o Claude analisa os takes por padrão
   segSet('enquadrar', o?.migr70 && o.enquadrar ? o.enquadrar : 'inteiro'); // padrão: imagem inteira (texto do vídeo cru camuflado)
+  segSet('tirarLeg', o && o.tirarLeg === 'cor' ? 'cor' : 'textura'); tirarLegAplicar();
   setModoAudio(o?.cortarSil ? 'takes' : 'pronto');
   // dentro do Claude a página não baixa modelos de fora: o Turbo só roda no site (Vercel)
   if (!window.__estudioWeb) { for (const v of ['turbo', 'large-v3']) { const op = $('modeloAsr').querySelector(`option[value="${v}"]`); op.disabled = true; op.textContent += ' · só no site (Vercel)'; } }
