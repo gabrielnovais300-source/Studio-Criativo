@@ -1,7 +1,7 @@
 // Lado da página: conversa com o worker de transcrição.
-import { resample, speechRegions } from './audio.js?v=82';
-import { alignBlocks } from './align.js?v=82';
-import { usandoGpu, revezar } from './vez.js?v=82';
+import { resample, speechRegions } from './audio.js?v=85';
+import { alignBlocks } from './align.js?v=85';
+import { usandoGpu, revezar } from './vez.js?v=85';
 
 let worker = null, seq = 0;
 const pending = new Map();
@@ -9,7 +9,7 @@ let progressCb = () => {};
 
 function getWorker() {
   if (worker) return worker;
-  worker = new Worker(new URL('./asr-worker.js?v=82', import.meta.url), { type: 'module' });
+  worker = new Worker(new URL('./asr-worker.js?v=85', import.meta.url), { type: 'module' });
   worker.onmessage = (e) => {
     const m = e.data;
     if (m.type === 'progress') { progressCb(m); return; }
