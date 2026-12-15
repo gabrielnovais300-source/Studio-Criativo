@@ -1,6 +1,7 @@
 // Lado da página: conversa com o worker de transcrição.
-import { resample, speechRegions } from './audio.js?v=78';
-import { alignBlocks } from './align.js?v=78';
+import { resample, speechRegions } from './audio.js?v=82';
+import { alignBlocks } from './align.js?v=82';
+import { usandoGpu, revezar } from './vez.js?v=82';
 
 let worker = null, seq = 0;
 const pending = new Map();
@@ -8,7 +9,7 @@ let progressCb = () => {};
 
 function getWorker() {
   if (worker) return worker;
-  worker = new Worker(new URL('./asr-worker.js?v=78', import.meta.url), { type: 'module' });
+  worker = new Worker(new URL('./asr-worker.js?v=82', import.meta.url), { type: 'module' });
   worker.onmessage = (e) => {
     const m = e.data;
     if (m.type === 'progress') { progressCb(m); return; }
@@ -56,8 +57,9 @@ async function callSeguro(msg) {
 }
 function call(msg, transfer) {
   if (msg.cmd === 'load' || msg.cmd === 'transcribe' || msg.cmd === 'align') msg = { modelo: modeloLocal(), host: hfHost(), ...msg };
-  const id = ++seq;
-  return new Promise((resolve, reject) => { pending.set(id, { resolve, reject }); getWorker().postMessage({ ...msg, id }, transfer || []); });
+  const vai = () => { const id = ++seq; return new Promise((resolve, reject) => { pending.set(id, { resolve, reject }); getWorker().postMessage({ ...msg, id }, transfer || []); }); };
+  // com o Turbo na placa de vídeo, cada pedaço de áudio espera a vez (sem disputar a placa com a leitura de quadros)
+  return msg.modelo && revezar(msg.modelo) ? usandoGpu(vai) : vai();
 }
 
 export function onProgress(cb) { progressCb = cb; }

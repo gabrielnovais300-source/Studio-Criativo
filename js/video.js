@@ -2,8 +2,9 @@
 // contínuos ("shots") e guarda miniaturas. Equivale ao "detect_dry_cuts" do programa Python,
 // mas sem PySceneDetect/YOLO e marcando os trechos instáveis (transições, borrões) para nunca usar.
 
-import { SW, SH, BW, BH, THUMB_W, THUMB_H, coverRect, blockMeans, amostra } from './quadro.js?v=78';
-import { detectarTextos, PASSO } from './textos.js?v=78';
+import { SW, SH, BW, BH, THUMB_W, THUMB_H, coverRect, blockMeans, amostra } from './quadro.js?v=82';
+import { lendoQuadros } from './vez.js?v=82';
+import { detectarTextos, PASSO } from './textos.js?v=82';
 // os quadros vão para o detector de texto em segundo plano (não seguram a separação do próximo vídeo)
 function textosDe(ocr) {
   if (!ocr || !ocr.length) return null;
@@ -62,10 +63,10 @@ async function sampleByPlayback(v, onProgress, rate = 2) {
   const small = document.createElement('canvas'); small.width = SW; small.height = SH;
   const sctx = small.getContext('2d', { willReadFrequently: true });
   const th = document.createElement('canvas'); th.width = THUMB_W; th.height = THUMB_H;
-  const tctx = th.getContext('2d');
+  const tctx = th.getContext('2d', { willReadFrequently: true });
   const samples = []; const thumbs = []; let nextThumb = 0;
   // 1 quadro por segundo, maior, para o detector de texto queimado
-  const oc = document.createElement('canvas'); oc.width = 320; oc.height = 576; const octx = oc.getContext('2d');
+  const oc = document.createElement('canvas'); oc.width = 320; oc.height = 576; const octx = oc.getContext('2d', { willReadFrequently: true });
   const ocrP = []; let nextOcr = 0;
   const dur = v.duration;
   await seek(v, 0);
@@ -308,7 +309,7 @@ export async function detectOverlay(thumbs) {
 let QW = null, qseq = 0; const qpend = new Map();
 function quadrosWorker() {
   if (QW) return QW;
-  QW = new Worker(new URL('./quadros-worker.js?v=78', import.meta.url), { type: 'module' });
+  QW = new Worker(new URL('./quadros-worker.js?v=82', import.meta.url), { type: 'module' });
   QW.onmessage = (e) => { const m = e.data, p = qpend.get(m.id); if (!p) return; if ('prog' in m) { p.onProg && p.onProg(m.prog); return; } qpend.delete(m.id); m.ok ? p.res(m.r) : p.rej(Object.assign(new Error(m.err), { naoSuporta: m.naoSuporta })); };
   QW.onerror = (e) => { for (const p of qpend.values()) p.rej(Object.assign(new Error(e.message || 'worker'), { naoSuporta: true })); qpend.clear(); QW = null; };
   return QW;
@@ -338,7 +339,7 @@ export async function analyzeVideo(file, onProgress) {
   const v = await openVideo(file);
   try {
     const dur = v.duration;
-    const { samples, thumbs, ocr } = await sampleByPlayback(v, onProgress);
+    const { samples, thumbs, ocr } = await lendoQuadros(() => sampleByPlayback(v, onProgress));
     if (samples.length < 5) throw new Error('Não consegui ler os quadros deste vídeo.');
     ultimas = samples;
     const { cuts, unstable, shots, rejeitados } = detectShots(samples, dur);
@@ -365,9 +366,15 @@ async function lerQuadro(L, q) {
   try {
     if (L.vid !== q.vid.id || !L.el) { fecharLeitor(L); L.vid = q.vid.id; L.el = await openVideo(q.vid.file); }
     const v = L.el; await seek(v, Math.max(0, Math.min(q.t, (v.duration || q.t) - 0.05)));
-    const c = document.createElement('canvas'); c.width = q.W; c.height = q.H; const x = c.getContext('2d');
-    const [dx, dy, dw, dh] = coverRect(v.videoWidth, v.videoHeight, q.W, q.H); x.drawImage(v, dx, dy, dw, dh);
-    return c.toDataURL('image/jpeg', 0.86);
+    // o quadro sai da placa de vídeo sem segurar a página (createImageBitmap é assíncrono) e o JPEG é feito num
+    // canvas na memória comum; na vez da leitura, a transcrição na placa espera (ver vez.js)
+    return await lendoQuadros(async () => {
+      const [dx, dy, dw, dh] = coverRect(v.videoWidth, v.videoHeight, q.W, q.H);
+      const c = document.createElement('canvas'); c.width = q.W; c.height = q.H; const x = c.getContext('2d', { willReadFrequently: true });
+      let bmp = null; try { bmp = await createImageBitmap(v); } catch {}
+      x.drawImage(bmp || v, dx, dy, dw, dh); if (bmp) bmp.close();
+      return c.toDataURL('image/jpeg', 0.86);
+    });
   } catch { fecharLeitor(L); return thumbAt(q.vid, q.t); }
 }
 function fecharLeitor(L) { if (L.el) { try { L.el.pause(); URL.revokeObjectURL(L.el.src); L.el.remove(); } catch {} } L.el = null; L.vid = null; }
@@ -410,7 +417,7 @@ export async function contactSheet(cells, { cols = 6, label = s => s.id, fw = 96
   const cw = fw * 2 + pad * 3, ch = fh + lab + pad * 2;
   const rows = Math.ceil(cells.length / cols);
   const c = document.createElement('canvas'); c.width = cols * cw; c.height = rows * ch;
-  const g = c.getContext('2d');
+  const g = c.getContext('2d', { willReadFrequently: true }); // folha na memória comum: exportar não espera a placa de vídeo
   g.fillStyle = '#111'; g.fillRect(0, 0, c.width, c.height);
   const load = (url) => new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = url; });
   for (let i = 0; i < cells.length; i++) {

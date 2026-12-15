@@ -1,30 +1,30 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=78';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=78';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=78';
-import { Montagem, ligarFora } from './podcast-ui.js?v=78';
-import * as PM from './podcast.js?v=78';
-import { toMono, resample } from './audio.js?v=78';
-import * as asr from './asr.js?v=78';
-import * as ui from './ui.js?v=78';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=78';
-import { marcarTextos } from './textos.js?v=78';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=80';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=78';
-import { analisarComQwen, responderNavegador, temWebGPU } from './qwen.js?v=78';
-import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=80';
-import * as el from './eleven.js?v=78';
-import * as gem from './gemini.js?v=78';
-import * as vox from './voxcpm.js?v=78';
-import { promptRoteiros, lerRoteiros } from './roteiros.js?v=78';
-import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=78';
-import * as PR from './presets.js?v=78';
-import { valorPorMenos } from './mov.js?v=78';
-import { Preview } from './preview.js?v=78';
-import { renderTimeline, setPlayhead } from './timeline.js?v=78';
-import { makeZip, emPartes } from './zip.js?v=78';
-import { montarProjeto } from './ponte.js?v=78';
-import * as VM from './variacoes.js?v=78';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=82';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=82';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=82';
+import { Montagem, ligarFora } from './podcast-ui.js?v=82';
+import * as PM from './podcast.js?v=82';
+import { toMono, resample } from './audio.js?v=82';
+import * as asr from './asr.js?v=82';
+import * as ui from './ui.js?v=82';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=82';
+import { marcarTextos } from './textos.js?v=82';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=82';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=82';
+import { analisarComQwen, responderNavegador, temWebGPU } from './qwen.js?v=82';
+import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=82';
+import * as el from './eleven.js?v=82';
+import * as gem from './gemini.js?v=82';
+import * as vox from './voxcpm.js?v=82';
+import { promptRoteiros, lerRoteiros } from './roteiros.js?v=82';
+import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=82';
+import * as PR from './presets.js?v=82';
+import { valorPorMenos } from './mov.js?v=82';
+import { Preview } from './preview.js?v=82';
+import { renderTimeline, setPlayhead } from './timeline.js?v=82';
+import { makeZip, emPartes } from './zip.js?v=82';
+import { montarProjeto } from './ponte.js?v=82';
+import * as VM from './variacoes.js?v=82';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -2846,7 +2846,7 @@ async function abrirTimeline(pronto, origem) {
     clearTimeout(TL.relogio); TL.relogio = setTimeout(() => { if (!$('tlEspera').hidden) { $('tlMsg').textContent = 'A timeline está demorando para abrir.'; $('tlSub').textContent = 'Se não abrir, volte ao estúdio e tente de novo. O criativo continua pronto para gravar.'; } }, 25000);
     const cw = fr.contentWindow;
     if (TL.viva && cw && cw.__fluxcut) await cw.__fluxcut.receber();
-    else { TL.viva = true; fr.src = 'timeline/index.html?v=78'; }
+    else { TL.viva = true; fr.src = 'timeline/index.html?v=82'; }
   } catch (e) { console.error(e); $('tlMsg').textContent = 'Não consegui montar a timeline.'; $('tlSub').textContent = (e && e.message) || String(e); }
 }
 $('btnTl5').addEventListener('click', e => abrirTimeline(null, e.currentTarget));
@@ -4202,4 +4202,14 @@ async function encaixarComoReferencia(foto, ganchos) {
   S.plan = planDeterministic(S.slots, S.videos, { locked: L, excluir });
   afterPlan(`${S.versao}: ${n} takes iguais aos do C1 onde a fala se repete; o gancho e o resto com takes próprios.`);
   return n;
+}
+
+// ---------- v82: app do Mac ----------
+// avisa o app quando o estúdio está trabalhando (transcrevendo, analisando, gerando): o Mac não põe o app para dormir
+if (window.__estudioApp && window.__estudioApp.ocupado) {
+  let antes = false;
+  setInterval(() => {
+    let agora = false; try { agora = !!(VMS.rodando || S.levaRodando || pipeRunning || alignBusy || anaBusy || descrevendo || gravandoAgora); } catch {}
+    if (agora !== antes) { antes = agora; try { window.__estudioApp.ocupado(agora); } catch {} }
+  }, 2000);
 }
