@@ -3943,6 +3943,7 @@ function recolherTextos() {
     if (!el.classList.contains('recolhe')) {
       if ((el.textContent || '').trim().length < 150) continue;
       el.classList.add('recolhe');
+      { const cs = getComputedStyle(el); if (parseFloat(cs.paddingBottom) > 0 && parseFloat(cs.borderBottomWidth) === 0) { el.style.setProperty('--pb', cs.paddingBottom); el.classList.add('pb'); } } // a 3ª linha não aparece no respiro de baixo
       const b = document.createElement('button'); b.type = 'button'; b.className = 'mais'; b.textContent = 'mais';
       b.addEventListener('click', () => { const solto = el.classList.toggle('solto'); b.textContent = solto ? 'menos' : 'mais'; });
       el.after(b); el._mais = b;
