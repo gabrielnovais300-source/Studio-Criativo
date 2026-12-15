@@ -36,6 +36,7 @@ const IA_USO = { claude: 0, reserva: {} }; S.ia = null; // quem analisou: o Clau
 const modoIA = () => { try { return window.__estudioWeb && window.__estudioWeb.iaLocal ? window.__estudioWeb.iaLocal.modo() : 'claude'; } catch { return 'claude'; } };
 const quemIA = () => modoIA() === 'local' ? 'A IA grátis do computador' : modoIA() === 'gratis' ? `A IA grátis${S.ia && S.ia.reserva ? ` (${S.ia.reserva.provedor})` : ''}` : S.ia && S.ia.reserva ? `A IA reserva (${S.ia.reserva.provedor})` : 'O Claude';
 const quemia = () => quemIA().replace(/^A /, 'a ').replace(/^O /, 'o ');
+const iaMin = () => { const q = quemIA(); return q.charAt(0).toLowerCase() + q.slice(1); }; // "o Claude", "a IA grátis"
 globalThis.__nomeIA = quemIA; // js/ai.js usa nas mensagens de andamento
 // IA que monta e revisa os vídeos gerados: segue a escolha da análise até a pessoa mudar na Exportação
 const GER_K = 'estudio-ia-gerar';
@@ -697,7 +698,7 @@ function renderFila() {
   if (!S.narrGerada) $('narrDropTxt').textContent = `${n} áudios enviados · trocar`;
   $('filaLista').innerHTML = [`<li><b>C1</b><span>${esc(S.narrOrigem || 'narração aberta')}</span><em class="mute sm">aberta agora</em></li>`]
     .concat(S.fila.map((it, k) => `<li><b>C${k + 2}</b><span>${esc(it.nome)}${fotoValida(it.foto) ? ' <small class="mute">· transcrito e com os takes encaixados</small>' : it.transcrito ? ' <small class="mute">· transcrito</small>' : ''}</span><button class="btn sm" type="button" data-fila="${k}" aria-label="Tirar o C${k + 2} da leva">Tirar</button></li>`)).join('');
-  status('stNarr2', `Cada áudio é transcrito assim que chega e ganha os próprios takes quando os vídeos estiverem separados. "Gerar os criativos" grava os ${n}.`, 'ok');
+  status('stNarr2', `O C1 é transcrito agora; os outros ${n - 1 > 1 ? `${n - 1} áudios são transcritos` : 'áudio é transcrito'} na geração, um por um, depois que os vídeos do anterior ficam prontos (assim o navegador não pesa). "Gerar os vídeos" grava os ${n}.`, 'ok');
   levaCards();
 }
 $('filaLista').addEventListener('click', e => { const b = e.target.closest('[data-fila]'); if (!b || pipeRunning) return; S.fila.splice(+b.dataset.fila, 1); setFila(S.fila); });
@@ -734,19 +735,20 @@ function encaixarAuto() {
   encaixeT = setTimeout(async () => {
     try { if (VMS.rodando) return; } catch {}
     levaCards();
-    if (S.fila.length && !S.prontos.length && !cortarSil() && S.versao === 'C1') { prepararLeva().catch(e => console.warn('leva', e)); return; }
+    // v83: com vários áudios, nada de transcrever o C2, C3… antes de gerar (nem em segundo plano): o C1 fica pronto e
+    // já vai para a Exportação; na geração, cada áudio é transcrito e montado na vez dele, um por um
     if (pipeRunning || S.levaRodando || alignBusy || anaBusy || descrevendo || gravandoAgora) return;
     if (!S.narration || !S.blocks.length || S.plan.length || !S.videos.length || !S.videos.every(v => v.shots && v.shots.length)) return;
     try {
       await planBest();
       const n = S.plan.filter(p => p && !p.faltou).length;
-      if (n && !S.fila.length && !S.prontos.length) autoExportar();
+      if (n && !S.prontos.length) autoExportar();
       else if (n) toast(`Takes encaixados nesta narração: ${n} cortes. Confira na Sincronia.`, 'ok');
     } catch (e) { console.warn('encaixe automático', e); }
   }, 350);
 }
-// os outros áudios da leva (C2, C3…) são transcritos em segundo plano, um de cada vez, quando nada pesado está rodando;
-// na hora de usar (criativo seguinte ou variações), a transcrição já está pronta
+// (até a v82) os outros áudios da leva eram transcritos em segundo plano; desde a v83 isto não é mais chamado: cada
+// áudio é transcrito na vez dele, durante a geração, para não pesar junto com a gravação ou a análise
 let preT = null;
 const espera = (ms) => new Promise(r => setTimeout(r, ms));
 let gravandoAgora = false;
@@ -796,8 +798,10 @@ function levaCards() { // o estado de cada cartão a partir do que já existe (o
     $('pipeResumo').hidden = false;
     $('pipeResumo').textContent = `Áudios transcritos: ${transc} de ${n} · ` + (S.videos.length ? `Takes: ${sh.length} separados${ncl ? `, ${ncl} descritos pelo Claude` : anaBusy ? ' (separando…)' : descrevendo ? ' (o Claude está descrevendo…)' : ''}` : vidFilesSel.length ? 'Vídeos: separando os takes…' : 'Vídeos brutos: ainda não enviados') + ` · Takes encaixados: ${prontos} de ${n}`;
   }
+  const c1ok = fotoValida(S.fotoC1) || (c1 && S.plan.some(p => p && !p.faltou));
   if (!prepLeva) status('stPipe', prontos === n ? `Os ${n} áudios estão transcritos e com os takes encaixados. Clique num criativo para conferir; "Gerar os criativos" grava todos.`
-    : !S.videos.length ? 'Transcrevendo os áudios. Os takes de cada um são encaixados assim que os vídeos forem separados.' : 'Transcrevendo os áudios e separando os takes…', prontos === n ? 'ok' : '');
+    : c1ok ? `C1 pronto. Na geração, os vídeos do C1 saem primeiro; depois cada áudio seguinte é transcrito e montado na vez dele, um por um, com os takes que ${iaMin()} já analisou.`
+    : !S.videos.length ? 'Transcrevendo o C1. Os takes são encaixados assim que os vídeos forem separados.' : 'Transcrevendo o C1 e separando os takes…', prontos === n || c1ok ? 'ok' : '');
   $('serieCards').querySelectorAll('.sc').forEach((el2, i) => { const ok = i === 0 ? fotoValida(S.fotoC1) : fotoValida(S.fila[i - 1] && S.fila[i - 1].foto); el2.classList.toggle('abre', ok); el2.classList.toggle('atual', i === criativoAtual()); el2.title = ok ? 'Abrir este criativo para conferir os takes' : ''; });
 }
 function somarTrechos(acc, plan) { for (const p of plan || []) if (p && !p.faltou) { (acc.porVideo[p.videoId] = acc.porVideo[p.videoId] || []).push([p.in, p.out]); acc.shots.push(p.shotId); } return acc; }
@@ -944,7 +948,7 @@ $('prontos').addEventListener('click', e => {
   saveFile(b.dataset.q === 'mp4' ? `${x.nome}.mp4` : `${x.nome}_pacote.zip`, b.dataset.q === 'mp4' ? x.mp4 : x.pacote, 'stRender'); });
 // os criativos que faltam na leva, a partir do que já está gravado (botão da etapa Exportar)
 async function fazerRestantes(passo = () => {}) {
-  S.levaRodando = true; setTimeout(() => preTranscreverLeva().catch(() => {}), 1500); try {
+  S.levaRodando = true; try {
   for (let k = numVersao() - 1; k < S.fila.length; k++) { const v = 'C' + (k + 2);
     passo(`Guardando o ${S.versao}…`); await guardarCriativo();
     passo(`${v}: lendo o áudio…`); await abrirProximo(k);
@@ -1137,7 +1141,7 @@ async function alignNow() {
       status('stAlign', `${S.blocks.length} blocos encaixados na fala, palavra por palavra${fracas ? ` · confira os ${fracas} blocos marcados` : ' · todos com o tempo confirmado'}${issues.length ? ' · ' + issues.join(' ') : ''}`, issues.length ? 'err' : 'ok');
       toast(`Legenda pronta: ${S.blocks.length} blocos.`, 'ok');
       schedulePreview();
-      encaixarAuto(); if (S.fila.length) setTimeout(() => preTranscreverLeva().catch(() => {}), 400);
+      encaixarAuto();
     } catch (e) { stepState('s2', 'err'); status('stAlign', 'Falha na transcrição: ' + e.message, 'err'); prog('pAlign', 0); throw e; }
     finally { $('btnAlign').disabled = false; ui.ocupado($('btnAlign'), false); alignBusy = null; refreshButtons(); }
   })();
@@ -3291,7 +3295,7 @@ function vmFonteUi() {
   if (!arq && !VMS.vozes.length && !VMS.rodando && !VMS.autoVozes && (elevenOk || voxOnde)) { VMS.autoVozes = true; setTimeout(() => { if (!$('vmCarregar').disabled) $('vmCarregar').click(); }, 0); }
   $('vmRotBox').hidden = !tts; $('vmVozesBox').hidden = arq; $('vmArqBox').hidden = !arq;
   if (arq) { const n = vmArqs().length; $('vmFonteNota').textContent = n > 1
-      ? `A mesma voz dos áudios que você enviou, sem gerar voz nova: cada um dos ${n} áudios gera os criativos dele, um depois do outro (os outros já vão sendo transcritos em segundo plano). Não gasta crédito do ElevenLabs.`
+      ? `A mesma voz dos áudios que você enviou, sem gerar voz nova: cada um dos ${n} áudios gera os criativos dele, um depois do outro: o C1 primeiro; o áudio seguinte só é transcrito quando os vídeos do anterior ficam prontos, com os takes que ${iaMin()} já analisou. Não gasta crédito do ElevenLabs.`
       : `Todos os criativos usam a voz do áudio que você enviou (a mesma narração e a mesma legenda); muda só a seleção dos takes e o visual de cada um. Não gasta crédito do ElevenLabs.`;
     vmRenderArqs(); vmModoUi(); return; }
   $('vmFonteNota').textContent = tts
@@ -3746,7 +3750,8 @@ async function vmRodar({ simular = false, so = null } = {}) {
   const modoAntes = await iaParaGerar(); // a IA escolhida para gerar (Claude ou grátis) vale durante a geração
   VMS.modoAntes = modoAntes;
   VMS.rodando = true; VMS.pausado = false; VMS.cancelado = false; VMS.revisar = podeRevisar(); VMS.revFalhas = 0; VMS.revOk = 0; VMS.revTent = 0; vmTotal();
-  if (!simular && vmFonte() === 'arq' && S.fila.length) setTimeout(() => preTranscreverLeva().catch(() => {}), 1500); // o próximo áudio já vai sendo transcrito enquanto este grava
+  // v83: o próximo áudio NÃO é transcrito enquanto este grava (os dois juntos travavam a página); ele é transcrito
+  // na vez dele, depois que os vídeos do áudio anterior ficam prontos
   $('vmPausa').hidden = simular; $('vmParar').hidden = false; $('vmPausa').textContent = 'Pausar';
   if (!so) VMS.itens = [];
   const todos = so ? VMS.itens.filter(x => x.comp && x !== so).map(x => x.comp) : [], total = so ? 1 : nTotal; let feitos = 0;
@@ -3758,7 +3763,7 @@ async function vmRodar({ simular = false, so = null } = {}) {
       await vmEsperar();
       if (!simular) {
         const tts = vmFonte() === 'tts';
-        status('vmSt', voz.files ? `Áudio ${iv + 1} de ${vozes.length} (${voz.name}): ${(S.fila.find(x => x.files === voz.files) || {}).transcrito ? 'já transcrito em segundo plano, montando' : 'transcrevendo'}…` : voz.matriz ? `Áudio ${iv + 1} de ${vozes.length} (${voz.name}): já transcrito.` : `Voz ${iv + 1} de ${vozes.length} (${voz.name}): ${tts ? 'lendo o roteiro no ElevenLabs' : 'convertendo no Voice Changer'}…`); prog('vmPA', 0.05);
+        status('vmSt', voz.files ? `Áudio ${iv + 1} de ${vozes.length} (${voz.name}): ${(S.fila.find(x => x.files === voz.files) || {}).transcrito ? 'já transcrito, montando' : 'transcrevendo (agora que os vídeos do anterior estão prontos)'}…` : voz.matriz ? `Áudio ${iv + 1} de ${vozes.length} (${voz.name}): já transcrito.` : `Voz ${iv + 1} de ${vozes.length} (${voz.name}): ${tts ? 'lendo o roteiro no ElevenLabs' : 'convertendo no Voice Changer'}…`); prog('vmPA', 0.05);
         let pr;
         try { pr = await vmPrepararVoz(voz, matriz, chaveMatriz); }
         catch (e) {
@@ -3869,7 +3874,7 @@ function renderPronto() {
   const procTx = textosPend.size || S.videos.some(v => v.pool !== 'brinde' && v.textos === undefined);
   const iaNome = iaGerar() === 'claude' && modoIA() === 'claude' ? 'Claude' : iaGerar() === 'claude' ? 'Claude (só na geração)' : 'IA grátis';
   const linhas = [
-    arq ? `${ok(prep >= levaN)} ${levaN > 1 ? `${prep} de ${levaN} áudios prontos` : prep ? 'Áudio pronto' : 'Preparando o áudio…'}` : `${ok(true)} ${F.length} voz${F.length > 1 ? 'es' : ''} do ElevenLabs`,
+    arq ? (levaN > 1 ? `${ok(prep >= 1 ? true : null)} ${prep >= 1 ? `C1 pronto · ${levaN > 2 ? `os outros ${levaN - 1} áudios são transcritos na vez deles` : 'o outro áudio é transcrito na vez dele'}, um por um` : 'Preparando o C1…'}` : `${ok(prep >= 1)} ${prep ? 'Áudio pronto' : 'Preparando o áudio…'}`) : `${ok(true)} ${F.length} voz${F.length > 1 ? 'es' : ''} do ElevenLabs`,
     `${ok(shots.length ? (procTx ? null : true) : false)} ${nVids} vídeo${nVids > 1 ? 's' : ''} brutos · ${shots.length} takes${procTx ? ' · procurando legendas queimadas…' : ''}`,
     `${ok(podeRevisar() ? true : revLigado() ? false : null)} ${podeRevisar() ? `${iaNome} confere os takes de cada vídeo` : revLigado() ? 'Sem IA agora: os vídeos saem pela seleção das regras' : 'Revisão por IA desligada'}`,
     ...(VMS.travas.has('musica') || VMS.musicas.length ? [] : [`${ok(false)} <span>Sem música. <label for="vmMus" class="btn ghost sm lnk">Enviar músicas</label></span>`]),
