@@ -1065,7 +1065,7 @@
    "A imagem troca logo depois de \"sem\", \"com\", \"e\", \"mas\", \"ainda\", \"você\", \"tem\", \"já\" (\"sem | apertar\", \"com | toque macio\", \"ainda vem | tecnologia\") e quase nunca depois de \"o\", \"em\", \"de\", \"na\": artigo e preposição ficam junto da palavra seguinte.",
    "Quase não há pausa na fala (1 a 8 por criativo): o corte vem pelo tempo. A chance de cortar é de 4% com 0,4 s de take e passa de 50% depois de 1,1 s.",
    "Cada item citado ganha o seu take: \"não amassa, | não desbota | e não laceia\"; \"poliéster, | elastano | e viscose\".",
-   "Divisão do Estúdio medida contra esses cortes (cada criativo testado sem ter sido usado no aprendizado): antes, 48% dos cortes no lugar certo (até 0,25 s) e 18% de erro no número de takes; agora, 56% e 9%."
+   "Divisão do Estúdio medida contra esses cortes (cada criativo testado sem ter sido usado no aprendizado): antes, 48% dos cortes no lugar certo (até 0,25 s) e 18% de erro no número de takes; depois, 56% e 9%; com o ajuste de ritmo de dezembro, 58% e 6%. Todos os cortes do estúdio caem no começo de uma palavra."
   ],
   "criativos": [
    {
