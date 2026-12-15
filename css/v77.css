@@ -73,3 +73,17 @@ body.gaveta.insp-aberto #btnDetalhes{background:var(--ink0);color:var(--canvas);
 @media(min-width:1280px){.rail-top .vg-btn{font-size:13.5px!important;white-space:nowrap}}
 body.gaveta .insp{display:block}
 @media(max-width:1279px){#btnDetalhes .lbl{display:none}#btnDetalhes{padding:0 12px}}
+/* v78: versões anteriores (legenda e seleção) */
+.vers{position:relative;display:inline-flex;align-items:center;gap:2px}
+.vers [data-vers-ant] svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.vers [data-vers-lista] svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2}
+.vers-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:70;min-width:300px;max-width:min(420px,90vw);max-height:60vh;overflow:auto;background:var(--canvas);border:1px solid var(--hair);border-radius:16px;box-shadow:0 18px 44px -16px rgba(20,23,17,.35);padding:6px}
+.vers-menu button{display:grid;grid-template-columns:auto 1fr;gap:2px 10px;width:100%;text-align:left;border:0;background:none;border-radius:10px;padding:9px 10px;font:inherit;font-size:14px;color:var(--ink0);cursor:pointer}
+.vers-menu button:hover,.vers-menu button:focus-visible{background:var(--p2,rgba(20,23,17,.06))}
+.vers-menu button b{font-weight:700;font-variant-numeric:tabular-nums}
+.vers-menu button small{grid-column:2;color:var(--mute2,#6b7166);font-size:12.5px}
+.vers-menu button[aria-current=true]{background:rgba(209,232,138,.45)}
+.vers-menu p{margin:4px 10px 8px;font-size:12.5px;color:var(--mute2,#6b7166)}
+.pb-auto{font-size:14px;margin-top:2px}
+.pb-auto-st{margin:0;font-size:14px;font-weight:600}
+.pb-auto-st button{margin-left:8px}
