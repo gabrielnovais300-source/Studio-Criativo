@@ -88,3 +88,7 @@ body.gaveta .insp{display:block}
 .pb-auto-st{margin:0;font-size:14px;font-weight:600}
 .pb-auto-st button{margin-left:8px}
 .recolhe.pb:not(.solto){padding-bottom:0;border-bottom:var(--pb) solid transparent}
+/* v84: frase do roteiro onde o brinde entra */
+.brinde-frase{display:block}
+.brinde-frase input{display:block;width:100%;margin-top:4px}
+.brinde-frase small{display:block;margin-top:4px;line-height:1.4}
