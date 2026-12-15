@@ -1,30 +1,30 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=77';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=77';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=77';
-import { Montagem, ligarFora } from './podcast-ui.js?v=77';
-import * as PM from './podcast.js?v=77';
-import { toMono, resample } from './audio.js?v=77';
-import * as asr from './asr.js?v=77';
-import * as ui from './ui.js?v=77';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=77';
-import { marcarTextos } from './textos.js?v=77';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=77';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=77';
-import { analisarComQwen, responderNavegador, temWebGPU } from './qwen.js?v=77';
-import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=77';
-import * as el from './eleven.js?v=77';
-import * as gem from './gemini.js?v=77';
-import * as vox from './voxcpm.js?v=77';
-import { promptRoteiros, lerRoteiros } from './roteiros.js?v=77';
-import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=77';
-import * as PR from './presets.js?v=77';
-import { valorPorMenos } from './mov.js?v=77';
-import { Preview } from './preview.js?v=77';
-import { renderTimeline, setPlayhead } from './timeline.js?v=77';
-import { makeZip, emPartes } from './zip.js?v=77';
-import { montarProjeto } from './ponte.js?v=77';
-import * as VM from './variacoes.js?v=77';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=78';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=78';
+import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=78';
+import { Montagem, ligarFora } from './podcast-ui.js?v=78';
+import * as PM from './podcast.js?v=78';
+import { toMono, resample } from './audio.js?v=78';
+import * as asr from './asr.js?v=78';
+import * as ui from './ui.js?v=78';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=78';
+import { marcarTextos } from './textos.js?v=78';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=78';
+import { analisarNoNavegador, pecaDaFala } from './visao.js?v=78';
+import { analisarComQwen, responderNavegador, temWebGPU } from './qwen.js?v=78';
+import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=78';
+import * as el from './eleven.js?v=78';
+import * as gem from './gemini.js?v=78';
+import * as vox from './voxcpm.js?v=78';
+import { promptRoteiros, lerRoteiros } from './roteiros.js?v=78';
+import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=78';
+import * as PR from './presets.js?v=78';
+import { valorPorMenos } from './mov.js?v=78';
+import { Preview } from './preview.js?v=78';
+import { renderTimeline, setPlayhead } from './timeline.js?v=78';
+import { makeZip, emPartes } from './zip.js?v=78';
+import { montarProjeto } from './ponte.js?v=78';
+import * as VM from './variacoes.js?v=78';
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -69,7 +69,8 @@ function go(s, focus = false) {
   if (s === 'home') renderHome();
   dockNext();
   if (s === 'sv') renderVisao();
-  if (s === 's4') renderBoard();
+  if (s === 's4') { renderBoard(); if (S.planSujo) { S.planSujo = false; renderPlanTable(); renderValidation(); renderQA(); } }
+  if (s === 's6' && S.planSujo) renderQA();
   if (s === 's5') { drawTimeline(); renderSync(); }
   if (s === 's6') renderQA();
   if (s !== 's5' && pv) pv.pause();
@@ -1074,6 +1075,7 @@ async function applyAlignment(refresh = false) {
   const r = await fitLines(lines);
   const cal = calibrateCapcut(r.blocks, dur, calib());
   S.blocks = cal.map((b, i) => ({ ...b, words: r.blocks[i].words, matchedFrac: r.blocks[i].matchedFrac, cats: categoriasDaFala(b.text) }));
+  try { marcarVersao('leg', 'Legenda gerada da fala'); } catch {}
   if (refresh) {
     renderSrtTable(); analyzeSpeech();
     if (S.plan.length) { S.slots = []; S.plan = []; S.sync = []; stepState('s4'); stepState('s5'); stepState('s6'); renderBoard(); toast('A legenda mudou: faça a seleção dos takes de novo.', ''); }
@@ -1158,7 +1160,7 @@ $('srtFile').addEventListener('change', async () => {
   S.blocks = bl.map(b => ({ ...b, words: null, cats: categoriasDaFala(b.text) }));
   if (Math.abs(S.blocks[S.blocks.length - 1].end - dur) > 0.05) S.blocks[S.blocks.length - 1].end = dur;
   $('blocos').value = bl.map(b => b.text).join('\n'); S.blocksManual = true; S.legSrc = 'manual'; $('legFonte').textContent = 'Texto: do SRT enviado';
-  renderSrtTable(); analyzeSpeech(); stepState('s2', 'done'); refreshButtons();
+  renderSrtTable(); analyzeSpeech(); stepState('s2', 'done'); refreshButtons(); try { marcarVersao('leg', 'SRT importado'); } catch {}
   status('stAlign', `SRT importado: ${bl.length} blocos.`, 'ok'); $('srtFile').value = '';
 });
 function renderSrtTable() {
@@ -1737,6 +1739,7 @@ function taparBuracos() {
   return buracos.length;
 }
 function afterPlan(msg, foco = null) {
+  try { marcarVersao('sel', msg); } catch {}
   const tapados = taparBuracos(); if (tapados) { foco = null; msg = (msg ? msg + ' ' : '') + `${tapados} trecho${tapados > 1 ? 's' : ''} sem imagem ${tapados > 1 ? 'ganharam' : 'ganhou'} take.`; }
   const T = window.__perf ? {} : null, mark = (k, f) => { if (!T) return f(); const t0 = performance.now(); const r = f(); T[k] = Math.round(performance.now() - t0); return r; };
   clearTimeout(enrichTardio);
@@ -1748,7 +1751,11 @@ function afterPlan(msg, foco = null) {
   } else mark('enrich', () => enrichPlan(S.plan, S.slots, S.videos));
   S.render = null; S.selK = Math.min(Math.max(S.selK, 0), S.slots.length - 1);
   mark('sync', () => computeSync());
-  mark('tabela', () => renderPlanTable()); mark('board', () => renderBoard()); mark('timeline', () => drawTimeline()); mark('valid', () => renderValidation()); mark('rsync', () => renderSync()); mark('qa', () => renderQA()); refreshButtons(); mark('sel', () => selectTake(S.selK, false));
+  // gerando/preparando em segundo plano e com outra etapa na tela: não redesenha o que não está à vista (fica para
+  // quando a etapa abrir). Deixa a página leve durante os 24 vídeos.
+  let fundo = false; try { fundo = (VMS.rodando || S.levaRodando) && !['s4', 's5', 'sv'].includes(curStep); } catch {}
+  if (fundo) { S.planSujo = true; mark('valid', () => renderValidation()); if (curStep === 's6') mark('qa', () => renderQA()); }
+  else { S.planSujo = false; mark('tabela', () => renderPlanTable()); mark('board', () => renderBoard()); mark('timeline', () => drawTimeline()); mark('valid', () => renderValidation()); mark('rsync', () => renderSync()); mark('qa', () => renderQA()); } refreshButtons(); mark('sel', () => selectTake(S.selK, false));
   if (T) window.__perf = T;
   ritmoTxt(); guardarModelo();
   if (curStep === 'sv') renderVisao();
@@ -2543,6 +2550,7 @@ document.addEventListener('keydown', e => {
 const QD = 1 / 30; // 1 quadro
 let arrastouLeg = false, pararEm = null;
 function legendaMudou(salvar = true) {
+  try { marcarVersao('leg', 'Legenda editada'); } catch {}
   $('blocos').value = S.blocks.map(b => b.text).join('\n'); if (S.selB >= S.blocks.length) S.selB = S.blocks.length - 1;
   renderSrtTable(); analyzeSpeech(); schedulePreview(); if (curStep === 's5') drawTimeline(); preencherLeg(); if (salvar) save();
 }
@@ -2838,7 +2846,7 @@ async function abrirTimeline(pronto, origem) {
     clearTimeout(TL.relogio); TL.relogio = setTimeout(() => { if (!$('tlEspera').hidden) { $('tlMsg').textContent = 'A timeline está demorando para abrir.'; $('tlSub').textContent = 'Se não abrir, volte ao estúdio e tente de novo. O criativo continua pronto para gravar.'; } }, 25000);
     const cw = fr.contentWindow;
     if (TL.viva && cw && cw.__fluxcut) await cw.__fluxcut.receber();
-    else { TL.viva = true; fr.src = 'timeline/index.html?v=77'; }
+    else { TL.viva = true; fr.src = 'timeline/index.html?v=78'; }
   } catch (e) { console.error(e); $('tlMsg').textContent = 'Não consegui montar a timeline.'; $('tlSub').textContent = (e && e.message) || String(e); }
 }
 $('btnTl5').addEventListener('click', e => abrirTimeline(null, e.currentTarget));
@@ -3501,6 +3509,10 @@ function vmAplicarUi(u) {
   try { acabamentoUi(); } catch {}
 }
 function vmVoltar(f, msg = 'Voltei para o criativo matriz.') {
+  let vs = null; try { vs = vers; clearTimeout(vs.t.sel); clearTimeout(vs.t.leg); vs.motivo.sel = vs.motivo.leg = ''; vs.restaurando = true; } catch {} // trocar de criativo não é uma versão nova
+  try { vmVoltarJa(f, msg); } finally { if (vs) setTimeout(() => { vs.restaurando = false; try { versBase(); } catch {} }, 0); }
+}
+function vmVoltarJa(f, msg) {
   if (f.vozId !== undefined) { S.vozId = f.vozId; S.vozNome = f.vozNome; }
   Object.assign(S, { rotDoCriativo: f.rotDoCriativo, narration: f.narration, narrFiles: f.narrFiles, narrOrigem: f.narrOrigem, narrGerada: f.narrGerada, words: f.words, transcript: f.transcript, transcriptFix: f.transcriptFix, blocks: f.blocks, blocksManual: f.blocksManual, legSrc: f.legSrc,
     slots: f.slots, plan: f.plan, music: f.music, musicFile: f.musicFile, pausasTiradas: f.pausas });
@@ -3885,7 +3897,9 @@ function autoExportar() {
   if (soPublico && curStep !== 's6') { toast(`Encaixe refeito para o público ${S.publico === 'H' ? 'masculino' : 'feminino'}. A Exportação continua pronta.`, 'ok'); return; }
   go('s6', true); setTimeout(() => { $('prontoBox').scrollIntoView({ behavior: 'smooth', block: 'start' }); $('pbGerar').focus({ preventScroll: true }); }, 300);
   const N = vmFontes().reduce((a, v) => a + vmQtdDe(v.voice_id), 0);
-  toast(`Tudo pronto. Confira e clique em "Gerar os ${N} vídeos".`, 'ok'); ui.anunciar && ui.anunciar('Tudo pronto para gerar os vídeos.');
+  if ($('pbAuto').checked) { toast(`Tudo pronto. Os ${N} vídeos começam a sair sozinhos, áudio por áudio (C1, C2…).`, 'ok'); gerarSozinho(); }
+  else toast(`Tudo pronto. Confira e clique em "Gerar os ${N} vídeos".`, 'ok');
+  ui.anunciar && ui.anunciar('Tudo pronto para gerar os vídeos.');
 }
 
 $('vmPorque').addEventListener('click', e => { const b = e.target.closest('[data-ir]'); if (b) go(b.dataset.ir); });
@@ -3968,3 +3982,162 @@ function docaStatus() {
   }
 }
 document.addEventListener('etapas', docaStatus); docaStatus();
+
+// ---------- v78: versões anteriores da seleção e da legenda ----------
+// Cada criativo (C1, C2…) guarda as últimas versões da seleção dos takes e da legenda: a automática, a revisada
+// pela IA, cada troca à mão, a legenda gerada, o SRT importado… "Restaurar a anterior" volta um passo; a setinha
+// mostra a lista para escolher qualquer uma. Ficam enquanto a página está aberta.
+const VERS = new Map(), VERS_MAX = 12;
+const vers = { t: { sel: 0, leg: 0 }, motivo: { sel: '', leg: '' }, restaurando: false };
+const chaveVers = () => { try { return S.narration ? chaveNarr(S.narration) : ''; } catch { return ''; } };
+function versDe(tipo) {
+  const ch = chaveVers(); if (!ch) return null;
+  if (!VERS.has(ch)) VERS.set(ch, { sel: { lista: [], atual: -1 }, leg: { lista: [], atual: -1 } });
+  return VERS.get(ch)[tipo];
+}
+const fotoSel = () => JSON.stringify({ slots: S.slots, plan: S.plan, ritmo: $('ritmo').value, selK: S.selK, blocks: S.blocks });
+const fotoLeg = () => JSON.stringify({ blocks: S.blocks, words: S.words, transcript: S.transcript, transcriptFix: S.transcriptFix, legSrc: S.legSrc, blocksManual: S.blocksManual });
+const sigBlocos = (bl) => JSON.stringify((bl || []).map(b => [b.text, +(+b.start).toFixed(3), +(+b.end).toFixed(3)]));
+function motivoSel(msg) {
+  const m = String(msg || '');
+  if (/revisou|Seleção com o|com o Claude|IA/.test(m)) return 'Revisada pela IA';
+  if (/^Seleção pelas regras|regras sobre/.test(m)) return 'Seleção automática';
+  const t = m.match(/^Take (\d+)/); if (t) return `Troca à mão no take ${t[1]}`;
+  if (/reaproveitados/.test(m)) return 'Takes reaproveitados de outra versão';
+  if (/Brinde/.test(m)) return 'Brinde encaixado';
+  if (/Cortes recolocados/.test(m)) return 'Cortes ajustados à fala';
+  return m ? m.replace(/\s+/g, ' ').slice(0, 60) : 'Ajuste na seleção';
+}
+function marcarVersao(tipo, motivo) {
+  if (vers.restaurando) return; try { if (VMS.rodando) return; } catch {}
+  const m = tipo === 'sel' ? motivoSel(motivo) : motivo;
+  if (!vers.motivo[tipo] || !/editada|Ajuste/.test(m)) vers.motivo[tipo] = m; // o motivo mais específico vence
+  clearTimeout(vers.t[tipo]); vers.t[tipo] = setTimeout(() => gravarVersao(tipo), 700);
+}
+function gravarVersao(tipo, motivo) {
+  if (vers.restaurando) return; try { if (VMS.rodando) return; } catch {}
+  if (tipo === 'sel' ? !S.plan.some(p => p && !p.faltou) : !S.blocks.length) return;
+  const V = versDe(tipo); if (!V) return;
+  const mot = motivo || vers.motivo[tipo] || (tipo === 'sel' ? 'Ajuste na seleção' : 'Legenda ajustada'); vers.motivo[tipo] = '';
+  const snap = tipo === 'sel' ? fotoSel() : fotoLeg(), sig = tipo === 'sel' ? snap : sigBlocos(S.blocks); // a legenda conta pelo texto e tempos dos blocos
+  const ig = V.lista.findIndex(x => x.sig === sig);
+  if (ig >= 0) { V.atual = ig; versUi(); return; } // igual a uma que já existe (desfez ou voltou): só marca qual é a atual
+  V.lista.push({ quando: Date.now(), motivo: mot, snap, sig, n: tipo === 'sel' ? S.plan.filter(p => p && !p.faltou).length : S.blocks.length });
+  if (V.lista.length > VERS_MAX) V.lista.shift();
+  V.atual = V.lista.length - 1; versUi();
+}
+const hora = (t) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+async function restaurarVersao(tipo, i) {
+  const V = versDe(tipo); if (!V || !V.lista[i] || i === V.atual) return;
+  const it = V.lista[i], o = JSON.parse(it.snap);
+  vers.restaurando = true;
+  try {
+    hist.marcar(tipo === 'sel' ? 'restaurar a seleção anterior' : 'restaurar a legenda anterior');
+    if (tipo === 'sel') {
+      const legMudou = sigBlocos(o.blocks) !== sigBlocos(S.blocks);
+      S.slots = o.slots; S.plan = o.plan; $('ritmo').value = o.ritmo; S.selK = o.selK;
+      if (legMudou && o.blocks) { S.blocks = o.blocks; legendaMudou(false); }
+      V.atual = i;
+      afterPlan(`Voltei a seleção das ${hora(it.quando)} (${it.motivo.toLowerCase()}).${legMudou ? ' A legenda daquela versão voltou junto.' : ''}`);
+      toast(`Seleção das ${hora(it.quando)} restaurada.`, 'ok');
+    } else {
+      S.blocks = o.blocks; S.words = o.words; S.transcript = o.transcript || ''; S.transcriptFix = o.transcriptFix || ''; S.legSrc = o.legSrc; S.blocksManual = !!o.blocksManual;
+      V.atual = i; fitCache = null; legendaMudou(true); refreshButtons(); stepState('s2', 'done');
+      // a seleção dos takes depende dos blocos: volta a versão da seleção feita para esta legenda, ou refaz sozinha
+      if (S.plan.length || S.slots.length) {
+        const VS = versDe('sel'), alvo = sigBlocos(S.blocks);
+        let j = -1; if (VS) for (let k = VS.lista.length - 1; k >= 0; k--) if (sigBlocos(JSON.parse(VS.lista[k].snap).blocks) === alvo) { j = k; break; }
+        if (j >= 0) { const os = JSON.parse(VS.lista[j].snap); S.slots = os.slots; S.plan = os.plan; $('ritmo').value = os.ritmo; S.selK = os.selK; VS.atual = j; afterPlan('A seleção feita para esta legenda voltou junto.'); toast(`Legenda das ${hora(it.quando)} restaurada, com a seleção dos takes dela.`, 'ok'); }
+        else {
+          S.slots = []; S.plan = []; S.sync = []; stepState('s4'); stepState('s5'); stepState('s6'); renderBoard();
+          toast(`Legenda das ${hora(it.quando)} restaurada. Refazendo a seleção dos takes para ela…`, 'ok');
+          vers.restaurando = false; planBest().catch(e => console.warn('seleção depois de restaurar a legenda', e));
+        }
+      } else toast(`Legenda das ${hora(it.quando)} restaurada.`, 'ok');
+    }
+    save();
+  } finally { setTimeout(() => { vers.restaurando = false; versUi(); }, 800); }
+}
+function versUi() {
+  for (const box of document.querySelectorAll('.vers[data-vers]')) {
+    const tipo = box.dataset.vers, V = versDe(tipo), ant = box.querySelector('[data-vers-ant]'), lst = box.querySelector('[data-vers-lista]');
+    const n = V ? V.lista.length : 0, pode = !!V && V.atual > 0;
+    ant.disabled = !pode; lst.disabled = n < 2;
+    ant.title = pode ? `Voltar para: ${V.lista[V.atual - 1].motivo}, às ${hora(V.lista[V.atual - 1].quando)}` : (tipo === 'sel' ? 'Ainda não há uma seleção anterior deste criativo' : 'Ainda não há uma legenda anterior deste criativo');
+  }
+}
+function versMenu(box) {
+  const tipo = box.dataset.vers, V = versDe(tipo), menu = box.querySelector('.vers-menu'), lst = box.querySelector('[data-vers-lista]');
+  if (!V) return;
+  const nome = tipo === 'sel' ? 'takes' : 'blocos';
+  menu.innerHTML = `<p>${tipo === 'sel' ? 'Versões da seleção' : 'Versões da legenda'} deste criativo, da mais nova para a mais antiga</p>` +
+    V.lista.map((x, i) => ({ x, i })).reverse().map(({ x, i }) => `<button type="button" role="menuitem" data-i="${i}"${i === V.atual ? ' aria-current="true"' : ''}><b>${hora(x.quando)}</b><span>${esc(x.motivo)}${i === V.atual ? ' (atual)' : ''}</span><small>${x.n} ${nome}</small></button>`).join('');
+  menu.hidden = false; lst.setAttribute('aria-expanded', 'true');
+  const b = menu.querySelector('[aria-current=true]') || menu.querySelector('button'); if (b) b.focus();
+}
+function fecharVersMenus() { document.querySelectorAll('.vers-menu').forEach(m => { if (!m.hidden) { m.hidden = true; m.parentElement.querySelector('[data-vers-lista]').setAttribute('aria-expanded', 'false'); } }); }
+document.addEventListener('click', e => {
+  const box = e.target.closest('.vers[data-vers]');
+  if (!box) { fecharVersMenus(); return; }
+  const tipo = box.dataset.vers;
+  if (e.target.closest('[data-vers-ant]')) { const V = versDe(tipo); fecharVersMenus(); if (V && V.atual > 0) restaurarVersao(tipo, V.atual - 1); return; }
+  if (e.target.closest('[data-vers-lista]')) { const m = box.querySelector('.vers-menu'); if (m.hidden) { fecharVersMenus(); versMenu(box); } else fecharVersMenus(); return; }
+  const it = e.target.closest('.vers-menu [data-i]'); if (it) { fecharVersMenus(); restaurarVersao(tipo, +it.dataset.i); }
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && document.querySelector('.vers-menu:not([hidden])')) { fecharVersMenus(); } });
+// a 1ª versão de cada criativo (a que já existe quando ele abre) entra sozinha na lista
+function versBase() {
+  for (const tipo of ['leg', 'sel']) { const V = versDe(tipo); if (V && !V.lista.length && (tipo === 'sel' ? S.plan.some(p => p && !p.faltou) : S.blocks.length)) gravarVersao(tipo, tipo === 'sel' ? 'Seleção automática' : 'Legenda gerada da fala'); }
+  versUi();
+}
+document.addEventListener('etapas', versBase);
+versUi();
+
+// ---------- v78: gerar sozinho quando tudo fica pronto ----------
+const AUTO_K = 'estudio-auto-gerar';
+try { const v = localStorage.getItem(AUTO_K); if (v !== null) $('pbAuto').checked = v === '1'; } catch {}
+$('pbAuto').addEventListener('change', () => { try { localStorage.setItem(AUTO_K, $('pbAuto').checked ? '1' : '0'); } catch {} if (!$('pbAuto').checked) pararContagem('Geração automática desligada: clique em "Gerar os vídeos" quando quiser.'); });
+let contagem = null;
+function pararContagem(msg) { if (contagem) { clearInterval(contagem); contagem = null; } $('pbAutoSt').hidden = !msg; $('pbAutoSt').textContent = msg || ''; }
+function gerarSozinho() {
+  if (!$('pbAuto').checked || contagem) return; try { if (VMS.rodando) return; } catch {}
+  let s = 8; const tick = () => {
+    if (VMS.rodando) { pararContagem(''); return; }
+    if (s <= 0) { pararContagem(''); vmRodar().catch(e => console.warn('gerar sozinho', e)); return; }
+    $('pbAutoSt').hidden = false; $('pbAutoSt').innerHTML = `Começando a gerar em ${s} s… <button type="button" class="btn sm ghost" id="pbAutoNao">Agora não</button>`; s--;
+  };
+  tick(); contagem = setInterval(tick, 1000);
+}
+$('pbAutoSt').addEventListener('click', e => { if (e.target.closest('#pbAutoNao')) pararContagem('Tudo bem: clique em "Gerar os vídeos" quando quiser.'); });
+window.__vers = { versDe, restaurar: restaurarVersao, rejeitar, legendaMudou }; // ajuda a testar
+
+// ---------- v78: registro de travadas ----------
+// Se a página ficar parada (2 s ou mais sem responder), fica anotado em que fase estava. Em "Como usar" aparece
+// o registro, com um botão para copiar e mandar: assim dá para achar a causa no computador de quem usa.
+const TRAV_K = 'estudio-travadas';
+const travadas = () => { try { return JSON.parse(localStorage.getItem(TRAV_K) || '[]'); } catch { return []; } };
+function faseAgora() {
+  const t = ['vmSt', 'stPipe', 'stVid', 'stAlign', 'stNarr2', 'pbSt'].map(i => { const e = $(i); return e && e.textContent.trim() ? e.textContent.trim().slice(0, 110) : ''; }).find(Boolean) || '';
+  let g = ''; try { g = VMS.rodando ? 'gerando' : S.levaRodando ? 'preparando a leva' : ''; } catch {}
+  return `${curStep}${g ? ' · ' + g : ''}${t ? ' · ' + t : ''}`;
+}
+let travUlt = 0;
+function registrarTravada(ms, origem) {
+  const agora = Date.now(); if (agora - travUlt < 1500) return; travUlt = agora;
+  const L = travadas(); L.push({ quando: new Date().toISOString().slice(0, 19), s: +(ms / 1000).toFixed(1), origem, fase: faseAgora(), mem: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) + ' MB' : '' });
+  try { localStorage.setItem(TRAV_K, JSON.stringify(L.slice(-25))); } catch {}
+  if (ms >= 5000) toast(`A página ficou parada ${num(ms / 1000, 0)} s (${faseAgora().split(' · ').slice(1, 2).join('') || 'nesta etapa'}). Registrei em "Como usar" para corrigir.`, 'warn');
+}
+try { new PerformanceObserver(l => { for (const e of l.getEntries()) if (e.duration >= 2000) registrarTravada(e.duration, 'tarefa longa'); }).observe({ type: 'longtask', buffered: false }); } catch {}
+{ // relógio: pega também as paradas que o navegador não reporta como "tarefa longa" (coleta de memória, Safari)
+  let ult = performance.now(), vis = document.visibilityState === 'visible';
+  setInterval(() => { const t = performance.now(), d = t - ult - 1000; const v = document.visibilityState === 'visible'; if (d >= 3000 && v && vis) registrarTravada(d, 'relógio'); ult = t; vis = v; }, 1000);
+}
+function travUi() {
+  const L = travadas(); $('travBox').hidden = !L.length; if (!L.length) return;
+  const pior = L.reduce((a, x) => x.s > a.s ? x : a, L[0]);
+  $('travTxt').textContent = `${L.length} parada${L.length > 1 ? 's' : ''} registrada${L.length > 1 ? 's' : ''} neste navegador; a maior foi de ${num(pior.s, 1)} s (${pior.fase}). Copie o registro e me mande para eu corrigir.`;
+}
+$('travCopiar').addEventListener('click', async () => { const txt = JSON.stringify({ versao: 'v78', navegador: navigator.userAgent, nucleos: navigator.hardwareConcurrency, memoria: navigator.deviceMemory, paradas: travadas() }, null, 1); try { await navigator.clipboard.writeText(txt); toast('Registro copiado.', 'ok'); } catch { toast('Não consegui copiar: selecione o texto e copie.', 'err'); } });
+$('travLimpar').addEventListener('click', () => { try { localStorage.removeItem(TRAV_K); } catch {} travUi(); });
+new MutationObserver(() => { if ($('dlgAtalhos').open) travUi(); }).observe($('dlgAtalhos'), { attributes: true, attributeFilter: ['open'] });
