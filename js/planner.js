@@ -297,6 +297,13 @@ export function segmentarPorPalavra(blocks, audioDur, { produto = '', videos = n
   // itens citados (material, parte, cor, brinde…): cada um com o seu take, como nos criativos
   const ctxB = blocks.map((b, i) => ctxBrindeDe(blocks, i) ? ' brinde' : '');
   const itemW = W.map(x => exigencia(x.w + ctxB[x.bi]).itens.filter(it => ITEM_TIPOS.has(it.tipo)).map(it => it.tipo + ':' + it.chave));
+  // v84: palavras do brinde (o nome digitado, um brinde conhecido citado como brinde, "de brinde / de presente…"):
+  // o take do brinde começa com a palavra (no máximo ~0,4 s antes, o artigo), nunca segundos antes dela
+  const Wt = W.map(x => tokensDe(x.w)[0] || '');
+  const brW = BRINDE.tem ? W.map((x, i) => (BRINDE.re && BRINDE.re.test(sa(x.w))) || itemW[i].some(t => t.startsWith('brinde:')) || (Wt[i] === 'gratis' ? !/^(frete|entrega)$/.test(Wt[i - 1] || '') : BRINDE_FORTE.test(Wt[i])) || (Wt[i] === 'presente' && Wt[i - 1] === 'de')) : null;
+  // a frase escolhida: o corte cai exatamente na 1ª palavra dela
+  let fr = null; if (BRINDE.tem) for (const P of BRINDE.frases || []) { fr = acharFrase(Wt, P); if (fr) break; }
+  const kF = fr ? fr[0] : -1;
   const shotsAll = videos ? videos.flatMap(v => v.shots || []).filter(sh => !(sh.problemas || []).includes('pessoa_oposta')) : [];
   const cacheDur = new Map();
   const durMaxItem = (a, b) => {
@@ -328,6 +335,8 @@ export function segmentarPorPalavra(blocks, audioDur, { produto = '', videos = n
     // só de ~1,4 s; a separação é só um empurrão, o ritmo manda
     if (its.size >= 2) { const ks = [...its.values()].sort((x, y) => x - y); for (let q = 1; q < ks.length; q++) c += W[ks[q]].s - W[ks[q - 1]].s < 0.9 ? 0.5 : 2.5; }
     if (its.size) { const k0 = Math.min(...its.values()); const atraso = W[k0].s - a.t; if (atraso > 0.8) c += 2 * (atraso - 0.8); } // o take do item entra com a palavra
+    if (kF > 0 && wa < kF && kF < wb) c += 1000; // nenhum take atravessa o começo da frase do brinde
+    if (brW && kF < 0) { let kb = -1; for (let k = wa; k < wb; k++) if (brW[k]) { kb = k; break; } if (kb >= 0) { const at = W[kb].s - a.t; if (at > 0.45) c += 6 + 12 * (at - 0.45); for (let k = kb; k < wb - 1; k++) if (/[.!?…]$/.test(W[k].w)) { c += 5; break; } } } // o brinde não segue na frase seguinte ("…para completar. | Mas corre")
     // o take do item cabe no trecho que mostra o item — mas nunca abaixo do ritmo das referências (um close curto
     // não acelera o vídeo: entra outra imagem que caiba)
     if (its.size) { const dI = Math.max(durMaxItem(wa, wb), Tl); if (D > dI + 0.02) c += 4 + (D - dI) * 8; }
@@ -376,7 +385,12 @@ export function segmentarPorPalavra(blocks, audioDur, { produto = '', videos = n
   const H = itensHerdados(blocos2);
   const ranges = []; let a0 = 0;
   for (let k = 1; k <= blocos2.length; k++) if (k === blocos2.length || takeDaPeca[k] !== takeDaPeca[k - 1]) { ranges.push([a0, k - 1]); a0 = k; }
-  return ranges.map(([i, j], k) => makeSlot(k, i, j, blocos2, S, cats, H));
+  const out = ranges.map(([i, j], k) => makeSlot(k, i, j, blocos2, S, cats, H));
+  if (fr) { // os trechos com a frase do brinde (do começo dela até a última palavra)
+    const ti = tCand(fr[0]), tf = W[fr[1]].e;
+    for (const sl of out) if (Math.min(sl.t1, tf) - Math.max(sl.t0, ti) > 0.15 || (sl.t0 <= ti + 0.02 && sl.t1 > ti + 0.05)) { sl.brindeFrase = true; sl.brindeDesde = +ti.toFixed(3); }
+  }
+  return out;
 }
 
 function makeSlot(k, i, j, blocks, S, cats, H) {
@@ -971,27 +985,63 @@ export function reservarItens(slots, shots, locked) {
 // cita o brinde (o nome que a pessoa digitou, ou "de brinde/grátis/ganha/leva junto" com um brinde conhecido); se a
 // fala nunca cita, o brinde entra sozinho perto do fim, antes do CTA (último quinto do vídeo, nunca na 1ª metade),
 // ou nos trechos que a pessoa marcou à mão. Takes do brinde nunca entram nas falas do produto.
-export const BRINDE = { tem: false, nome: '', re: null, modo: 'auto', marcados: new Set(), desmarcados: new Set(), usar: null, frac: null };
+export const BRINDE = { tem: false, nome: '', re: null, modo: 'auto', marcados: new Set(), desmarcados: new Set(), usar: null, frac: null, frase: '', frases: [] };
 export function setBrinde(cfg = {}) {
   Object.assign(BRINDE, cfg);
+  // v84: "o brinde entra quando a fala disser…" (opcional). Várias frases separadas por ";" (uma por roteiro): vale a
+  // primeira que aparece na fala do áudio aberto
+  BRINDE.frases = String(BRINDE.frase || '').split(/[;\n|]+/).map(tokensDe).filter(p => p.length);
   const nome = sa(BRINDE.nome || '');
-  const ws = nome.split(/[^a-z0-9]+/).filter(w => w.length >= 3 && !/^(com|para|das|dos|que|uma|uns|umas|mais|por|sem|seu|sua|seus|suas|the|and|kit|brinde|brindes|gratis|presente)$/.test(w));
+  // v84: de cada brinde do nome ("relógio tático e óculos de sol") vale só o substantivo, a 1ª palavra ("relógio",
+  // "óculos"): "tático" e "sol" casavam com a fala do produto ("nylon tático", "proteção do sol") e o brinde entrava ali
+  const PARAR = /^(com|para|das|dos|que|uma|uns|umas|mais|por|sem|seu|sua|seus|suas|the|and|kit|brinde|brindes|gratis|presente|mini|super|novo|nova)$/;
+  const ws = [...new Set(nome.split(/\s*(?:,|\+|&|\/|;|\be\b|\bmais\b)\s*/).map(item => {
+    const pal = item.split(/[^a-z0-9]+/).filter(w => w.length >= 3 && !PARAR.test(w));
+    return pal.find(w => w.length >= 4) || pal[0];
+  }).filter(Boolean))];
   // "relógio tático" → relogio(s), tatic…; palavras curtas ("sol", "boné") só inteiras, para "sol" não casar com "soltinho"
   const raiz = w => w.length >= 6 ? w.replace(/s$/, '') + '\\w*' : w.replace(/s$/, '') + 's?';
   BRINDE.re = ws.length ? new RegExp('\\b(' + ws.map(raiz).join('|') + ')\\b') : null;
 }
 export const ehBrinde = sh => !!(sh && sh.pool === 'brinde');
+// ---- v84: frase do roteiro onde o brinde entra ----
+function tokensDe(t) { return sa(t).replace(/[^a-z0-9\s]/g, ' ').split(/\s+/).filter(Boolean); }
+// a transcrição erra a ponta das palavras ("relógio"/"relógios", "tático"/"tática"): as 4 primeiras letras bastam
+const tokIgual = (a, b) => a === b || (a.length >= 4 && b.length >= 4 && a.slice(0, 4) === b.slice(0, 4) && Math.abs(a.length - b.length) <= 3);
+// acha a frase P (tokens) nas palavras T (tokens): [índice da 1ª palavra, índice da última] da 1ª vez que ela aparece.
+// Tolera uma palavra a mais ou a menos na transcrição; precisa casar ~70% da frase (frase de 1–2 palavras: todas).
+export function acharFrase(T, P) {
+  if (!P || !P.length || !T || !T.length) return null;
+  const precisa = P.length <= 2 ? P.length : Math.ceil(P.length * 0.7);
+  for (let i = 0; i < T.length; i++) {
+    let j = 0, k = i, n = 0, ini = -1, fim = -1;
+    while (j < P.length && k < T.length && k - i < P.length + 3) {
+      if (tokIgual(T[k], P[j])) { if (ini < 0) ini = k; fim = k; n++; j++; k++; }
+      else if (j + 1 < P.length && tokIgual(T[k], P[j + 1])) j++; // palavra da frase que a transcrição não tem
+      else { if (ini < 0) break; k++; }                            // palavra a mais na transcrição
+    }
+    if (ini === i && n >= precisa) return [ini, fim];
+  }
+  return null;
+}
+// palavras que só aparecem quando a fala é do brinde (vale com o brinde ligado; "frete grátis" não conta)
+const BRINDE_FORTE = /\b(brindes?|de presente|presentinhos?|mimos?|levam? junto|vem junto|de graca)\b|(?<!(frete|entrega) )\bgratis\b/;
 // a fala deste trecho é do brinde?
 export function falaDoBrinde(slot) {
   if (!slot) return false;
   if (BRINDE.desmarcados.has(slot.k)) return false;
   if (BRINDE.marcados.has(slot.k)) return true;
+  if (slot.brindeFrase) return true;
   const f = sa(falaVisual(slot));
   if (BRINDE.re && BRINDE.re.test(f)) return true;
+  if (BRINDE.tem && BRINDE_FORTE.test(sa(slot.fala || ''))) return true;
   return exigencia(falaVisual(slot)).itens.some(i => i.tipo === 'brinde');
 }
 // quais trechos recebem o brinde: os que falam dele; se nenhum fala, 1–2 trechos antes do CTA (último quinto)
 export function trechosDoBrinde(slots, nTakesBrinde, dur) {
+  // a frase que a pessoa escolheu foi achada na fala: o brinde entra só ali (e nos trechos marcados à mão)
+  const daFrase = slots.filter(sl => sl.brindeFrase && !BRINDE.desmarcados.has(sl.k)).map(sl => sl.k);
+  if (daFrase.length) return new Set([...daFrase, ...[...BRINDE.marcados].filter(k => slots[k])]);
   const out = new Set(slots.filter(sl => falaDoBrinde(sl)).map(sl => sl.k));
   if (out.size || !nTakesBrinde || !slots.length) return out;
   if (BRINDE.frac && BRINDE.frac.length) { // mesma posição do 1º criativo da série

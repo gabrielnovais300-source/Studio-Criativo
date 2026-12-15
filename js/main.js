@@ -9,10 +9,10 @@ import * as asr from './asr.js?v=82';
 import * as ui from './ui.js?v=82';
 import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=82';
 import { marcarTextos } from './textos.js?v=82';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=82';
+import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=84';
 import { analisarNoNavegador, pecaDaFala } from './visao.js?v=82';
 import { analisarComQwen, responderNavegador, temWebGPU } from './qwen.js?v=82';
-import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=82';
+import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=84';
 import * as el from './eleven.js?v=82';
 import * as gem from './gemini.js?v=82';
 import * as vox from './voxcpm.js?v=82';
@@ -132,7 +132,7 @@ const FIELDS = ['produto', 'roteiro', 'rtBrief', 'gTag', 'maxChars', 'advMs', 'p
 const manual = new Set(); // ajustes que a pessoa fez à mão (não sobrescrevo)
 function save() {
   try {
-    const o = { migr10: true, migr31: true, migr36: true, migr40: true, migr57: true, migr70: true, migr73: true, migr75: true, fadeTakes: $('fadeTakes').checked, tratarVoz: $('tratarVoz').checked, brinde: S.brinde ? { tem: S.brinde.tem, nome: S.brinde.nome, modo: S.brinde.modo } : null, tirarPausas: $('tirarPausas').checked, usarQwen: $('usarQwen').checked, pedacos: $('pedacos').checked, roteiros: S.roteiros || [], rotExtras: S.rotExtras || [], rotVozes: S.rotVozes || [], gSexo: S.gSexo || 'F', legModo: S.legModo, blocosColados: S.legModo === 'colar' ? $('blocos').value : '', publico: S.publico, publicoManual: !!S.publicoManual, versao: S.versao, legenda: segVal('legenda'), paleta: segVal('paleta'), quemAnalisa: segVal('quemAnalisa'), enquadrar: segVal('enquadrar'), cortarSil: $('cortarSil').checked, modeloAsr: $('modeloAsr').value, motorVoz: S.motorVoz || 'gemini', gVoz: $('gVoz') ? $('gVoz').value : '', gModelo: $('gModelo') ? $('gModelo').value : '', gEstilo: $('gEstilo') ? $('gEstilo').value : '', compactar: $('compactar').checked, cta: $('cta').checked, descOn: $('descOn').checked, moldura: $('moldura').checked, autoTag: $('autoTag').checked, voz: $('voz').value, tab: narrTab, manual: [...manual], lastGen: S.lastGen };
+    const o = { migr10: true, migr31: true, migr36: true, migr40: true, migr57: true, migr70: true, migr73: true, migr75: true, fadeTakes: $('fadeTakes').checked, tratarVoz: $('tratarVoz').checked, brinde: S.brinde ? { tem: S.brinde.tem, nome: S.brinde.nome, modo: S.brinde.modo, frase: S.brinde.frase || '' } : null, tirarPausas: $('tirarPausas').checked, usarQwen: $('usarQwen').checked, pedacos: $('pedacos').checked, roteiros: S.roteiros || [], rotExtras: S.rotExtras || [], rotVozes: S.rotVozes || [], gSexo: S.gSexo || 'F', legModo: S.legModo, blocosColados: S.legModo === 'colar' ? $('blocos').value : '', publico: S.publico, publicoManual: !!S.publicoManual, versao: S.versao, legenda: segVal('legenda'), paleta: segVal('paleta'), quemAnalisa: segVal('quemAnalisa'), enquadrar: segVal('enquadrar'), cortarSil: $('cortarSil').checked, modeloAsr: $('modeloAsr').value, motorVoz: S.motorVoz || 'gemini', gVoz: $('gVoz') ? $('gVoz').value : '', gModelo: $('gModelo') ? $('gModelo').value : '', gEstilo: $('gEstilo') ? $('gEstilo').value : '', compactar: $('compactar').checked, cta: $('cta').checked, descOn: $('descOn').checked, moldura: $('moldura').checked, autoTag: $('autoTag').checked, voz: $('voz').value, tab: narrTab, manual: [...manual], lastGen: S.lastGen };
     for (const f of FIELDS) o[f] = $(f).value;
     localStorage.setItem('estudio-v3', JSON.stringify(o));
   } catch {}
@@ -148,7 +148,7 @@ function load() {
   S.lastGen = o.lastGen || null;
   if (o.fadeTakes !== undefined) $('fadeTakes').checked = o.migr75 ? !!o.fadeTakes : true; // v75: o fade volta ligado para todos
   if (o.tratarVoz !== undefined) $('tratarVoz').checked = !!o.tratarVoz;
-  if (o.brinde && S.brinde) { S.brinde.tem = !!o.brinde.tem; S.brinde.nome = o.brinde.nome || ''; S.brinde.modo = o.brinde.modo === 'manual' ? 'manual' : 'auto'; segSet('temBrinde', S.brinde.tem ? 'sim' : 'nao'); segSet('brindeOnde', S.brinde.modo); $('brindeNome').value = S.brinde.nome; try { brindeUi(); } catch {} }
+  if (o.brinde && S.brinde) { S.brinde.tem = !!o.brinde.tem; S.brinde.nome = o.brinde.nome || ''; S.brinde.modo = o.brinde.modo === 'manual' ? 'manual' : 'auto'; S.brinde.frase = o.brinde.frase || ''; segSet('temBrinde', S.brinde.tem ? 'sim' : 'nao'); segSet('brindeOnde', S.brinde.modo); $('brindeNome').value = S.brinde.nome; $('brindeFrase').value = S.brinde.frase; try { brindeUi(); } catch {} }
   if (o.legModo === 'colar') { $('blocos').value = o.blocosColados || ''; }
   return o;
 }
@@ -229,6 +229,7 @@ const VOX_DESC = { F: 'mulher jovem, voz animada e clara, fala rápido com entus
 segInit('publicoVis', (v, user) => { if (user) S.publicoManual = true; setPublico(v, user); });
 function setVersao(v) {
   S.versao = v; segSet('versaoSeg', v);
+  try { if (S.brinde) aplicarBrinde(); } catch {} // a posição do brinde do modelo vale para os outros criativos
   if (!manual.has('legenda')) segSet('legenda', (+String(v).slice(1) || 1) % 2 === 0 ? 'caixa_alta' : 'mov');
   updateProj(); schedulePreview();
 }
@@ -596,7 +597,7 @@ function separarArquivos(files) {
 // ---------- Brinde: "Este produto tem brinde?" ----------
 // Sim → nome + vídeos do brinde (grupo à parte, só entra na fala do brinde ou perto do fim) + automático ou à mão.
 // A resposta vale para a série toda (C1, C2… e as variações): não é perguntada de novo.
-S.brinde = { tem: false, nome: '', modo: 'auto', usar: null };
+S.brinde = { tem: false, nome: '', modo: 'auto', usar: null, frase: '' };
 const vidsBrinde = () => S.videos.filter(v => v.pool === 'brinde');
 function brindeUi() {
   const tem = S.brinde.tem, vb = vidsBrinde(), nT = vb.reduce((n, v) => n + v.shots.length, 0);
@@ -610,12 +611,34 @@ function brindeUi() {
   aplicarBrinde();
 }
 function aplicarBrinde() {
-  setBrinde({ tem: S.brinde.tem, nome: S.brinde.nome, modo: S.brinde.modo, usar: S.brinde.usar || null, frac: S.modelo && S.modelo.brindeFrac || null });
+  setBrinde({ tem: S.brinde.tem, nome: S.brinde.nome, modo: S.brinde.modo, usar: S.brinde.usar || null, frac: S.modelo && S.modelo.versao !== S.versao && S.modelo.brindeFrac || null, frase: S.brinde.frase || '' }); // a posição do modelo vale para os OUTROS criativos (no próprio, voltava sempre ao lugar antigo)
+}
+// v84: sugestões para a frase do brinde: as falas da legenda deste áudio (as que citam o brinde primeiro)
+function brindeSugestoes() {
+  const dl = $('brindeFrasesSug'); if (!dl || !S.brinde.tem) return;
+  const re = /brinde|presente|gr[aá]tis|leva junto|vem junto|ganh|mimo/i;
+  const txts = [...new Set((S.blocks || []).map(b => String(b.text || '').trim()).filter(t => t.length > 2))];
+  txts.sort((a, b) => (re.test(b) ? 1 : 0) - (re.test(a) ? 1 : 0));
+  dl.innerHTML = txts.slice(0, 40).map(t => `<option value="${esc(t)}"></option>`).join('');
+}
+// onde o brinde entrou (para conferir de relance)
+function brindeOndeTxt() {
+  if (!S.brinde.tem || !S.plan.length) return '';
+  const ks = S.plan.filter(p => p && p.brinde).map(p => p.slot).filter(k => S.slots[k]).sort((a, b) => a - b);
+  const fr = S.slots.find(sl => sl.brindeFrase);
+  if ((S.brinde.frase || '').trim() && !fr) return `A frase do brinde não aparece na fala deste áudio (${S.versao || 'C1'}); ${ks.length ? `o brinde entrou pelo automático, em ${num(S.slots[ks[0]].t0, 1)} s` : 'ficou sem brinde'}.`;
+  if (!ks.length) return '';
+  return `Brinde em ${ks.map(k => num(S.slots[k].t0, 1) + ' s').join(', ')}${fr ? ` — na frase escolhida ("${(S.slots[ks[0]].fala || '').slice(0, 60)}")` : ''}. Confira na Sincronia (trechos em roxo).`;
 }
 segInit('temBrinde', v => { S.brinde.tem = v === 'sim'; brindeUi(); if (S.plan.length) replanejarPorBrinde(); });
 segInit('brindeOnde', v => { S.brinde.modo = v; brindeUi(); if (S.plan.length) replanejarPorBrinde(); });
 $('brindeNome').addEventListener('change', () => { S.brinde.nome = $('brindeNome').value.trim(); brindeUi(); save(); if (S.plan.length) replanejarPorBrinde(); });
 $('brindeTakes').addEventListener('change', e => { const c = e.target.closest('[data-br]'); if (!c) return; const todos = [...$('brindeTakes').querySelectorAll('[data-br]')]; S.brinde.usar = new Set(todos.filter(x => x.checked).map(x => x.dataset.br)); if (S.brinde.usar.size === todos.length) S.brinde.usar = null; aplicarBrinde(); if (S.plan.length) replanejarPorBrinde(); });
+$('brindeFrase').addEventListener('change', () => {
+  S.brinde.frase = $('brindeFrase').value.trim(); aplicarBrinde(); save();
+  if (S.plan.length) replanejarPorBrinde(true);
+});
+$('brindeFrase').addEventListener('focus', brindeSugestoes);
 let brindeBusy = null;
 function receberBrindes(files) {
   const vids = files.filter(f => /^video\//.test(f.type) || EXT_VID.test(f.name)); if (!vids.length) { toast('Não reconheci esses arquivos como vídeo.', 'err'); return; }
@@ -647,13 +670,20 @@ function receberBrindes(files) {
 }
 dropZone('dropBrinde', $('brindeFiles'), receberBrindes);
 // mudou a configuração do brinde com uma seleção feita: refaz a seleção mantendo o que foi travado à mão
-function replanejarPorBrinde() {
+function replanejarPorBrinde(cortes = false) {
   if (pipeRunning || S.levaRodando || alignBusy) return;
   try { if (VMS.rodando) return; } catch {}
-  const L = {}; S.plan.forEach((p, k) => { if (p && !p.faltou && (p.travado || p.fonte === 'manual') && !p.brinde) L[k] = { shotId: p.shotId, in: p.in, fonte: p.fonte, motivo: p.motivo, travado: p.travado }; });
+  aplicarBrinde();
+  let L = {};
+  if (cortes || S.brinde.frase) { // a frase do brinde muda onde caem os cortes: refaz os trechos e mantém os travados
+    const antes = S.slots, plano = S.plan; ensureSlots();
+    L = travadosPara(S.slots, antes, plano); for (const k of Object.keys(L)) if (L[k].brinde) delete L[k];
+    for (const [k, l] of Object.entries(L)) if (S.slots[k] && S.slots[k].brindeFrase) delete L[k]; // o trecho da frase fica com o brinde
+  } else S.plan.forEach((p, k) => { if (p && !p.faltou && (p.travado || p.fonte === 'manual') && !p.brinde) L[k] = { shotId: p.shotId, in: p.in, fonte: p.fonte, motivo: p.motivo, travado: p.travado }; });
   S.plan = planDeterministic(S.slots, S.videos, { locked: L });
   const nB = S.plan.filter(p => p && p.brinde).length;
   afterPlan(nB ? `Brinde em ${nB} trecho${nB > 1 ? 's' : ''} (marcados em roxo na Sincronia).` : S.brinde.tem && vidsBrinde().length ? 'Nenhum trecho ficou com o brinde.' : 'Seleção refeita.');
+  const t = brindeOndeTxt(); if (t) status('stBrinde', t, /não aparece/.test(t) ? 'warn' : 'ok');
 }
 // ---------- Ritmo dos cortes (igual às referências; a pessoa pode pedir mais lento) ----------
 const VEL_K = 'estudio-vel-cortes';
@@ -1744,6 +1774,7 @@ function taparBuracos() {
 }
 function afterPlan(msg, foco = null) {
   try { marcarVersao('sel', msg); } catch {}
+  try { if (S.brinde && S.brinde.tem) { const t = brindeOndeTxt(); if (t) status('stBrinde', t, /não aparece/.test(t) ? 'warn' : 'ok'); } } catch {}
   const tapados = taparBuracos(); if (tapados) { foco = null; msg = (msg ? msg + ' ' : '') + `${tapados} trecho${tapados > 1 ? 's' : ''} sem imagem ${tapados > 1 ? 'ganharam' : 'ganhou'} take.`; }
   const T = window.__perf ? {} : null, mark = (k, f) => { if (!T) return f(); const t0 = performance.now(); const r = f(); T[k] = Math.round(performance.now() - t0); return r; };
   clearTimeout(enrichTardio);
