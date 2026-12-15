@@ -5,7 +5,7 @@ O app abre o estúdio numa janela própria (mesmo site, mesmas chaves) e sobe no
 
 ## Instalar o app (uma vez)
 
-Baixe `Estudio de Criativos para Mac - Apple Silicon v4.zip` (feito para M1–M4, como o MacBook Air M4 16 GB),
+Baixe `Estudio de Criativos para Mac - Apple Silicon v5.zip` (feito para M1–M4, como o MacBook Air M4 16 GB),
 dê dois cliques para descompactar e arraste `Estudio de Criativos.app` para Aplicativos. O nome não tem acento de
 propósito: o Electron acha os processos auxiliares pelo nome do app, e com acento ele fechava logo ao abrir.
 
@@ -27,6 +27,8 @@ Para gerar o app a partir do código (precisa do Node.js LTS): `cd mac && npm in
 - Placa de vídeo do Mac para tudo: o Whisper Turbo e a IA do navegador rodam em WebGPU (Metal).
 - O Whisper e a leitura dos quadros dos vídeos se revezam na placa de vídeo, então a janela não trava ao transcrever
   e separar os takes.
+- O .zip com todos os criativos (e qualquer vídeo baixado) vai direto para a pasta Downloads, sem a janela
+  "Salvar como". Se você escolher uma pasta de saída na Exportação, cada vídeo vai para ela assim que fica pronto.
 - Clona a voz no próprio Mac com o VoxCPM (abaixo), sem créditos.
 
 A janela não tem barra de título: arraste pela barra do topo do estúdio (os três botões coloridos ficam à esquerda dela).

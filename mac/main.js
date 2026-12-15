@@ -80,7 +80,24 @@ async function ligarVox() {
 }
 function atualizarMenu() { montarMenu({ recarregar, abrirSite, abrirLocal, estadoVox: () => voxEstado, ligarVox }); }
 
+// o que o estúdio baixa (o .zip com todos os criativos, vídeos soltos) vai direto para a pasta Downloads, sem a janela
+// "Salvar como" — a leva inteira sai sozinha, mesmo com ninguém na frente do Mac. Nome repetido ganha (2), (3)…
+function baixarSozinho(sessao) {
+  sessao.on('will-download', (_e, item) => {
+    const dir = app.getPath('downloads'), nome = item.getFilename() || 'criativos.zip';
+    const ext = path.extname(nome), base = path.basename(nome, ext);
+    let alvo = path.join(dir, nome);
+    for (let k = 2; fs.existsSync(alvo) && k < 1000; k++) alvo = path.join(dir, `${base} (${k})${ext}`);
+    item.setSavePath(alvo);
+    item.once('done', (_ev, estado) => {
+      if (estado !== 'completed') return;
+      try { app.addRecentDocument(alvo); } catch {}
+      if (process.platform === 'darwin' && app.dock) { try { app.dock.downloadFinished(alvo); } catch {} }
+    });
+  });
+}
 app.whenReady().then(async () => {
+  const { session } = require('electron'); baixarSozinho(session.defaultSession);
   atualizarMenu(); janela();
   if (await voxVivo()) { voxEstado = 'VoxCPM: ligado (127.0.0.1:8765)'; atualizarMenu(); }
   else ligarVox().catch(() => {});
