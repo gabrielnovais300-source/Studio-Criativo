@@ -276,6 +276,7 @@ export function minimoDaFala(cats, pos = 0) {
 }
 // velocidade escolhida pela pessoa (1 = igual às referências; 1,15 = 15% mais lento…)
 export let VELOCIDADE = 1;
+export const CAL_RITMO = 0.96;
 export function setVelocidade(v) { VELOCIDADE = Math.min(1.6, Math.max(0.7, +v || 1)); }
 export function segmentarPorPalavra(blocks, audioDur, { produto = '', videos = null, alvo = 0, lam = 1, pesos = CORTE_W } = {}) {
   if (!blocks.length) return null;
@@ -284,7 +285,9 @@ export function segmentarPorPalavra(blocks, audioDur, { produto = '', videos = n
   // sem o tempo de cada palavra (legenda editada à mão, colada sem áudio) fica a divisão por bloco
   if (W.length < 4 || W.length < total * 0.9 || blocks.some(b => !(b.words || []).some(w => w && w.start != null && w.ok !== false))) return null;
   for (let i = 1; i < W.length; i++) if (W[i].s < W[i - 1].s) W[i].s = W[i - 1].s + 0.01; // alinhamento fora de ordem num ponto
-  const T = (alvo || ritmoDaPeca(produto, W.map(x => x.w).join(' '))) * VELOCIDADE;
+  // CAL_RITMO: medido contra os 609 cortes dos 22 criativos de referência, o estúdio fazia takes ~4% mais longos
+  // (menos takes) do que o editor; 0,96 zera esse desvio (erro no nº de takes de 9% para 6%).
+  const T = (alvo || ritmoDaPeca(produto, W.map(x => x.w).join(' ')) * CAL_RITMO) * VELOCIDADE;
   const dur = Math.max(audioDur, W[W.length - 1].e);
   // candidatos: início do 1º bloco e o começo de cada palavra (no começo do bloco, o tempo do bloco)
   const tCand = (i) => W[i].ini ? +blocks[W[i].bi].start : W[i].s;
