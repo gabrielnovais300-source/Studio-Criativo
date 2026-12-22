@@ -16,6 +16,7 @@ function getWorker() {
     const p = pending.get(m.id); if (!p) return;
     pending.delete(m.id);
     if (m.type === 'error') p.reject(new Error(m.message)); else p.resolve(m);
+    if (!pending.size) agendarSoltar();
   };
   worker.onerror = (e) => { for (const p of pending.values()) p.reject(new Error(e.message || 'Falha no worker de transcrição')); pending.clear(); };
   return worker;
@@ -32,6 +33,12 @@ const hfHost = () => { try { return localStorage.getItem('estudio-hf-host'); } c
 // o worker do navegador nunca roda o large-v3 completo (pesado demais): usa o Turbo
 let soBase = false; // depois de o motor ficar sem memória com o modelo grande: só o base até recarregar
 const modeloLocal = () => MODELO === 'base' || soBase ? 'base' : 'turbo';
+// v92: o Whisper sai da memória 30 s depois do último pedido (o Turbo ocupa 1 a 1,5 GB na placa de vídeo e ficava
+// carregado a sessão inteira, somando com a IA local que descreve os takes). Na próxima transcrição ele volta do cache
+// do navegador em poucos segundos.
+let ocioso = null;
+function agendarSoltar() { clearTimeout(ocioso); ocioso = setTimeout(() => { if (!pending.size && worker) { try { worker.terminate(); } catch {} worker = null; } }, 30000); }
+export const carregado = () => !!worker; // testes
 function reiniciarWorker() {
   if (worker) { try { worker.terminate(); } catch {} worker = null; }
   for (const p of pending.values()) p.reject(new Error('reiniciado')); pending.clear();
@@ -57,7 +64,7 @@ async function callSeguro(msg) {
 }
 function call(msg, transfer) {
   if (msg.cmd === 'load' || msg.cmd === 'transcribe' || msg.cmd === 'align') msg = { modelo: modeloLocal(), host: hfHost(), ...msg };
-  const vai = () => { const id = ++seq; return new Promise((resolve, reject) => { pending.set(id, { resolve, reject }); getWorker().postMessage({ ...msg, id }, transfer || []); }); };
+  const vai = () => { clearTimeout(ocioso); const id = ++seq; return new Promise((resolve, reject) => { pending.set(id, { resolve, reject }); getWorker().postMessage({ ...msg, id }, transfer || []); }); };
   // com o Turbo na placa de vídeo, cada pedaço de áudio espera a vez (sem disputar a placa com a leitura de quadros)
   return msg.modelo && revezar(msg.modelo) ? usandoGpu(vai) : vai();
 }

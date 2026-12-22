@@ -50,6 +50,8 @@ function placaFalhou() { // a placa de vídeo deu erro no meio: troca por worker
   const g = POOL.findIndex(it => it.device === 'webgpu'); if (g < 0) return false;
   try { POOL[g].W.terminate(); } catch {} POOL.splice(g, 1); return true;
 }
+// v92: terminada a análise, o modelo de visão sai da memória (volta do cache do navegador se precisar de novo)
+export function soltarVisao() { for (const it of POOL.splice(0)) { try { it.W.terminate(); } catch {} } }
 // compat: quem chamava call() direto usa o 1º worker
 const call = (msg) => callEm(POOL[0] || (POOL.push(novoWorker()), POOL[0]), msg);
 

@@ -5,13 +5,13 @@ import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretc
 import { Montagem, ligarFora } from './podcast-ui.js?v=91';
 import * as PM from './podcast.js?v=91';
 import { toMono, resample } from './audio.js?v=91';
-import * as asr from './asr.js?v=91';
+import * as asr from './asr.js?v=92';
 import * as ui from './ui.js?v=86';
 import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=88';
 import { marcarTextos, tratarTexto } from './textos.js?v=88';
 import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=86';
-import { analisarNoNavegador, pecaDaFala } from './visao.js?v=86';
-import { analisarComQwen, responderNavegador, temWebGPU } from './qwen.js?v=91';
+import { analisarNoNavegador, pecaDaFala, soltarVisao } from './visao.js?v=92';
+import { analisarComQwen, responderNavegador, temWebGPU, soltarQwen } from './qwen.js?v=92';
 import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=89';
 import * as el from './eleven.js?v=86';
 import * as gem from './gemini.js?v=86';
@@ -1462,6 +1462,12 @@ async function descrever() {
 }
 async function descreverAgora() {
   let falhaClaude = '';
+  // v92: a IA local (Ollama) só descreve os takes depois que a transcrição termina: as duas juntas na placa de vídeo
+  // passam da memória de um Mac de 16 GB e ele trava
+  if (comClaude() && modoIA() === 'local' && alignBusy) {
+    status('stVid', 'Takes separados. A IA local descreve cada um assim que a transcrição terminar (as duas juntas pesam demais no Mac)…');
+    await alignBusy.catch(() => {});
+  }
   if (comClaude()) {
     try { await tagNow(); if (S.videos.some(v => v.shots.some(s => s.claude))) return; falhaClaude = 'o Claude não devolveu nenhuma descrição'; }
     catch (e) { if (e && e.code === 'cancelled') throw e; if (ehSemCreditos(e)) { marcarSemCreditos(e); falhaClaude = 'sem_creditos'; } else falhaClaude = errorText(e); }
@@ -1621,7 +1627,8 @@ async function qwenPasso() {
     // v91: com o Ollama respondendo, quem confere é ele (mais preciso e sem os 2,2 GB do Qwen do navegador)
     const L = window.__estudioWeb && window.__estudioWeb.iaLocal; let responder = null, quem = 'O Qwen';
     if (L && L.responder) { let m = ''; try { m = await L.modelo(); } catch {} if (m) { responder = (p, url) => L.responder(p, url, 4); quem = 'O Ollama'; } }
-    const r = await analisarComQwen(S.videos, { onStep: m => status('stQwen', m), onProgress: f => prog('pVid', f), responder });
+    let r; try { r = await analisarComQwen(S.videos, { onStep: m => status('stQwen', m), onProgress: f => prog('pVid', f), responder }); }
+    finally { if (!responder) soltarQwen(); } // o Qwen do navegador (2,2 GB) sai da memória assim que confere
     S.qwenInfo = r.total ? `${quem} conferiu os ${r.n} takes que podiam ser do kit${r.seg >= 1 ? ` em ${r.seg > 90 ? num(r.seg / 60, 1) + ' min' : Math.round(r.seg) + ' s'}` : ''}: ${r.kits} mostram várias peças juntas.` : `Nenhum take com peça na mão para ${quem.toLowerCase()} conferir.`;
     status('stQwen', S.qwenInfo, 'ok');
   } catch (e) {
@@ -1654,6 +1661,7 @@ async function visaoNow() {
         if (!/failed to fetch|networkerror|load failed|network/i.test(String(e1 && e1.message || e1))) throw e1;
         status('stVid', 'A internet falhou ao baixar o modelo de visão. Tentando de novo…'); await new Promise(ok => setTimeout(ok, 3000)); r = await rodar();
       }
+      soltarVisao(); // o modelo de visão sai da memória antes da conferência do kit
       await qwenPasso();
       aplicarPublicoAuto(); marcarPessoaOposta(); renderVideos(); prog('pVid', 1); stepState('s3', 'done');
       status('stVid', `Analisei ${r.n} takes no navegador: quantas peças, de costas, close do tecido, cós, cordão, bolso, fenda, quem aparece.${r.longos ? ` Nos ${r.longos} takes mais longos olhei ${r.momentos} momentos, para usar o segundo em que cada coisa aparece.` : ''}`, 'ok');
