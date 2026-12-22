@@ -10,10 +10,12 @@ export const LOCAL = 'http://127.0.0.1:8765';
 export const TESTE = {}; // ganchos dos testes automáticos
 
 let localOk = null;
+const voxApp = () => (window.__estudioApp && window.__estudioApp.vox) || null; // v90: o app do Mac só liga o VoxCPM quando você usa
+async function vivoLocal() { try { const r = await fetch(`${LOCAL}/info`, { signal: AbortSignal.timeout(1500) }); return r.ok; } catch { return false; } }
 async function temLocal() {
   if (localOk !== null && Date.now() - localOk.em < 20000) return localOk.ok;
-  let ok = false;
-  try { const r = await fetch(`${LOCAL}/info`, { signal: AbortSignal.timeout(1500) }); ok = r.ok; } catch { ok = false; }
+  let ok = await vivoLocal();
+  if (!ok && voxApp()) { try { ok = !!(await voxApp().estado()).instalado; } catch { ok = false; } } // instalado e desligado: liga na hora de gerar
   localOk = { ok, em: Date.now() }; return ok;
 }
 // onde o VoxCPM está disponível: 'local' (app do Mac), 'site' (VOXCPM_URL na Vercel) ou '' (em lugar nenhum)
@@ -40,6 +42,11 @@ async function chamar(corpo, binario, onStep) {
   if (!lugar) { const e = new Error('O VoxCPM não está disponível: abra o app do Mac (que sobe o servidor local) ou coloque VOXCPM_URL no site.'); e.code = 'not_granted'; throw e; }
   if (lugar === 'local' || TESTE.chamar) {
     if (TESTE.chamar) return TESTE.chamar(corpo, binario);
+    if (voxApp() && !(await vivoLocal())) { // desligado para não pesar no Mac: liga agora e espera o modelo carregar
+      onStep && onStep('Ligando o VoxCPM no seu Mac (carrega o modelo, cerca de 1 minuto)…', 0.08);
+      const r = await voxApp().ligar();
+      if (!r || !r.ok) { const e = new Error((r && r.erro) || 'O VoxCPM do Mac não ligou.'); e.code = 'server'; throw e; }
+    }
     const rota = corpo.acao === 'gerar' ? '/generate' : corpo.acao === 'asr' ? '/asr' : '/info';
     const b = corpo.acao === 'gerar' ? { target_text: corpo.control && !corpo.prompt_text ? `(${corpo.control})${corpo.texto}` : corpo.texto, cfg_value: corpo.cfg || 2,
         ...(corpo.ref_wav_base64 ? { ref_audio_wav_base64: corpo.ref_wav_base64, ref_audio_wav_format: 'wav' } : {}),

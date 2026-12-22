@@ -97,7 +97,7 @@
     if (!forcar && Date.now() - ollama.t < 60e3) return ollama.modelo;
     let modelo = '', erro = '';
     try {
-      const p = ponteApp(); if (p) { try { const st = await p.estado(); if (st && st.fase === 'baixando') { ollama = { t: Date.now() - 50e3, modelo: '', erro: 'baixando' }; return ''; } } catch {} }
+      const p = ponteApp(); if (p) { try { const st = await p.estado(); if (st && (st.fase === 'baixando' || st.fase === 'iniciando')) { ollama = { t: Date.now() - 55e3, modelo: '', erro: st.fase }; return ''; } if (st && st.fase === 'pronto' && st.modelo) { ollama = { t: Date.now(), modelo: st.modelo, erro: '' }; return st.modelo; } } catch {} } // no app, vale o modelo escolhido no menu
       const j = await ollamaPedir('/api/tags');
       const L = (j.models || []).map(m => ({ nome: String(m.name || m.model || ''), tam: +m.size || 0 }));
       const querido = (() => { try { return localStorage.getItem('estudio-ia-local-modelo') || ''; } catch { return ''; } })();
@@ -117,7 +117,7 @@
   async function pedirLocal(prompt, imgs, json, signal, motivo = 'local') {
     const modelo = await ollamaModelo(); if (!modelo) { const e = new Error('IA local não encontrada'); e.code = 'server'; throw e; }
     for (let t = 0; t < 2; t++) {
-      const j = await ollamaPedir('/api/chat', { model: modelo, stream: false, keep_alive: '15m', options: { temperature: 0.1, num_ctx: 8192 },
+      const j = await ollamaPedir('/api/chat', { model: modelo, stream: false, keep_alive: '60s', options: { temperature: 0.1, num_ctx: 4096 }, // sai da memória 1 min depois do último pedido
           messages: [{ role: 'system', content: SISTEMA_LOCAL + (json ? ' Responda somente com o JSON pedido, sem texto antes ou depois e sem bloco de código.' : '') }, { role: 'user', content: String(prompt), images: imgs.map(i => i.data) }] }, { signal });
       const text = String(j.message && j.message.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
       const info = { modelo: 'Ollama · ' + modelo, reserva: { provedor: 'IA local (Ollama)', modelo, motivo } };
@@ -129,7 +129,8 @@
   // ---------- IA do navegador (sem chave e sem instalar nada): o Qwen do estúdio, por WebGPU ----------
   const nav = () => window.__qwenNavegador || null;
   let gpuOk = null;
-  const navegadorOk = async () => { if (!nav()) return false; if (gpuOk === null) { try { gpuOk = !!(await nav().temWebGPU()); } catch { gpuOk = false; } } return gpuOk; };
+  // no app do Mac a IA é a do Ollama: o modelo do navegador (2,2 GB) não carrega junto
+  const navegadorOk = async () => { if (!nav() || ponteApp()) return false; if (gpuOk === null) { try { gpuOk = !!(await nav().temWebGPU()); } catch { gpuOk = false; } } return gpuOk; };
   async function pedirNavegador(prompt, imgs, json, motivo = 'local') {
     if (!(await navegadorOk())) { const e = new Error('Este navegador não roda a IA (sem WebGPU).'); e.code = 'server'; throw e; }
     const url = imgs[0] ? `data:${imgs[0].media_type};base64,${imgs[0].data}` : null;
@@ -192,7 +193,7 @@
   // teste de ponta a ponta: senha → função do site → API do Claude (com uma imagem pequena)
   async function testarLocal(imagem) { // a IA local responde e vê a imagem?
     const modelo = await ollamaModelo(true);
-    if (!modelo) return { ok: false, erro: ollama.erro === 'baixando' ? 'A IA local do app ainda está baixando o modelo de análise (só na 1ª vez).' : ollama.erro === 'sem_modelo' ? 'O Ollama está aberto, mas sem nenhum modelo baixado.' : ollama.erro === 'sem_modelo_visao' ? 'O Ollama está aberto, mas sem modelo que veja imagem.' : 'Não achei o Ollama neste computador (fechado, não instalado ou sem a liberação do site).', motivo: ollama.erro };
+    if (!modelo) return { ok: false, erro: ollama.erro === 'baixando' ? 'A IA local do app ainda está baixando o modelo de análise (só na 1ª vez).' : ollama.erro === 'iniciando' ? 'A IA local do app está ligando; tente de novo em alguns segundos.' : ollama.erro === 'sem_modelo' ? 'O Ollama está aberto, mas sem nenhum modelo baixado.' : ollama.erro === 'sem_modelo_visao' ? 'O Ollama está aberto, mas sem modelo que veja imagem.' : 'Não achei o Ollama neste computador (fechado, não instalado ou sem a liberação do site).', motivo: ollama.erro };
     const t0 = performance.now();
     try { const r = await pedirLocal('Teste de conexão do Estúdio de Criativos. Responda só com a palavra ok e, se houver imagem, a cor dela.', await imagens(imagem ? [imagem] : []), false); return { ok: true, ms: performance.now() - t0, text: r.text.slice(0, 200), modelo: r.modelo, reserva: r.reserva, local: true }; }
     catch (e) { return { ok: false, erro: e.message || String(e) }; }
