@@ -7,8 +7,8 @@ import * as PM from './podcast.js?v=86';
 import { toMono, resample } from './audio.js?v=86';
 import * as asr from './asr.js?v=86';
 import * as ui from './ui.js?v=86';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=86';
-import { marcarTextos } from './textos.js?v=86';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=88';
+import { marcarTextos, tratarTexto } from './textos.js?v=88';
 import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=86';
 import { analisarNoNavegador, pecaDaFala } from './visao.js?v=86';
 import { analisarComQwen, responderNavegador, temWebGPU } from './qwen.js?v=86';
@@ -17,13 +17,13 @@ import * as el from './eleven.js?v=86';
 import * as gem from './gemini.js?v=86';
 import * as vox from './voxcpm.js?v=86';
 import { promptRoteiros, lerRoteiros } from './roteiros.js?v=86';
-import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=86';
+import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=88';
 import * as PR from './presets.js?v=86';
 import { valorPorMenos } from './mov.js?v=86';
 import { Preview } from './preview.js?v=86';
 import { renderTimeline, setPlayhead } from './timeline.js?v=86';
 import { makeZip, emPartes } from './zip.js?v=86';
-import { montarProjeto } from './ponte.js?v=86';
+import { montarProjeto } from './ponte.js?v=88';
 import * as VM from './variacoes.js?v=86';
 
 const $ = (id) => document.getElementById(id);
@@ -181,7 +181,7 @@ const FIELDS = ['produto', 'roteiro', 'rtBrief', 'gTag', 'maxChars', 'advMs', 'p
 const manual = new Set(); // ajustes que a pessoa fez à mão (não sobrescrevo)
 function save() {
   try {
-    const o = { migr10: true, migr31: true, migr36: true, migr40: true, migr57: true, migr70: true, migr73: true, migr75: true, fadeTakes: $('fadeTakes').checked, tirarLeg: segVal('tirarLeg'), tratarVoz: $('tratarVoz').checked, brinde: S.brinde ? { tem: S.brinde.tem, nome: S.brinde.nome, modo: S.brinde.modo, frase: S.brinde.frase || '' } : null, tirarPausas: $('tirarPausas').checked, usarQwen: $('usarQwen').checked, pedacos: $('pedacos').checked, roteiros: S.roteiros || [], rotExtras: S.rotExtras || [], rotVozes: S.rotVozes || [], gSexo: S.gSexo || 'F', legModo: S.legModo, blocosColados: S.legModo === 'colar' ? $('blocos').value : '', publico: S.publico, publicoManual: !!S.publicoManual, versao: S.versao, legenda: segVal('legenda'), paleta: segVal('paleta'), quemAnalisa: segVal('quemAnalisa'), enquadrar: segVal('enquadrar'), cortarSil: $('cortarSil').checked, modeloAsr: $('modeloAsr').value, motorVoz: S.motorVoz || 'gemini', gVoz: $('gVoz') ? $('gVoz').value : '', gModelo: $('gModelo') ? $('gModelo').value : '', gEstilo: $('gEstilo') ? $('gEstilo').value : '', compactar: $('compactar').checked, cta: $('cta').checked, descOn: $('descOn').checked, moldura: $('moldura').checked, autoTag: $('autoTag').checked, voz: $('voz').value, tab: narrTab, manual: [...manual], lastGen: S.lastGen };
+    const o = { migr10: true, migr31: true, migr36: true, migr40: true, migr57: true, migr70: true, migr73: true, migr75: true, migr88: true, fadeTakes: $('fadeTakes').checked, tirarLeg: segVal('tirarLeg'), tratarVoz: $('tratarVoz').checked, brinde: S.brinde ? { tem: S.brinde.tem, nome: S.brinde.nome, modo: S.brinde.modo, frase: S.brinde.frase || '' } : null, tirarPausas: $('tirarPausas').checked, usarQwen: $('usarQwen').checked, pedacos: $('pedacos').checked, roteiros: S.roteiros || [], rotExtras: S.rotExtras || [], rotVozes: S.rotVozes || [], gSexo: S.gSexo || 'F', legModo: S.legModo, blocosColados: S.legModo === 'colar' ? $('blocos').value : '', publico: S.publico, publicoManual: !!S.publicoManual, versao: S.versao, legenda: segVal('legenda'), paleta: segVal('paleta'), quemAnalisa: segVal('quemAnalisa'), enquadrar: segVal('enquadrar'), cortarSil: $('cortarSil').checked, modeloAsr: $('modeloAsr').value, motorVoz: S.motorVoz || 'gemini', gVoz: $('gVoz') ? $('gVoz').value : '', gModelo: $('gModelo') ? $('gModelo').value : '', gEstilo: $('gEstilo') ? $('gEstilo').value : '', compactar: $('compactar').checked, cta: $('cta').checked, descOn: $('descOn').checked, moldura: $('moldura').checked, selosMov: $('selosMov').checked, autoTag: $('autoTag').checked, voz: $('voz').value, tab: narrTab, manual: [...manual], lastGen: S.lastGen };
     for (const f of FIELDS) o[f] = $(f).value;
     localStorage.setItem('estudio-v3', JSON.stringify(o));
   } catch {}
@@ -194,7 +194,7 @@ function load() {
   try { if (localStorage.getItem('estudio-mus30') !== '1') { if (String(o.musVol) === '-20') $('musVol').value = '-30'; localStorage.setItem('estudio-mus30', '1'); } } catch {}
   if (!o.migr31) $('ritmo').value = 'auto'; // versão 31: corte por palavra, no ritmo medido nos 22 criativos (pelo tipo de peça)
   $('tirarPausas').checked = o.migr36 ? o.tirarPausas !== false : true; $('compactar').checked = $('tirarPausas').checked; if (!o.migr40) { $('pausaMin').value = 150; $('respiro').value = 80; }
-  $('cta').checked = o.cta !== false; if (o.descOn !== undefined) $('descOn').checked = !!o.descOn; descTxt(); $('moldura').checked = !!o.moldura; $('autoTag').checked = o.autoTag !== false; $('usarQwen').checked = !!o.usarQwen; S.roteiros = Array.isArray(o.roteiros) ? o.roteiros : []; if (S.roteiros.length) { renderRoteiros(); $('rtBox').open = true; } S.rotExtras = Array.isArray(o.rotExtras) ? o.rotExtras : []; S.rotVozes = Array.isArray(o.rotVozes) ? o.rotVozes : []; S.gSexo = o.gSexo || 'F'; segSet('gSexo', S.gSexo); renderRotExtras(); $('pedacos').checked = !!o.pedacos;
+  $('cta').checked = o.cta !== false; if (o.descOn !== undefined) $('descOn').checked = !!o.descOn; descTxt(); $('moldura').checked = !!o.moldura; $('selosMov').checked = !!o.selosMov; $('autoTag').checked = o.autoTag !== false; $('usarQwen').checked = !!o.usarQwen; S.roteiros = Array.isArray(o.roteiros) ? o.roteiros : []; if (S.roteiros.length) { renderRoteiros(); $('rtBox').open = true; } S.rotExtras = Array.isArray(o.rotExtras) ? o.rotExtras : []; S.rotVozes = Array.isArray(o.rotVozes) ? o.rotVozes : []; S.gSexo = o.gSexo || 'F'; segSet('gSexo', S.gSexo); renderRotExtras(); $('pedacos').checked = !!o.pedacos;
   (o.manual || []).forEach(m => manual.add(m));
   S.lastGen = o.lastGen || null;
   if (o.fadeTakes !== undefined) $('fadeTakes').checked = o.migr75 ? !!o.fadeTakes : true; // v75: o fade volta ligado para todos
@@ -290,7 +290,7 @@ segInit('legendaSync', v => { manual.add('legenda'); segSet('legenda', v); sched
 segInit('paleta', () => { manual.add('paleta'); schedulePreview(); save(); });
 segInit('enquadrar', () => { schedulePreview(); save(); });
 // v85: legenda queimada no vídeo bruto — reconstruir o fundo atrás das letras (padrão) ou cobrir com a cor ao redor
-const tirarLegAplicar = () => { try { localStorage.setItem('estudio-legenda-cor', segVal('tirarLeg') === 'cor' ? '1' : '0'); } catch {} };
+const tirarLegAplicar = () => { try { localStorage.setItem('estudio-legenda-cor', segVal('tirarLeg') === 'cor' ? '1' : '0'); localStorage.setItem('estudio-legenda-bruta', segVal('tirarLeg') || 'nada'); } catch {} };
 segInit('tirarLeg', () => { tirarLegAplicar(); schedulePreview(); save(); });
 
 // ---------- 1) narração ----------
@@ -1323,7 +1323,7 @@ function esperarTextos(v, p) {
   textosPend.add(job);
 }
 async function textosProntos(onde) {
-  if (!textosPend.size) return;
+  if (!textosPend.size || !tratarTexto()) return;
   if (onde) status(onde, 'Procurando letreiros e legendas queimados nos vídeos (para tirar do vídeo final)…');
   await Promise.allSettled([...textosPend]);
 }
@@ -1352,7 +1352,7 @@ async function analyzeNow() {
         try {
           const a = await analyzeVideo(f, fr => { prog('pVid', (done + fr) / total); status('stVid', `Separando os takes de ${f.name} (${done + 1} de ${total})…`); });
           const { textosP, ...info } = a; const nv = { ...info, file: f, crop: info.overlay ? info.overlay.crop : 'C' };
-          out.push(nv); if (textosP) esperarTextos(nv, textosP);
+          out.push(nv); if (textosP) esperarTextos(nv, textosP); else if (!tratarTexto()) nv.textos = []; // "Não mexer": nada a procurar
         } catch (e) { fails.push(`${f.name}: ${e.message}`); }
         done++; prog('pVid', done / total);
       }
@@ -2253,7 +2253,7 @@ function qaItens() {
     let txCorte = 0, txCobre = 0; const cfgQ = stickerCfg();
     S.plan.forEach(p => { if (!p || p.faltou) return; const x = shotById(p.shotId); if (!x) return; const f = framingFor(x.v, x.s, cfgQ, p); if (f && f.semTexto) f.cobrir ? txCobre++ : txCorte++; });
     if (txCorte + txCobre) add('ok', `Texto queimado tirado de ${txCorte + txCobre} take${txCorte + txCobre > 1 ? 's' : ''}`, `${txCorte ? `${txCorte} pelo enquadramento (zoom leve para o lado limpo)` : ''}${txCorte && txCobre ? ' e ' : ''}${txCobre ? `${txCobre} coberto${txCobre > 1 ? 's' : ''} com o fundo ao redor` : ''}. Vale também na prévia.`);
-    else if (S.videos.some(v => v.textos === undefined) && textosPend.size) add('info', 'Procurando texto queimado nos vídeos…', 'Ao gravar, o estúdio espera terminar e tira o que achar.');
+    else if (tratarTexto() && S.videos.some(v => v.textos === undefined) && textosPend.size) add('info', 'Procurando texto queimado nos vídeos…', 'Ao gravar, o estúdio espera terminar e tira o que achar.');
     const prob = S.plan.filter(p => p && !p.faltou && ((shotById(p.shotId)?.s.problemas) || []).filter(q => q !== 'texto_na_tela' && q !== 'marca_dagua').length).length;
     if (prob) add('info', `${prob} take${prob > 1 ? 's' : ''} com pessoa do outro público ou borrão`, 'Dá para trocar na faixa logo abaixo da linha do tempo.');
     // padrão do .mov: corte casado (mesmo ângulo, troca de cor) e cores alternando
@@ -2502,7 +2502,7 @@ $('reuseFile').addEventListener('change', async () => {
 // prévia + linha do tempo
 const pps = () => +$('zoom').value;
 function stickerCfg() {
-  const mov = segVal('legenda') === 'mov';
+  const mov = segVal('legenda') === 'mov' || $('selosMov').checked; // v88: os selos do .mov valem com qualquer legenda
   const ct = PR.textosDoCta($('ctaTexto').value, { auto: S.offer?.ctaTop || 'CLIQUE EM', top: $('ctaTopTxt').value, big: $('ctaBigTxt').value });
   return { paleta: segVal('paleta'), corPers: $('corPers').value, preco: $('preco').value.trim(), desconto: $('descOn').checked ? ($('desconto').value.trim().replace(/\D/g, '') || '50') : '', descQuando: $('descQuando').value, porMenos: $('porMenos').value.trim().replace(/\D/g, ''), oferta: mov ? { top: '', big: '' } : { top: $('ofTop').value.trim(), big: $('ofBig').value.trim() }, cta: $('cta').checked, ctaTop: ct.top, ctaBig: ct.big, moldura: $('moldura').checked, enquadrar: segVal('enquadrar') || 'produto', variante: mov ? 'mov' : undefined,
     ctaEstilo: $('ctaEstilo').value || 'caixa', precoEstilo: $('precoEstilo').value || 'caixa', descEstilo: $('descEstilo').value || 'caixa', precoDe: $('precoDe').value.trim(), parcelas: $('parcelas').value.trim(), precoChamada: $('precoChamada').value.trim() };
@@ -2784,6 +2784,7 @@ $('btnRetrans').addEventListener('click', async () => {
 });
 $('cta').addEventListener('change', () => schedulePreview());
 $('moldura').addEventListener('change', () => schedulePreview());
+$('selosMov').addEventListener('change', () => { acabamentoMudou(); save(); });
 dropZone('dropMus', $('musica'), async files => {
   try { S.music = await decodeFile(files[0]); S.musicFile = files[0]; $('musName').textContent = files[0].name; $('dropMus').classList.add('has'); schedulePreview(); toast('Música carregada.', 'ok'); }
   catch { toast('Não consegui ler essa música.', 'err'); }
@@ -3227,7 +3228,7 @@ function chipsResumo() {
   S.publicoManual = !!o?.publicoManual; setPublico(o?.publico === 'H' ? 'H' : 'M'); setVersao('C1'); setLegModo(o?.legModo || 'transcrever');
   if (o?.legenda && manual.has('legenda')) segSet('legenda', o.legenda); if (o?.paleta) segSet('paleta', o.paleta); if (o?.quemAnalisa) segSet('quemAnalisa', o.migr57 ? o.quemAnalisa : 'claude'); // o Claude analisa os takes por padrão
   segSet('enquadrar', o?.migr70 && o.enquadrar ? o.enquadrar : 'inteiro'); // padrão: imagem inteira (texto do vídeo cru camuflado)
-  segSet('tirarLeg', o && o.tirarLeg === 'cor' ? 'cor' : 'textura'); tirarLegAplicar();
+  segSet('tirarLeg', o?.migr88 && ['nada', 'textura', 'cor'].includes(o.tirarLeg) ? o.tirarLeg : 'nada'); tirarLegAplicar(); // v88: por padrão não mexe na legenda do vídeo cru
   setModoAudio(o?.cortarSil ? 'takes' : 'pronto');
   // dentro do Claude a página não baixa modelos de fora: o Turbo só roda no site (Vercel)
   if (!window.__estudioWeb) { for (const v of ['turbo', 'large-v3']) { const op = $('modeloAsr').querySelector(`option[value="${v}"]`); op.disabled = true; op.textContent += ' · só no site (Vercel)'; } }
@@ -3606,12 +3607,12 @@ $('vmZip').addEventListener('click', () => { if (!VMS.rodando) vmBaixarZip(); })
 function vmFoto() {
   return { vozId: S.vozId, vozNome: S.vozNome, rotDoCriativo: S.rotDoCriativo, narration: S.narration, narrFiles: S.narrFiles, narrOrigem: S.narrOrigem, narrGerada: S.narrGerada, words: S.words, transcript: S.transcript, transcriptFix: S.transcriptFix, blocks: S.blocks, blocksManual: S.blocksManual, legSrc: S.legSrc,
     legModo: S.legModo, blocosTxt: $('blocos').value, slots: S.slots, plan: S.plan, render: S.render, music: S.music, musicFile: S.musicFile, pausas: S.pausasTiradas,
-    ui: { legenda: segVal('legenda'), paleta: segVal('paleta'), enquadrar: segVal('enquadrar'), moldura: $('moldura').checked, ritmo: $('ritmo').value, descQuando: $('descQuando').value, corPers: $('corPers').value, ...Object.fromEntries(VIS_CAMPOS.map(k => [k, $(k).value])) } };
+    ui: { legenda: segVal('legenda'), paleta: segVal('paleta'), enquadrar: segVal('enquadrar'), moldura: $('moldura').checked, selosMov: $('selosMov').checked, ritmo: $('ritmo').value, descQuando: $('descQuando').value, corPers: $('corPers').value, ...Object.fromEntries(VIS_CAMPOS.map(k => [k, $(k).value])) } };
 }
 function vmAplicarUi(u) {
   if (u.legenda) { segSet('legenda', u.legenda); segSet('legendaSync', u.legenda); }
   if (u.paleta) segSet('paleta', u.paleta); if (u.enquadrar) segSet('enquadrar', u.enquadrar);
-  if (u.moldura != null) $('moldura').checked = u.moldura; if (u.ritmo) $('ritmo').value = u.ritmo; if (u.descQuando) $('descQuando').value = u.descQuando;
+  if (u.moldura != null) $('moldura').checked = u.moldura; if (u.selosMov != null) $('selosMov').checked = !!u.selosMov; if (u.ritmo) $('ritmo').value = u.ritmo; if (u.descQuando) $('descQuando').value = u.descQuando;
   if (u.corPers) $('corPers').value = u.corPers; for (const k of VIS_CAMPOS) if (u[k] != null) $(k).value = u[k];
   try { acabamentoUi(); } catch {}
 }
@@ -3635,18 +3636,38 @@ function vmVoltarJa(f, msg) {
 // perfil → ajustes da tela (o que não está no perfil, ou está travado, fica como na matriz)
 // visuais prontos do público (+ os que a pessoa salvou), na ordem da tela; o rodízio começa no seguinte ao da matriz
 const vmVisuaisDoPublico = () => { const pub = S.publico === 'H' ? 'M' : 'F'; return [...PR.VISUAIS.filter(v => !v.publico || v.publico === 'A' || v.publico === pub), ...meusVisuais()]; };
-function vmVisualDe(g, matriz) {
-  const L = vmVisuaisDoPublico(); if (!L.length) return null;
+function vmVisualDe(g, matriz, semCasa = false) {
+  let L = vmVisuaisDoPublico(); if (semCasa) L = L.filter(v => !['mov', 'italico'].includes(v.cfg && v.cfg.legenda)); // a outra metade foge do estilo da casa
+  if (!L.length) return null;
   const u = (matriz && matriz.ui) || {}, a = { legenda: u.legenda, paleta: u.paleta, corPers: u.corPers, ...Object.fromEntries(VIS_CAMPOS.map(k => [k, u[k]])) };
   const i0 = L.findIndex(v => igualAoVisual(v.cfg, a));
   return L[((i0 >= 0 ? i0 + 1 : 0) + g) % L.length];
 }
 // g = posição do criativo na leva (C1 = 0): perfil, visual pronto e música mudam a cada criativo
+// v88: metade da leva no estilo da casa (os criativos de referência): legenda do .mov e C1 · Itálico se revezando,
+// selos do .mov na cor do público com preto. A outra metade roda os visuais prontos que não são esses dois, com os
+// selos na cor do público ou em preto. "Metade da leva no estilo dos seus criativos" desligado = rodízio antigo.
+const VM_CASA_K = 'estudio-vm-casa';
+const vmCasa = () => { try { return localStorage.getItem(VM_CASA_K) !== '0'; } catch { return true; } };
+$('vmCasa').checked = vmCasa();
+$('vmCasa').addEventListener('change', () => { try { localStorage.setItem(VM_CASA_K, $('vmCasa').checked ? '1' : '0'); } catch {} });
+const vmCoresDoPublico = () => S.publico === 'H' ? ['verde', 'preto'] : ['rosa', 'preto']; // feminino: magenta e preto · masculino: verde e preto
+function vmVisualDaLeva(g, matriz, trv) {
+  const casa = vmCasa(), k = casa ? Math.floor(g / 2) : g, visCfg = {};
+  if (casa && g % 2 === 0) { // estilo da casa
+    const c = { legenda: k % 2 ? 'italico' : 'mov', paleta: vmCoresDoPublico()[0], selosMov: true, ctaEstilo: 'caixa', precoEstilo: 'caixa', descEstilo: 'caixa', moldura: false };
+    for (const [x, v] of Object.entries(c)) if (!trv[x === 'selosMov' ? 'ctaEstilo' : x]) visCfg[x] = v;
+    return { visCfg, nome: `Seus criativos · ${c.legenda === 'mov' ? 'legenda do .mov' : 'C1 · Itálico'}` };
+  }
+  const vis = vmVisualDe(k, matriz, casa);
+  if (vis) for (const [x, v] of Object.entries(vis.cfg)) if (!trv[x === 'corPers' ? 'paleta' : x]) visCfg[x] = v;
+  if (casa) { if (!trv.paleta) { visCfg.paleta = vmCoresDoPublico()[k % 2]; delete visCfg.corPers; } if (!trv.ctaEstilo) visCfg.selosMov = false; }
+  return { visCfg, nome: vis && Object.keys(visCfg).length ? vis.nome : '' };
+}
 async function vmAplicarPerfil(perfil, g, matriz) {
   const trv = Object.fromEntries([...VMS.travas].map(k => [k, true]));
-  const vis = vmVisualDe(g, matriz), visCfg = {};
-  if (vis) for (const [k, v] of Object.entries(vis.cfg)) if (!trv[k === 'corPers' ? 'paleta' : k]) visCfg[k] = v;
-  VMS.ultimoVisual = vis && Object.keys(visCfg).length ? vis.nome : '';
+  const { visCfg, nome } = vmVisualDaLeva(g, matriz, trv);
+  VMS.ultimoVisual = nome;
   vmAplicarUi({ ...matriz.ui, ...VM.ajustesDoPerfil(perfil, trv), ...visCfg });
   let musica = matriz.musicFile ? matriz.musicFile.name : '';
   S.music = matriz.music; S.musicFile = matriz.musicFile;
@@ -3975,7 +3996,7 @@ function renderPronto() {
   $('pbResumo').textContent = !N ? 'Escolha quantos vídeos gerar em "Mudar a quantidade e os ajustes".' : arq && nAud > 1 && vmModoQtd() === 'total' ? $('vmModoNota').textContent
     : `${N} vídeo${N > 1 ? 's' : ''}${arq ? (nAud > 1 ? ` · ${nAud} áudios` : ' com a voz do áudio enviado') : ` · ${F.length} voz${F.length > 1 ? 'es' : ''} do ElevenLabs`}.`;
   // só o que importa: o material está pronto? quem analisa? tem música? (o resto fica em "Ajustes")
-  const procTx = textosPend.size || S.videos.some(v => v.pool !== 'brinde' && v.textos === undefined);
+  const procTx = tratarTexto() && (textosPend.size || S.videos.some(v => v.pool !== 'brinde' && v.textos === undefined));
   const iaNome = iaGerar() === 'claude' && modoIA() === 'claude' ? 'Claude' : iaGerar() === 'claude' ? 'Claude (só na geração)' : 'IA grátis';
   const linhas = [
     arq ? (levaN > 1 ? `${ok(prep >= 1 ? true : null)} ${prep >= 1 ? `C1 pronto · ${levaN > 2 ? `os outros ${levaN - 1} áudios são transcritos na vez deles` : 'o outro áudio é transcrito na vez dele'}, um por um` : 'Preparando o C1…'}` : `${ok(prep >= 1)} ${prep ? 'Áudio pronto' : 'Preparando o áudio…'}`) : `${ok(true)} ${F.length} voz${F.length > 1 ? 'es' : ''} do ElevenLabs`,
