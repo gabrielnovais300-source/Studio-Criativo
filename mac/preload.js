@@ -5,6 +5,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('__estudioApp', {
   versao: process.versions.electron, mac: process.platform === 'darwin',
   ocupado: (v) => ipcRenderer.send('ocupado', !!v),
+  // VoxCPM: o app liga na hora de clonar a voz (não fica carregado à toa)
+  vox: { estado: () => ipcRenderer.invoke('vox:estado'), ligar: () => ipcRenderer.invoke('vox:ligar') },
   // IA local (Ollama que vem no app): estado (baixando o modelo, pronta…) e pedidos de análise sem CORS
   ollama: {
     estado: () => ipcRenderer.invoke('ollama:estado'),

@@ -15,8 +15,9 @@ const SITE = process.env.ESTUDIO_URL || 'https://studio-criativo-zeta.vercel.app
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-background-timer-throttling');
 app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
-// mais memória para o JavaScript da página (vídeos longos, 24 criativos na mesma sessão): 8 GB dos 16
-app.commandLine.appendSwitch('js-flags', '--max-old-space-size=8192');
+// memória do JavaScript da página: até 4 GB (o resto fica para o macOS, a IA local e os vídeos; com 8 GB o Mac de
+// 16 GB entrava em swap e travava)
+app.commandLine.appendSwitch('js-flags', '--max-old-space-size=4096');
 // placa de vídeo do Mac para tudo: WebGPU (Whisper Turbo, IA do navegador), decodificação e desenho dos quadros
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
 app.commandLine.appendSwitch('enable-gpu-rasterization');
@@ -63,7 +64,10 @@ function pythonDoVox() {
   return 'python3';
 }
 function voxVivo() { return new Promise(res => { const r = http.get('http://127.0.0.1:8765/info', { timeout: 1500 }, x => res(x.statusCode === 200)); r.on('error', () => res(false)); r.on('timeout', () => { r.destroy(); res(false); }); }); }
-async function ligarVox() {
+// v90: o VoxCPM não liga mais sozinho ao abrir o app (carregava ~4 GB toda vez); liga quando o estúdio vai clonar uma
+// voz (ou pelo menu) e dá para desligar pelo menu
+const voxInstalado = () => fs.existsSync(path.join(app.getPath('home'), '.estudio-voxcpm', 'bin', 'python3'));
+async function ligarVox({ silencioso = false } = {}) {
   if (await voxVivo()) { voxEstado = 'VoxCPM: ligado (servidor já estava rodando)'; atualizarMenu(); return; }
   const py = pythonDoVox(), script = path.join(FORA, 'voxcpm_server.py');
   voxEstado = 'VoxCPM: carregando o modelo (a 1ª vez baixa ~4 GB)…'; atualizarMenu();
@@ -74,7 +78,9 @@ async function ligarVox() {
   vox.stderr.on('data', d => { log += d; });
   vox.on('exit', code => {
     vox = null;
-    if (/No module named|ModuleNotFoundError/.test(log)) { voxEstado = 'VoxCPM: não instalado (menu → Como instalar)'; dialog.showMessageBox({ message: 'O VoxCPM não está instalado neste Mac.', detail: 'Abra o Terminal e rode:\n\nbash "' + path.join(FORA, 'instalar_voxcpm.sh') + '"\n\nDepois, no menu do app: Estúdio → VoxCPM → Ligar o servidor.' }); }
+    if (/No module named|ModuleNotFoundError/.test(log) && silencioso) voxEstado = 'VoxCPM: não instalado (menu → Como instalar)';
+    else if (/No module named|ModuleNotFoundError/.test(log)) { voxEstado = 'VoxCPM: não instalado (menu → Como instalar)'; dialog.showMessageBox({ message: 'O VoxCPM não está instalado neste Mac.', detail: 'Abra o Terminal e rode:\n\nbash "' + path.join(FORA, 'instalar_voxcpm.sh') + '"\n\nDepois, no menu do app: Estúdio → VoxCPM → Ligar o servidor.' }); }
+    else if (voxParando) { voxParando = false; voxEstado = 'VoxCPM: desligado (liga sozinho quando você clonar uma voz)'; }
     else voxEstado = `VoxCPM: parou (código ${code})`;
     atualizarMenu();
   });
@@ -90,7 +96,25 @@ ipcMain.handle('ollama:estado', () => ia.estado());
 ipcMain.handle('ollama:pedir', (_e, { caminho, corpo, timeout } = {}) => ia.pedirDaPagina(String(caminho || ''), corpo ?? null, timeout));
 function abrirRegistroIA() { const f = path.join(app.getPath('userData'), 'ia-local', 'ollama.log'); if (fs.existsSync(f)) shell.openPath(f); else dialog.showMessageBox({ message: 'Ainda não há registro da IA local.' }); }
 function ligarIA() { const st = ia.estado(); (st.fase === 'erro' || st.fase === 'parado' ? ia.iniciar() : ia.garantirModelo()).catch(() => {}); }
-function atualizarMenu() { montarMenu({ recarregar, abrirSite, abrirLocal, estadoVox: () => voxEstado, ligarVox, estadoIA: () => ia.estado().msg, ligarIA, abrirRegistroIA }); }
+let voxParando = false;
+function desligarVox() { if (vox) { voxParando = true; try { vox.kill(); } catch {} vox = null; } voxEstado = 'VoxCPM: desligado (liga sozinho quando você clonar uma voz)'; atualizarMenu(); }
+ipcMain.handle('vox:estado', async () => ({ instalado: voxInstalado(), ligado: await voxVivo() }));
+ipcMain.handle('vox:ligar', async () => {
+  if (await voxVivo()) return { ok: true };
+  if (!voxInstalado()) return { ok: false, erro: 'O VoxCPM não está instalado neste Mac (menu Estudio de Criativos › VoxCPM › Como instalar).' };
+  if (!vox) ligarVox({ silencioso: true }).catch(() => {});
+  for (let i = 0; i < 600; i++) { await new Promise(r => setTimeout(r, 1000)); if (await voxVivo()) return { ok: true }; if (!vox && i > 3) break; }
+  return { ok: false, erro: voxEstado };
+});
+async function escolherTamanhoIA(t) { await ia.definirTamanho(t).catch(() => {}); }
+async function apagarModelosIA() {
+  const st = ia.estado(); if (!st.modelo) return;
+  const r = await dialog.showMessageBox({ type: 'question', buttons: ['Apagar', 'Cancelar'], defaultId: 1, cancelId: 1, message: 'Apagar os outros modelos Qwen3-VL do disco?', detail: `Fica só o que está em uso (${st.modelo}). Os outros saem de ~/.ollama/models e liberam espaço; dá para baixar de novo escolhendo o tamanho no menu.` });
+  if (r.response !== 0) return;
+  const x = await ia.apagarOutros().catch(() => ({ apagados: [], gb: 0 }));
+  dialog.showMessageBox({ message: x.apagados.length ? `Apaguei ${x.apagados.join(', ')} (${x.gb.toFixed(1)} GB liberados).` : 'Não havia outro modelo para apagar.' });
+}
+function atualizarMenu() { montarMenu({ recarregar, abrirSite, abrirLocal, estadoVox: () => voxEstado, ligarVox, estadoIA: () => ia.estado().msg, ligarIA, abrirRegistroIA, tamanhoIA: () => ia.tamanho(), escolherTamanhoIA, apagarModelosIA, desligarVox }); }
 
 // o que o estúdio baixa (o .zip com todos os criativos, vídeos soltos) vai direto para a pasta Downloads, sem a janela
 // "Salvar como" — a leva inteira sai sozinha, mesmo com ninguém na frente do Mac. Nome repetido ganha (2), (3)…
@@ -111,9 +135,10 @@ function baixarSozinho(sessao) {
 app.whenReady().then(async () => {
   const { session } = require('electron'); baixarSozinho(session.defaultSession);
   atualizarMenu(); janela();
-  ia.iniciar().catch(() => {}); // sobe o Ollama do app e, na 1ª vez, baixa o modelo de análise
+  // a janela primeiro; a IA local sobe 4 s depois (parada ela ocupa menos de 100 MB; o modelo só carrega ao analisar)
+  setTimeout(() => { ia.iniciar().catch(() => {}); }, 4000);
   if (await voxVivo()) { voxEstado = 'VoxCPM: ligado (127.0.0.1:8765)'; atualizarMenu(); }
-  else ligarVox().catch(() => {});
+  else { voxEstado = voxInstalado() ? 'VoxCPM: desligado (liga sozinho quando você clonar uma voz)' : 'VoxCPM: não instalado (menu → Como instalar)'; atualizarMenu(); }
 });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('activate', () => { if (!win) janela(); });

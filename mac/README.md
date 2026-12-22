@@ -22,11 +22,18 @@ Para gerar o app a partir do código (precisa do Node.js LTS): `cd mac && npm in
 (`npm run ollama` baixa o Ollama para Mac e deixa só a parte do Apple Silicon em `vendor/ollama`)
 (sai em `dist/`; no Mac, `npm run dist` gera o .dmg). Para testar sem gerar: `npm start`.
 
-## IA local (versão 1.4)
+## IA local (versão 1.4.1, mais leve)
 
-- O Ollama vem dentro do app e liga sozinho quando o app abre (e desliga quando você fecha o app).
-- Na primeira vez, o app baixa o modelo de análise (Qwen3-VL 8B, cerca de 6 GB, fica em ~/.ollama/models).
-  O progresso aparece no topo do estúdio e no menu Estudio de Criativos › IA local. Depois não baixa mais.
+- O Ollama vem dentro do app e liga sozinho poucos segundos depois que a janela abre (e desliga quando você fecha
+  o app). Parado, ele ocupa menos de 100 MB; o modelo só entra na memória quando o estúdio analisa os takes e sai
+  1 minuto depois da última análise.
+- Dois tamanhos, no menu Estudio de Criativos › IA local:
+  Leve (Qwen3-VL 4B, ~3,3 GB no disco, ~4 GB de memória ao analisar) — o padrão nos Macs de 16 GB;
+  Preciso (Qwen3-VL 8B, ~6,1 GB no disco, ~7 GB de memória ao analisar).
+  O app baixa o tamanho escolhido na primeira vez. "Apagar os outros modelos do disco" libera o espaço do outro.
+- O VoxCPM (clonar a voz) não liga mais ao abrir o app: liga sozinho quando você clona uma voz e dá para desligar
+  pelo menu para liberar a memória.
+- A página do estúdio usa no máximo 4 GB de memória (antes 8 GB).
 - Quando o modelo fica pronto, o estúdio passa a usar a IA local para analisar o que cada take mostra e para
   conferir, take por take, qual opção mostra exatamente o que o narrador fala. Se você escolher outra IA em
   "Qual IA" (etapa Vídeos e takes), a sua escolha vale.

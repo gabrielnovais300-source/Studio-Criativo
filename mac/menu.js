@@ -1,5 +1,5 @@
 const { Menu, shell, app } = require('electron');
-module.exports = function montarMenu({ recarregar, abrirSite, abrirLocal, estadoVox, ligarVox, estadoIA = () => 'IA local', ligarIA = () => {}, abrirRegistroIA = () => {} }) {
+module.exports = function montarMenu({ recarregar, abrirSite, abrirLocal, estadoVox, ligarVox, estadoIA = () => 'IA local', ligarIA = () => {}, abrirRegistroIA = () => {}, tamanhoIA = () => 'leve', escolherTamanhoIA = () => {}, apagarModelosIA = () => {}, desligarVox = () => {} }) {
   const tpl = [
     { label: app.name, submenu: [
       { role: 'about', label: 'Sobre o Estúdio de Criativos' }, { type: 'separator' },
@@ -8,12 +8,18 @@ module.exports = function montarMenu({ recarregar, abrirSite, abrirLocal, estado
       { type: 'separator' },
       { label: 'IA local (análise dos takes)', submenu: [
         { label: estadoIA(), enabled: false, id: 'iaEstado' },
+        { type: 'separator' },
+        { label: 'Leve: Qwen3-VL 4B (~4 GB de memória, mais rápido)', type: 'radio', checked: tamanhoIA() === 'leve', click: () => escolherTamanhoIA('leve') },
+        { label: 'Preciso: Qwen3-VL 8B (~7 GB de memória)', type: 'radio', checked: tamanhoIA() === 'preciso', click: () => escolherTamanhoIA('preciso') },
+        { type: 'separator' },
         { label: 'Ligar de novo / baixar o modelo', click: ligarIA },
+        { label: 'Apagar os outros modelos do disco…', click: apagarModelosIA },
         { label: 'Abrir o registro da IA local', click: abrirRegistroIA },
       ] },
       { label: 'VoxCPM (clonar a voz)', submenu: [
         { label: estadoVox(), enabled: false, id: 'voxEstado' },
-        { label: 'Ligar o servidor VoxCPM agora', click: ligarVox },
+        { label: 'Ligar o servidor VoxCPM agora', click: () => ligarVox() },
+        { label: 'Desligar o VoxCPM (libera a memória)', click: desligarVox },
         { label: 'Como instalar o VoxCPM no Mac', click: () => shell.openExternal('https://github.com/OpenBMB/VoxCPM#installation') },
       ] },
       { type: 'separator' }, { role: 'hide', label: 'Ocultar' }, { role: 'hideOthers', label: 'Ocultar os outros' }, { type: 'separator' }, { role: 'quit', label: 'Sair' } ] },
