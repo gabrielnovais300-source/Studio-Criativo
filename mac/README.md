@@ -22,6 +22,10 @@ Para gerar o app a partir do código (precisa do Node.js LTS): `cd mac && npm in
 (`npm run ollama` baixa o Ollama para Mac e deixa só a parte do Apple Silicon em `vendor/ollama`)
 (sai em `dist/`; no Mac, `npm run dist` gera o .dmg). Para testar sem gerar: `npm start`.
 
+## Versão 1.4.2
+
+Corrige o aviso "Cannot create BrowserWindow before app is ready" (o macOS pedia a janela antes de o app terminar de abrir) e deixa uma cópia só do app aberta: abrir de novo traz a janela que já está aberta.
+
 ## IA local (versão 1.4.1, mais leve)
 
 - O Ollama vem dentro do app e liga sozinho poucos segundos depois que a janela abre (e desliga quando você fecha

@@ -35,6 +35,9 @@ const CSS_APP = `
 `;
 
 function janela() {
+  // o macOS pode pedir a janela ("activate", clique no Dock) antes de o app terminar de abrir: espera ficar pronto
+  if (!app.isReady()) { app.whenReady().then(() => { if (!win) janela(); }); return; }
+  if (win) { if (win.isMinimized()) win.restore(); win.show(); win.focus(); return; }
   win = new BrowserWindow({
     width: 1440, height: 920, minWidth: 980, minHeight: 640, title: 'Estúdio de Criativos', titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 26, y: 42 },
     backgroundColor: '#f7f7f5',
@@ -132,7 +135,12 @@ function baixarSozinho(sessao) {
     });
   });
 }
+// uma cópia só do app: abrir de novo traz a janela que já está aberta (duas cópias = duas IAs locais na memória)
+const unica = app.requestSingleInstanceLock();
+if (!unica) app.quit();
+else app.on('second-instance', () => { if (app.isReady()) janela(); });
 app.whenReady().then(async () => {
+  if (!unica) return;
   const { session } = require('electron'); baixarSozinho(session.defaultSession);
   atualizarMenu(); janela();
   // a janela primeiro; a IA local sobe 4 s depois (parada ela ocupa menos de 100 MB; o modelo só carrega ao analisar)
@@ -141,5 +149,5 @@ app.whenReady().then(async () => {
   else { voxEstado = voxInstalado() ? 'VoxCPM: desligado (liga sozinho quando você clonar uma voz)' : 'VoxCPM: não instalado (menu → Como instalar)'; atualizarMenu(); }
 });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
-app.on('activate', () => { if (!win) janela(); });
+app.on('activate', () => { if (app.isReady() && !win) janela(); });
 app.on('before-quit', () => { if (vox) { try { vox.kill(); } catch {} } ia.parar(); });
