@@ -6,9 +6,9 @@ import { SW, SH, THUMB_W, THUMB_H, coverRect, amostra } from './quadro.js?v=86';
 const OCR_W = 320, OCR_H = 576, OCR_PASSO = 1.0;
 
 self.onmessage = async (e) => {
-  const { id, file } = e.data;
+  const { id, file, ocr = true } = e.data;
   try {
-    const r = await analisar(file, p => self.postMessage({ id, prog: p }));
+    const r = await analisar(file, p => self.postMessage({ id, prog: p }), ocr);
     self.postMessage({ id, ok: true, r }, (r.ocr || []).map(q => q.bmp));
   } catch (err) {
     self.postMessage({ id, ok: false, err: String(err && err.message || err), naoSuporta: !!(err && err.naoSuporta) });
@@ -59,7 +59,7 @@ function inicioMidia(mp4, tr, amostras) {
 
 const paraDataURL = (blob) => new FileReaderSync().readAsDataURL(blob);
 
-async function analisar(file, onProg) {
+async function analisar(file, onProg, comOcr = true) {
   if (typeof VideoDecoder === 'undefined' || typeof OffscreenCanvas === 'undefined') throw naoSuporta('Sem WebCodecs');
   const buf = await file.arrayBuffer();
   const { mp4, info, amostras } = await demux(buf);
@@ -110,7 +110,7 @@ async function analisar(file, onProg) {
           const p = th.convertToBlob({ type: 'image/jpeg', quality: 0.72 }).then(b => thumbs.push({ t, url: paraDataURL(b) }));
           pend.push(p); nextThumb = t + 0.5;
         }
-        if (t >= nextOcr && ocr.length < 400) { desenhar(octx, fr, OCR_W, OCR_H); ocr.push({ t, bmp: oc.transferToImageBitmap() }); nextOcr = t + OCR_PASSO; }
+        if (comOcr && t >= nextOcr && ocr.length < 400) { desenhar(octx, fr, OCR_W, OCR_H); ocr.push({ t, bmp: oc.transferToImageBitmap() }); nextOcr = t + OCR_PASSO; }
       } catch (err) { erro = erro || err; }
       finally { fr.close(); }
       if (++n % 15 === 0) onProg(Math.min(0.99, n / total));

@@ -4,9 +4,10 @@
 
 import { SW, SH, BW, BH, THUMB_W, THUMB_H, coverRect, blockMeans, amostra } from './quadro.js?v=86';
 import { lendoQuadros } from './vez.js?v=86';
-import { detectarTextos, PASSO } from './textos.js?v=86';
+import { detectarTextos, PASSO, tratarTexto } from './textos.js?v=88';
 // os quadros vão para o detector de texto em segundo plano (não seguram a separação do próximo vídeo)
 function textosDe(ocr) {
+  if (ocr && ocr.length && !tratarTexto()) { for (const q of ocr) try { q.bmp.close(); } catch {} return null; }
   if (!ocr || !ocr.length) return null;
   return detectarTextos(ocr).catch(e => { console.warn('detector de texto:', e && e.message || e); return null; });
 }
@@ -67,7 +68,7 @@ async function sampleByPlayback(v, onProgress, rate = 2) {
   const samples = []; const thumbs = []; let nextThumb = 0;
   // 1 quadro por segundo, maior, para o detector de texto queimado
   const oc = document.createElement('canvas'); oc.width = 320; oc.height = 576; const octx = oc.getContext('2d', { willReadFrequently: true });
-  const ocrP = []; let nextOcr = 0;
+  const ocrP = []; let nextOcr = 0; const comOcr = tratarTexto();
   const dur = v.duration;
   await seek(v, 0);
   return await new Promise((resolve, reject) => {
@@ -100,7 +101,7 @@ async function sampleByPlayback(v, onProgress, rate = 2) {
         thumbs.push({ t, url: th.toDataURL('image/jpeg', 0.72) });
         nextThumb = t + 0.5;
       }
-      if (mediaTime >= nextOcr && ocrP.length < 400 && typeof createImageBitmap === 'function') {
+      if (comOcr && mediaTime >= nextOcr && ocrP.length < 400 && typeof createImageBitmap === 'function') {
         const [ox, oy, ow, oh] = coverRect(v.videoWidth, v.videoHeight, 320, 576);
         octx.drawImage(v, ox, oy, ow, oh); const t = mediaTime;
         ocrP.push(createImageBitmap(oc).then(bmp => ({ t, bmp }), () => null)); nextOcr = t + PASSO;
@@ -309,7 +310,7 @@ export async function detectOverlay(thumbs) {
 let QW = null, qseq = 0; const qpend = new Map();
 function quadrosWorker() {
   if (QW) return QW;
-  QW = new Worker(new URL('./quadros-worker.js?v=86', import.meta.url), { type: 'module' });
+  QW = new Worker(new URL('./quadros-worker.js?v=88', import.meta.url), { type: 'module' });
   QW.onmessage = (e) => { const m = e.data, p = qpend.get(m.id); if (!p) return; if ('prog' in m) { p.onProg && p.onProg(m.prog); return; } qpend.delete(m.id); m.ok ? p.res(m.r) : p.rej(Object.assign(new Error(m.err), { naoSuporta: m.naoSuporta })); };
   QW.onerror = (e) => { for (const p of qpend.values()) p.rej(Object.assign(new Error(e.message || 'worker'), { naoSuporta: true })); qpend.clear(); QW = null; };
   return QW;
@@ -318,7 +319,7 @@ let semWorker = false;
 export let ultimas = null; // amostras da última análise (testes)
 export function modoLeitura(m) { semWorker = m === 'reproducao'; } // para testes
 function quadrosNoWorker(file, onProg) {
-  return new Promise((res, rej) => { const id = ++qseq; qpend.set(id, { res, rej, onProg }); quadrosWorker().postMessage({ id, file }); });
+  return new Promise((res, rej) => { const id = ++qseq; qpend.set(id, { res, rej, onProg }); quadrosWorker().postMessage({ id, file, ocr: tratarTexto() }); });
 }
 
 export async function analyzeVideo(file, onProgress) {

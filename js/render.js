@@ -2,9 +2,9 @@
 // Cada take toca o trecho escolhido do vídeo cru, recortado pra 9:16; por cima, legenda e selos
 // opcionais no estilo dos criativos; por baixo, narração (+ música opcional, mais baixa).
 import { Muxer, ArrayBufferTarget } from '../vendor/mp4-muxer.mjs';
-import { openVideo, seek } from './video.js?v=86';
+import { openVideo, seek } from './video.js?v=88';
 import { matchTokens } from './text.js?v=86';
-import { textosNoTrecho, semTexto, cobrirLetreiros } from './textos.js?v=86';
+import { textosNoTrecho, semTexto, cobrirLetreiros } from './textos.js?v=88';
 import { drawCaptionMov, stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov, MOV_POS } from './mov.js?v=86';
 import { CORES, paletaDe, legendaNova, ehLegendaNova, legendaPorPalavra, selosNovos, movimentoDoSelo, FONTES_NOVAS, precoNum, partesDoPreco } from './presets.js?v=86';
 
@@ -413,11 +413,17 @@ function makeOverlayMov(g, { blocks, stickers, legenda, dur }) {
   const draws = { ...stickerDrawersMov(g, cfg), ...selosNovos(g, cfg) }; // estilos novos de selo valem aqui também
   const st = stickerTimelineMov(blocks, cfg, dur);
   const comLegenda = legenda !== 'nenhuma';
+  // v88: os selos do .mov também andam com as outras legendas (ex.: C1 · Itálico); a legenda some do mesmo jeito
+  const capMov = !legenda || legenda === 'mov', caps = capMov ? blocks : captionGroups(blocks, legenda);
+  const yCap = /^karaoke/.test(legenda || '') ? POS.karaoke : POS.legenda, pal = paletaDe(cfg);
   const movs = Object.fromEntries(['cta', 'preco', 'desconto'].map(k => [k, movimentoDoSelo(k, cfg)]));
   const fn = (t) => {
     if (comLegenda) {
-      const b = blocks.find(b => t >= b.start && t < b.end);
-      if (b && !movHides(st, t, b)) drawCaptionMov(g, b.text, MOV_POS.legenda * H, stickers?.moldura ? 0.86 : 1);
+      const b = caps.find(b => t >= b.start && t < b.end);
+      if (b && !movHides(st, t, b)) {
+        if (capMov) drawCaptionMov(g, b.text, MOV_POS.legenda * H, stickers?.moldura ? 0.86 : 1);
+        else drawCaption(g, b.text, t, b.start, b.end, legenda, H * yCap, b.words, pal, stickers?.moldura && !/^karaoke/.test(legenda) ? 0.8 : 1);
+      }
     }
     for (const s of st.tl) {
       if (t < s.a || t >= s.b || !draws[s.k]) continue;
@@ -433,13 +439,16 @@ function makeOverlayMov(g, { blocks, stickers, legenda, dur }) {
 
 // amostra de um painel do acabamento (Exportar): 'leg' = legenda + faixa de baixo, 'preco', 'cta'
 export function amostraPainel(g, painel, stickers, legenda) {
-  const mov = legenda === 'mov';
+  const mov = legenda === 'mov' || stickers.variante === 'mov', capMov = legenda === 'mov';
   const cfg = { ...stickers, preco: stickers.preco || '94,90', variante: mov ? 'mov' : /^karaoke/.test(legenda || '') ? 'contorno' : 'caixa' };
   const draws = mov ? { ...stickerDrawersMov(g, cfg), ...selosNovos(g, cfg) } : stickerDrawers(g, cfg), pal = paletaDe(cfg);
   if (painel === 'leg') {
     const texto = 'Olha esse achado que chegou hoje', ws = texto.split(' ').map((_, i) => ({ start: i * 0.3, end: i * 0.3 + 0.28 }));
-    if (mov) drawCaptionMov(g, texto, MOV_POS.legenda * H, stickers.moldura ? 0.86 : 1);
-    else if (legenda && legenda !== 'nenhuma') {
+    if (capMov) drawCaptionMov(g, texto, MOV_POS.legenda * H, stickers.moldura ? 0.86 : 1);
+    else if (mov && legenda && legenda !== 'nenhuma') { // selos do .mov com outra legenda: a legenda escolhida, sem a faixa de baixo
+      const grupo = captionGroups([{ text: texto, start: 0, end: 2.4, words: ws }], legenda)[0];
+      drawCaption(g, grupo.text, 0.95, grupo.start, grupo.end, legenda, H * POS.legenda, grupo.words, pal, stickers.moldura && !/^karaoke/.test(legenda) ? 0.8 : 1, 1);
+    } else if (legenda && legenda !== 'nenhuma') {
       const grupo = captionGroups([{ text: texto, start: 0, end: 2.4, words: ws }], legenda)[0];
       drawCaption(g, grupo.text, 0.95, grupo.start, grupo.end, legenda, H * POS.legenda, grupo.words, pal, stickers.moldura && !/^karaoke/.test(legenda) ? 0.8 : 1, 1);
       const kar = /^karaoke/.test(legenda) || ehLegendaNova(legenda), temOf = cfg.oferta && (cfg.oferta.top || cfg.oferta.big);

@@ -84,6 +84,7 @@ export function ehLetreiro(x) {
 }
 // letreiros na tela durante o trecho [a, b] do vídeo cru
 export function textosNoTrecho(vid, a, b) {
+  if (!tratarTexto()) return [];
   const L = vid && vid.textos; if (!L || !L.length || !(b > a)) return [];
   return L.filter(x => x.t0 - TOL < b && x.t1 + TOL > a && ehLetreiro(x));
 }
@@ -475,12 +476,15 @@ export function reconstruir(g, rx, ry, rw, rh, chave) {
   __rec.ultimo = { tex: +tex.toFixed(1), arestas: +arestas.toFixed(3), liso, vert, inteira, placa, n: P.length }; (__rec.todos ||= []).push(__rec.ultimo); if (__rec.todos.length > 50) __rec.todos.shift();
   return true;
 }
-// "Legenda do vídeo bruto: Cobrir (mais leve)" na Exportação: volta ao jeito antigo (cor ao redor)
+// "Legenda do vídeo bruto" na Exportação: Não mexer (padrão desde a v88) · Reconstruir o fundo · Cobrir (mais leve)
+let tratT = 0, tratV = false;
+export const tratarTexto = () => { const t = Date.now(); if (t - tratT > 1000) { tratT = t; try { tratV = ['textura', 'cor'].includes(localStorage.getItem('estudio-legenda-bruta') || 'nada'); } catch { tratV = false; } } return tratV; };
 let soCorT = 0, soCorV = false;
 const soCor = () => { const t = Date.now(); if (t - soCorT > 1000) { soCorT = t; try { soCorV = localStorage.getItem('estudio-legenda-cor') === '1'; } catch { soCorV = false; } } return soCorV; };
 // cobre, no quadro já desenhado, os letreiros ativos no tempo t do vídeo cru.
 // jan = janela do take em frações do quadro 9:16 (wx0, wy0, tamanho s); destino [dx, dy, dw, dh]
 export function cobrirLetreiros(g, cobrir, t, jan, dx, dy, dw, dh) {
+  if (!tratarTexto()) return; // "Não mexer": o texto do vídeo cru fica como está
   for (const x of cobrir) {
     if (!ativo(x, t)) continue;
     const b = x.box, m = 0.012;   // folga: contorno/sombra do texto e o fundo colorido da etiqueta

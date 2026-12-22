@@ -6,10 +6,10 @@
 //  · os selos (preço, desconto, oferta, CTA) viram imagens com a mesma entrada e saída;
 //  · a narração (já sem as pausas) entra em zero; a música entra baixa e some no fim.
 // Nada aqui grava vídeo: só descreve a edição para a timeline abrir.
-import { W, H, paletaDe, MOLDURA, cropFor, cover, frameRect, framingFor, stickerDrawers, stickerTimeline, captionGroups, pop, loadFonts, legendaEscondida } from './render.js?v=86';
+import { W, H, paletaDe, MOLDURA, cropFor, cover, frameRect, framingFor, stickerDrawers, stickerTimeline, captionGroups, pop, loadFonts, legendaEscondida } from './render.js?v=88';
 import { stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov } from './mov.js?v=86';
 import { selosNovos, movimentoDoSelo, LEGENDAS_NOVAS } from './presets.js?v=86';
-import { TOL } from './textos.js?v=86';
+import { TOL } from './textos.js?v=88';
 import { ESTILOS, idDoEstilo, faixa, ehKaraoke } from './ponte-legenda.js?v=86';
 
 export const VERSAO_PONTE = 1;
@@ -80,16 +80,16 @@ export function regioesDoLetreiro(vw, vh, crop, destino, visivel) {
 
 // ---------- legenda: em que quadros cada frase aparece ----------
 // Repete a conta do desenho final quadro a quadro (inclusive a regra de a legenda sair enquanto o preço aparece).
-export function legendasPorQuadro({ blocks, legenda, st, nF, fps, cfg: cfgL = null }) {
+export function legendasPorQuadro({ blocks, legenda, st, nF, fps, cfg: cfgL = null, selosMov = false }) {
   if (!legenda || legenda === 'nenhuma') return { grupos: [], trechos: [] };
-  const mov = legenda === 'mov';
+  const mov = legenda === 'mov', escondeMov = mov || selosMov;
   const grupos = mov ? blocks : captionGroups(blocks, legenda);
   const trechos = []; let cur = -1, f0 = 0;
   for (let f = 0; f <= nF; f++) {
     let i = -1;
     if (f < nF) {
       const t = f / fps;
-      if (mov) { i = grupos.findIndex(b => t >= b.start && t < b.end); if (i >= 0 && movHides(st, t, grupos[i])) i = -1; }
+      if (escondeMov) { i = grupos.findIndex(b => t >= b.start && t < b.end); if (i >= 0 && movHides(st, t, grupos[i])) i = -1; }
       else { i = grupos.findIndex(b => t >= b.start && t < b.end); if (i >= 0 && legendaEscondida(st, t, grupos[i], cfgL)) i = -1; }
     }
     if (i !== cur) { if (cur >= 0) trechos.push({ i: cur, f0, f1: f }); cur = i; f0 = f; }
@@ -233,7 +233,7 @@ export async function montarProjeto(e) {
 
   // --- selos e legenda (mesmas contas do desenho final) ---
   const selos = selosPorQuadro({ blocks: e.blocks, stickers: cfg, legenda, dur, nF, fps });
-  const leg = legendasPorQuadro({ blocks: e.blocks, legenda, st: selos.st, nF, fps, cfg });
+  const leg = legendasPorQuadro({ blocks: e.blocks, legenda, st: selos.st, nF, fps, cfg, selosMov: selos.mov });
 
   // trilhas de selos: cada selo vai na primeira em que não encosta em outro (faixa de baixo e meio aparecem juntos)
   const faixasSelo = [];
