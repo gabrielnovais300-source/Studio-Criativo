@@ -12,7 +12,7 @@ import { marcarTextos, tratarTexto } from './textos.js?v=88';
 import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=86';
 import { analisarNoNavegador, pecaDaFala } from './visao.js?v=86';
 import { analisarComQwen, responderNavegador, temWebGPU } from './qwen.js?v=86';
-import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=86';
+import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=89';
 import * as el from './eleven.js?v=86';
 import * as gem from './gemini.js?v=86';
 import * as vox from './voxcpm.js?v=86';
@@ -1534,6 +1534,7 @@ if (window.__estudioWeb && window.__estudioWeb.iaLocal) {
   };
   $('iaLocalTest').addEventListener('click', async () => { await testar(); await iaMudou(); });
   segInit('iaModo', async (v) => {
+    try { localStorage.setItem('estudio-ia-escolhida', '1'); } catch {} // a pessoa escolheu: o app do Mac não troca sozinho
     L.definirModo(v); $('iaModoNota').textContent = NOTAS[v]; $('chipAi').classList.remove('reserva'); try { iaGerarUi(); renderPronto(); } catch {}
     let okLocal = true;
     if (v === 'local') { okLocal = await testar(); }
@@ -1542,9 +1543,32 @@ if (window.__estudioWeb && window.__estudioWeb.iaLocal) {
     else if (v !== 'claude' && aiImages) { chip('chipAi', v === 'local' ? 'IA local (grátis)' : 'IAs grátis', true); $('chipAi').classList.add('reserva'); $('chipAi').title = NOTAS[v]; chipsResumo(); }
   });
   if (L.modo() === 'local') $('iaLocalBox').open = true;
+  // app do Mac: a IA local vem dentro do app (Ollama + Qwen3-VL 8B). Na 1ª vez ele baixa o modelo (~6 GB) e, pronto,
+  // passa a analisar os takes e conferir cada take pela fala no próprio Mac (a não ser que você tenha escolhido outra IA)
+  const A = window.__estudioApp && window.__estudioApp.ollama;
+  if (A) {
+    let fase = '';
+    const mostrar = async (st) => {
+      if (!st) return;
+      if (st.fase === 'baixando') { chip('chipAi', `IA local: baixando ${st.pct || 0}%`, true); status('iaLocalSt', st.msg); }
+      else if (st.fase === 'pronto' && fase !== 'pronto') {
+        let escolheu = false; try { escolheu = localStorage.getItem('estudio-ia-escolhida') === '1'; } catch {}
+        if (!escolheu && L.modo() !== 'local') { L.definirModo('local'); segSet('iaModo', 'local'); $('iaModoNota').textContent = NOTAS.local; }
+        status('iaLocalSt', `${st.msg}. Ela analisa os takes e confere cada um pela fala aqui no Mac, sem chave e sem crédito.`, 'ok');
+        await iaMudou();
+        if (L.modo() === 'local') { chip('chipAi', 'IA local do Mac', true); $('chipAi').classList.add('reserva'); $('chipAi').title = st.msg; }
+        try { iaGerarUi(); renderPronto(); } catch {}
+      } else if (st.fase === 'erro') status('iaLocalSt', st.msg, 'warn');
+      fase = st.fase;
+    };
+    A.aoMudar(st => { mostrar(st).catch(() => {}); });
+    A.estado().then(mostrar).catch(() => {}); setTimeout(() => { A.estado().then(mostrar).catch(() => {}); }, 3000); // depois que o resto do topo se acerta
+  }
 }
 // IA local (modelo pequeno): só troca o take das regras quando tem certeza; na dúvida, valem as regras calibradas nas referências
-const iaFraca = () => !!(S.ia && S.ia.reserva && /^IA local/.test(S.ia.reserva.provedor || ''));
+// v89: Qwen3-VL 8B (o que vem no app do Mac) e maiores conferem um take por vez e acertam bem: valem como a reserva
+const iaLocalForte = () => /qwen3-vl:(8b|30b|32b|235b)|qwen2\.5vl:(7b|32b|72b)/i.test((S.ia && S.ia.reserva && S.ia.reserva.modelo) || '');
+const iaFraca = () => !!(S.ia && S.ia.reserva && /^IA local/.test(S.ia.reserva.provedor || '')) && !iaLocalForte();
 // IA que monta e revisa os vídeos gerados: segue a escolha da análise até a pessoa mudar aqui
 function iaGerarUi() { if (!$('iaGerar')) return; segSet('iaGerar', iaGerar()); $('iaGerarBox').hidden = !(window.__estudioWeb && window.__estudioWeb.iaLocal); }
 async function iaParaGerar() {

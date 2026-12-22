@@ -75,6 +75,20 @@
   const FAMILIAS = ['qwen3-vl', 'qwen2.5vl', 'qwen3.5', 'gemma3', 'llama4', 'llama3.2-vision', 'minicpm-v', 'llava'];
   const SISTEMA_LOCAL = 'Você está substituindo o Claude nesta tarefa do Estúdio de Criativos (anúncios de moda em vídeo vertical). Siga TODAS as regras do pedido ao pé da letra, na ordem de prioridade em que aparecem; elas vêm dos criativos de referência do anunciante. Olhe a imagem com atenção antes de responder: cada célula tem um rótulo amarelo (ex.: T7B ou V1-S3) e é esse rótulo que identifica a opção. Use exatamente os IDs, rótulos e valores permitidos que o pedido lista; não invente campos nem valores. Responda em português do Brasil.';
   let ollama = { t: 0, modelo: '' };
+  // no app do Mac o Ollama vem dentro do app: a página fala com ele pela ponte do app (sem CORS, sem liberar nada)
+  const ponteApp = () => (window.__estudioApp && window.__estudioApp.ollama) || null;
+  async function ollamaPedir(caminho, corpo = null, { signal, timeout = 2500 } = {}) {
+    const p = ponteApp();
+    if (p) {
+      const r = await p.pedir(caminho, corpo, corpo ? 900000 : timeout);
+      if (signal && signal.aborted) { const e = new Error('Cancelado.'); e.name = 'AbortError'; throw e; }
+      if (!r || !r.ok) { const e = new Error(r && r.erro ? 'A IA local: ' + r.erro : 'A IA local não respondeu.'); e.code = 'server'; e.status = r && r.status; throw e; }
+      return r.json;
+    }
+    const r = await fetch(OLLAMA + caminho, corpo ? { method: 'POST', headers: { 'content-type': 'application/json' }, signal, body: JSON.stringify(corpo) } : { signal: AbortSignal.timeout(timeout) });
+    if (!r.ok) { const e = new Error('A IA local respondeu com erro ' + r.status); e.code = 'server'; e.status = r.status; throw e; }
+    return r.json();
+  }
   // modo da IA: 'claude' (padrão, com reserva automática), 'gratis' (nunca o Claude) ou 'local' (só no computador, sem chave)
   const modo = () => { try { const m = localStorage.getItem(LOCAL_K); return m === 'gratis' || m === 'local' ? m : 'claude'; } catch { return 'claude'; } };
   const sempreLocal = () => modo() === 'local';
@@ -83,7 +97,8 @@
     if (!forcar && Date.now() - ollama.t < 60e3) return ollama.modelo;
     let modelo = '', erro = '';
     try {
-      const r = await fetch(OLLAMA + '/api/tags', { signal: AbortSignal.timeout(2500) }); const j = await r.json();
+      const p = ponteApp(); if (p) { try { const st = await p.estado(); if (st && st.fase === 'baixando') { ollama = { t: Date.now() - 50e3, modelo: '', erro: 'baixando' }; return ''; } } catch {} }
+      const j = await ollamaPedir('/api/tags');
       const L = (j.models || []).map(m => ({ nome: String(m.name || m.model || ''), tam: +m.size || 0 }));
       const querido = (() => { try { return localStorage.getItem('estudio-ia-local-modelo') || ''; } catch { return ''; } })();
       if (querido && L.some(m => m.nome === querido)) modelo = querido;
@@ -102,11 +117,9 @@
   async function pedirLocal(prompt, imgs, json, signal, motivo = 'local') {
     const modelo = await ollamaModelo(); if (!modelo) { const e = new Error('IA local não encontrada'); e.code = 'server'; throw e; }
     for (let t = 0; t < 2; t++) {
-      const r = await fetch(OLLAMA + '/api/chat', { method: 'POST', headers: { 'content-type': 'application/json' }, signal,
-        body: JSON.stringify({ model: modelo, stream: false, keep_alive: '15m', options: { temperature: 0.2, num_ctx: 16384 },
-          messages: [{ role: 'system', content: SISTEMA_LOCAL + (json ? ' Responda somente com o JSON pedido, sem texto antes ou depois e sem bloco de código.' : '') }, { role: 'user', content: String(prompt), images: imgs.map(i => i.data) }] }) });
-      if (!r.ok) { const e = new Error('A IA local respondeu com erro ' + r.status); e.code = 'server'; throw e; }
-      const j = await r.json(); const text = String(j.message && j.message.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+      const j = await ollamaPedir('/api/chat', { model: modelo, stream: false, keep_alive: '15m', options: { temperature: 0.1, num_ctx: 8192 },
+          messages: [{ role: 'system', content: SISTEMA_LOCAL + (json ? ' Responda somente com o JSON pedido, sem texto antes ou depois e sem bloco de código.' : '') }, { role: 'user', content: String(prompt), images: imgs.map(i => i.data) }] }, { signal });
+      const text = String(j.message && j.message.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
       const info = { modelo: 'Ollama · ' + modelo, reserva: { provedor: 'IA local (Ollama)', modelo, motivo } };
       if (!json) { if (text) return { text, truncated: false, ...info }; continue; }
       const v = lerJsonSolto(text); if (v !== undefined) return { json: v, truncated: false, ...info };
@@ -179,7 +192,7 @@
   // teste de ponta a ponta: senha → função do site → API do Claude (com uma imagem pequena)
   async function testarLocal(imagem) { // a IA local responde e vê a imagem?
     const modelo = await ollamaModelo(true);
-    if (!modelo) return { ok: false, erro: ollama.erro === 'sem_modelo' ? 'O Ollama está aberto, mas sem nenhum modelo baixado.' : ollama.erro === 'sem_modelo_visao' ? 'O Ollama está aberto, mas sem modelo que veja imagem.' : 'Não achei o Ollama neste computador (fechado, não instalado ou sem a liberação do site).', motivo: ollama.erro };
+    if (!modelo) return { ok: false, erro: ollama.erro === 'baixando' ? 'A IA local do app ainda está baixando o modelo de análise (só na 1ª vez).' : ollama.erro === 'sem_modelo' ? 'O Ollama está aberto, mas sem nenhum modelo baixado.' : ollama.erro === 'sem_modelo_visao' ? 'O Ollama está aberto, mas sem modelo que veja imagem.' : 'Não achei o Ollama neste computador (fechado, não instalado ou sem a liberação do site).', motivo: ollama.erro };
     const t0 = performance.now();
     try { const r = await pedirLocal('Teste de conexão do Estúdio de Criativos. Responda só com a palavra ok e, se houver imagem, a cor dela.', await imagens(imagem ? [imagem] : []), false); return { ok: true, ms: performance.now() - t0, text: r.text.slice(0, 200), modelo: r.modelo, reserva: r.reserva, local: true }; }
     catch (e) { return { ok: false, erro: e.message || String(e) }; }

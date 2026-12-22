@@ -167,7 +167,7 @@ Pense em grupos de 5 takes, mas responda tudo de uma vez: APENAS um array JSON, 
 export async function escolherVendo(slots, plan, videos, { publico = 'M', produto = '', onStep = () => {}, signal, grupo = 4, onParcial = () => {} } = {}) {
   const sample = await getSample(); if (!sample) throw { code: 'not_granted' };
   const lim = await imageLimits(); if (!lim) throw { code: 'images_unavailable' };
-  if (lim.local) grupo = Math.min(grupo, 2); // IA local: 2 takes por folha, uma folha por pedido
+  if (lim.local) return escolherVendoLocal(slots, plan, videos, { publico, produto, onStep, signal, onParcial, sample }); // v89: um take por pedido
   const LET = 'ABCD';
   const sv = new Map(videos.flatMap(v => v.shots.map(s => [s.id, { s, v }])));
   const opcoes = {};
@@ -243,6 +243,56 @@ Responda APENAS um array JSON, um objeto por take listado:
   try { await Promise.all(workers); } finally { soltarQuadros(); }
   if (falhas.length && falhas.length === jobs.length) throw falhas[0]; // nenhum lote voltou
   Object.defineProperty(res, 'lotesFalharam', { value: falhas.length, enumerable: false });
+  return res;
+}
+
+// ---------- 2c) IA local (Ollama no Mac, Qwen3-VL): um take por pedido, as 4 opções grandes numa folha 2×2 ----------
+// Modelo pequeno acerta mais com uma pergunta só: a fala, o que a imagem precisa mostrar e as opções A–D (2 quadros
+// cada, do trecho exato que entra no vídeo). Ele descreve cada opção em poucas palavras antes de escolher.
+async function escolherVendoLocal(slots, plan, videos, { publico = 'M', produto = '', onStep = () => {}, signal, onParcial = () => {}, sample }) {
+  const LET = 'ABCD';
+  const sv = new Map(videos.flatMap(v => v.shots.map(s => [s.id, { s, v }])));
+  const opcoes = {};
+  for (const sl of slots) {
+    const p = plan[sl.k];
+    opcoes[sl.k] = !p || p.faltou ? [] : [{ shotId: p.shotId, videoId: p.videoId, in: p.in, nota: p.nota }, ...(p.alts || []).slice(0, 3)].filter(o => sv.has(o.shotId));
+  }
+  const ks = slots.map(sl => sl.k).filter(k => opcoes[k].length > 1);
+  const temposOp = (sl, o) => [o.in + Math.min(0.15, sl.dur / 4), o.in + sl.dur / 2];
+  adiantarQuadros(ks.flatMap(k => opcoes[k].map(o => [sv.get(o.shotId).v, temposOp(slots[k], o)]).flatMap(([v, ts]) => ts.map(t => [v, t]))));
+  const fatal = (e) => !!e && (e.code === 'cancelled' || e.code === 'not_granted' || e.code === 'images_unavailable' || (signal && signal.aborted));
+  const quem = publico === 'H' ? 'homens' : 'mulheres', res = {}; let feitos = 0, falhas = 0;
+  onStep(`${IA()} vai conferir ${ks.length} takes, um por um, olhando as opções de cada fala…`);
+  try {
+    for (const k of ks) {
+      if (signal && signal.aborted) throw { code: 'cancelled' };
+      const sl = slots[k], ops = opcoes[k], n = ops.length;
+      const cells = await Promise.all(ops.map(async (o, i) => { const x = sv.get(o.shotId); return { id: LET[i], frames: (await Promise.all(temposOp(sl, o).map(t => quadroNitido(x.v, t)))).filter(Boolean) }; }));
+      const img = await contactSheet(cells, { cols: 2, fw: 180, fh: 320 });
+      const ex = exigencia(falaVisual(sl)), pede = ex.itens.map(i => i.rotulo).join(' + ');
+      const antes = k > 0 && plan[k - 1] && !plan[k - 1].faltou && sv.get(plan[k - 1].shotId) ? sv.get(plan[k - 1].shotId).s : null;
+      const letras = LET.slice(0, n).split('');
+      const prompt = `Anúncio em vídeo vertical de ${produto || 'moda'} para ${quem}. Neste trecho (${sl.dur.toFixed(1)} s) a narradora diz: "${sl.fala}".
+${pede ? `A imagem PRECISA mostrar: ${pede}${ex.angulo ? ` (${ex.angulo})` : ''}.` : 'Escolha a imagem que melhor acompanha essa fala.'}${k === 0 ? ' É o primeiro take do vídeo: precisa prender o olhar (peça vestida, nítida, com movimento).' : ''}${antes && antes.desc ? `\nO take anterior mostra: ${String(antes.desc).slice(0, 120)}. Não repita a mesma imagem.` : ''}
+A imagem tem ${n} opções com a letra em amarelo (${letras.join(', ')}). Cada opção mostra 2 quadros do trecho que entra no vídeo.
+1) Para cada opção, diga em até 10 palavras o que aparece: quantas peças, cor, que parte da roupa aparece de perto, o que a pessoa faz.
+2) Escolha a opção que mostra EXATAMENTE o que a fala diz: a quantidade de peças, a cor citada, a parte citada (bolso, cós, cordão, tecido, costura, fenda) e a ação. O sentido da fala vale mais que a beleza.
+3) Fuja de imagem borrada, escura, parada ou com pessoa do outro público. A é a escolha atual: troque só se outra mostrar melhor.
+Responda só com JSON neste formato: {${letras.map(l => `"${l}":"o que aparece"`).join(',')},"escolha":"letra","confianca":0-100,"motivo":"até 15 palavras"}`;
+      let ans = null;
+      for (let t = 0; t < 2 && !ans; t++) {
+        try { ans = await sample.json(prompt, { images: [img], modelTier: 'default', signal }); }
+        catch (e) { if (fatal(e)) throw e; if (t) falhas++; }
+      }
+      if (Array.isArray(ans)) ans = ans[0];
+      if (ans && typeof ans === 'object') {
+        const i = LET.indexOf(String(ans.escolha || ans.opcao || '').trim().toUpperCase()[0]), o = ops[i];
+        if (o) res[k] = { shotId: o.shotId, videoId: o.videoId, in: o.in, opcao: LET[i], confClaude: Math.max(0, Math.min(100, Math.round(+ans.confianca || 60))), motivo: String(ans.motivo || ans[LET[i]] || '').slice(0, 180), viu: Object.fromEntries(letras.map(l => [l, String(ans[l] || '').slice(0, 80)])) };
+      }
+      feitos++; onStep(`${IA()} conferiu ${feitos} de ${ks.length} takes olhando as opções de cada fala…`); onParcial(res);
+    }
+  } finally { soltarQuadros(); }
+  if (ks.length && falhas === ks.length) { const e = new Error('A IA local não respondeu nenhuma conferência.'); e.code = 'server'; throw e; }
   return res;
 }
 
