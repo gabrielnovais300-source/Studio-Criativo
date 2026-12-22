@@ -2,11 +2,11 @@
 // Cada take toca o trecho escolhido do vídeo cru, recortado pra 9:16; por cima, legenda e selos
 // opcionais no estilo dos criativos; por baixo, narração (+ música opcional, mais baixa).
 import { Muxer, ArrayBufferTarget } from '../vendor/mp4-muxer.mjs';
-import { openVideo, seek } from './video.js?v=85';
-import { matchTokens } from './text.js?v=85';
-import { textosNoTrecho, semTexto, cobrirLetreiros } from './textos.js?v=85';
-import { drawCaptionMov, stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov, MOV_POS } from './mov.js?v=85';
-import { CORES, paletaDe, legendaNova, ehLegendaNova, legendaPorPalavra, selosNovos, movimentoDoSelo, FONTES_NOVAS, precoNum, partesDoPreco } from './presets.js?v=85';
+import { openVideo, seek } from './video.js?v=86';
+import { matchTokens } from './text.js?v=86';
+import { textosNoTrecho, semTexto, cobrirLetreiros } from './textos.js?v=86';
+import { drawCaptionMov, stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov, MOV_POS } from './mov.js?v=86';
+import { CORES, paletaDe, legendaNova, ehLegendaNova, legendaPorPalavra, selosNovos, movimentoDoSelo, FONTES_NOVAS, precoNum, partesDoPreco } from './presets.js?v=86';
 
 export const W = 1080, H = 1920;
 export const PALETAS = CORES; // rosa, verde e preto medidos nos modelos + as cores novas (presets.js); 'pers' = cor própria (paletaDe)
@@ -356,7 +356,7 @@ async function mixAudio(narr, music, dur, opts) {
   const ng = off.createGain(); ng.gain.value = 1; ns.connect(ng).connect(off.destination); ns.start(0);
   if (music) {
     const ms = off.createBufferSource(); ms.buffer = music; ms.loop = true;
-    const mg = off.createGain(); mg.gain.value = Math.pow(10, (opts.musicaDb ?? -20) / 20);
+    const mg = off.createGain(); mg.gain.value = Math.pow(10, (opts.musicaDb ?? -30) / 20);
     mg.gain.setValueAtTime(mg.gain.value, Math.max(0, dur - 0.6)); mg.gain.linearRampToValueAtTime(0, dur);
     ms.connect(mg).connect(off.destination); ms.start(0, opts.musicaInicio || 0);
   }
