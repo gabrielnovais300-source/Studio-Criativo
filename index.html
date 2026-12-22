@@ -2,302 +2,414 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Estúdio de Criativos — da narração aos vídeos prontos</title>
-<meta name="description" content="Envie a narração e os vídeos crus do produto. O Estúdio de Criativos transcreve, corta cada take no instante da palavra, escolhe a imagem certa e grava os vídeos 9:16 com legenda, selos e música.">
-<meta name="theme-color" content="#f9faf8">
+<meta name="description" content="Envie a narração e os vídeos crus do produto. O Estúdio de Criativos corta cada take no instante da palavra, escolhe a imagem certa e grava 24 vídeos 9:16 com legenda e música, no navegador ou no Mac.">
+<meta name="theme-color" content="#0B0B0F">
 <link rel="icon" href="icones/icone-192.png">
 <link rel="manifest" href="manifest.json">
 <script>
 // O app mora em /app. Links antigos com etapa (#narracao, #exportar…) e o app do Mac vão direto para ele.
 (function () {
-  var proprio = { '': 1, '#como': 1, '#estudio': 1, '#ia': 1, '#topo': 1, '#conteudo': 1 };
+  var proprio = { '': 1, '#como': 1, '#recursos': 1, '#ia': 1, '#onde': 1, '#topo': 1, '#conteudo': 1, '#estudio': 1 };
   function ir() { var h = location.hash; if (/Electron/i.test(navigator.userAgent) || !proprio[h]) location.replace('/app' + h); }
   ir(); addEventListener('hashchange', ir);
 })();
 </script>
 <style>
-@font-face{font-family:Jakarta;font-weight:400;font-display:swap;src:url(fonts/plus-jakarta-sans-latin-400-normal.woff2) format('woff2')}
+/* Página inicial no sistema "Pulso" (o mesmo do app): grafite, azul de ação, Jakarta nos títulos, Inter no texto */
 @font-face{font-family:Jakarta;font-weight:500;font-display:swap;src:url(fonts/plus-jakarta-sans-latin-500-normal.woff2) format('woff2')}
 @font-face{font-family:Jakarta;font-weight:700;font-display:swap;src:url(fonts/plus-jakarta-sans-latin-700-normal.woff2) format('woff2')}
 @font-face{font-family:Jakarta;font-weight:800;font-display:swap;src:url(fonts/plus-jakarta-sans-latin-800-normal.woff2) format('woff2')}
-@font-face{font-family:'Instrument Serif';font-style:italic;font-weight:400;font-display:swap;src:url(fonts/instrument-serif-latin-400-italic.woff2) format('woff2')}
-
+@font-face{font-family:Inter;font-weight:400;font-display:swap;src:url(fonts/inter-latin-400-normal.woff2) format('woff2')}
+@font-face{font-family:Inter;font-weight:500;font-display:swap;src:url(fonts/inter-latin-500-normal.woff2) format('woff2')}
+@font-face{font-family:Inter;font-weight:600;font-display:swap;src:url(fonts/inter-latin-600-normal.woff2) format('woff2')}
 :root{
-  color-scheme:only light;
-  --canvas:#f9faf8; --ink:#141711; --mute:#575d52; --hair:#e4e8e0; --white:#fff;
-  --lime:#d1e88a; --lime-deep:#b9d464; --sage:#dcead5; --ice:#d4e7ec; --peach:#f7d6c4;
-  --r-lg:28px; --r-md:18px;
+  color-scheme:dark;
+  --bg:#0B0B0F;--s1:#15151C;--s2:#1E1F28;--s3:#2A2B36;--line:rgba(255,255,255,.08);--line2:rgba(255,255,255,.15);
+  --ink:#F5F6FA;--mute:#A9ACBA;--dim:#8B8E9C;
+  --acc:#3366F0;--acc-hi:#4A7BFF;--acc-tx:#7FA6FF;--acc-soft:rgba(51,102,240,.16);--ok:#34D17F;
+  --ff:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;--fd:Jakarta,Inter,system-ui,sans-serif;
+  --rd-md:14px;--rd-lg:20px;--rd-xl:28px;--pill:999px;
+  --ease:cubic-bezier(.2,.8,.2,1);
 }
 *{box-sizing:border-box}
-html{scroll-behavior:smooth;scroll-padding-top:84px}
-@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
-body{margin:0;background:var(--canvas);color:var(--ink);font:400 17px/1.6 Jakarta,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
-h1,h2,h3{margin:0;font-weight:800;letter-spacing:-.03em;text-wrap:balance}
-p{margin:0}
+html{scroll-behavior:smooth;scroll-padding-top:80px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 var(--ff);-webkit-font-smoothing:antialiased;overflow-x:clip}
 a{color:inherit}
-:focus-visible{outline:3px solid var(--ink);outline-offset:3px;border-radius:6px}
-.wrap{width:min(1200px,100% - 40px);margin-inline:auto}
-
-.pular{position:absolute;left:12px;top:-60px;z-index:20;background:var(--ink);color:#fff;padding:10px 14px;border-radius:0 0 10px 10px;font-weight:700;text-decoration:none}
+h1,h2,h3{font-family:var(--fd);margin:0;letter-spacing:-.025em;text-wrap:balance}
+p{margin:0}
+:focus-visible{outline:2px solid var(--acc-tx);outline-offset:3px;border-radius:8px}
+.wrap{width:min(1160px,100% - 40px);margin-inline:auto}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.pular{position:absolute;left:12px;top:-60px;z-index:60;padding:10px 16px;border-radius:0 0 12px 12px;background:var(--acc);color:#fff;font-weight:600;text-decoration:none}
 .pular:focus{top:0}
-/* barra */
-.nav{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--canvas) 88%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:1px solid transparent;transition:border-color .2s}
-.nav.rolou{border-bottom-color:var(--hair)}
-.nav .wrap{display:flex;align-items:center;gap:28px;height:68px}
-.marca{display:flex;align-items:center;gap:10px;font-weight:800;font-size:16px;text-decoration:none;letter-spacing:-.01em}
-.marca i{width:32px;height:32px;border-radius:10px;background:var(--ink);display:grid;place-items:center}
-.marca i svg{width:13px;height:13px;fill:var(--lime);margin-left:2px}
-.nav nav{display:flex;gap:22px;margin-left:auto;font-size:15px;font-weight:500}
-.nav nav a{text-decoration:none;color:var(--mute)}
-.nav nav a:hover{color:var(--ink)}
-.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:0 24px;border-radius:999px;font:700 16px/1 Jakarta,system-ui,sans-serif;text-decoration:none;border:1.5px solid var(--ink);color:var(--ink);background:transparent;cursor:pointer;white-space:nowrap}
-.btn.pri{background:var(--ink);color:#fff}
-.btn.pri:hover{background:#2a2f24}
-.btn:not(.pri):hover{background:var(--white)}
-.btn.sm{min-height:42px;padding:0 18px;font-size:15px}
-@media (max-width:760px){.nav nav{display:none}.nav .btn.sm{margin-left:auto}}
 
-/* abertura */
-.hero{padding:56px 0 72px}
-.hero .wrap{display:grid;grid-template-columns:minmax(0,.92fr) minmax(0,1.08fr);gap:56px;align-items:center}
-h1{font-size:clamp(40px,5.2vw,72px);line-height:1;letter-spacing:-.04em}
-.sub{margin-top:22px;font-size:19px;line-height:1.6;color:var(--mute);max-width:34em}
-.acts{display:flex;flex-wrap:wrap;gap:12px;margin-top:30px}
-.acts .btn{min-height:56px;padding:0 30px;font-size:17px}
-.nota{margin-top:18px;font-size:15px;color:var(--mute)}
-.nota b{color:var(--ink);font-weight:700}
-@media (max-width:1000px){.hero .wrap{grid-template-columns:1fr;gap:44px}.hero{padding-top:28px}}
+/* botões: pílulas de 48 px */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:48px;padding:0 22px;border-radius:var(--pill);border:1px solid var(--line2);background:var(--s2);color:var(--ink);font:600 16px/1 var(--ff);text-decoration:none;cursor:pointer;transition:background .15s var(--ease),transform .12s}
+.btn:hover{background:var(--s3)}
+.btn:active{transform:scale(.98)}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff;box-shadow:0 12px 28px -12px rgba(51,102,240,.9)}
+.btn.pri:hover{background:var(--acc-hi)}
+.btn.sm{min-height:44px;padding:0 18px;font-size:15px}
 
-/* a máquina: fala → takes → saída */
-.maq{margin:0;background:var(--white);border:1px solid var(--hair);border-radius:var(--r-lg);padding:22px 22px 24px;display:grid;gap:14px}
-.faixa{display:grid;grid-template-columns:74px minmax(0,1fr);gap:12px;align-items:center}
-.rot{font:italic 400 19px/1 'Instrument Serif',Georgia,serif;color:var(--mute)}
-.onda{display:flex;align-items:center;gap:3px;height:34px}
-.onda i{flex:1;background:var(--ink);border-radius:2px;height:calc(var(--h) * 1%);opacity:.85;transform-origin:center}
-.palavras,.tks{display:grid;grid-template-columns:13fr 19fr 27fr 21fr 20fr;gap:6px}
-.palavras span{font-size:13.5px;font-weight:700;line-height:1.25;padding:8px 9px;border-radius:12px;background:var(--canvas);border:1px solid var(--hair);min-height:52px;display:flex;align-items:flex-end}
-.tk{border-radius:14px;overflow:hidden;position:relative;height:clamp(96px,10vw,132px);display:flex;align-items:flex-end}
-.tk svg{position:absolute;inset:0;width:100%;height:100%}
-.tk small{position:relative;font-size:11.5px;font-weight:700;line-height:1.2;padding:6px 7px;background:rgba(255,255,255,.86);border-radius:8px;margin:6px}
-.t1{background:var(--ice)}.t2{background:var(--sage)}.t3{background:var(--peach)}.t4{background:#e9e2f2}.t5{background:var(--lime)}
-.seta{display:grid;grid-template-columns:74px 1fr;gap:12px;align-items:center;color:var(--mute);font-size:14px}
-.seta span:last-child{display:flex;align-items:center;gap:10px}
-.seta span:last-child::after{content:"";flex:1;height:1px;background:var(--hair)}
-.saida{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:6px}
-.fr{aspect-ratio:9/16;border-radius:7px;position:relative;overflow:hidden;background:var(--c)}
-.fr::before{content:"";position:absolute;left:22%;right:22%;top:30%;height:28%;background:var(--p);border-radius:3px 3px 6px 6px;clip-path:polygon(0 0,100% 0,100% 100%,62% 100%,50% 38%,38% 100%,0 100%)}
-.fr::after{content:"";position:absolute;left:14%;right:14%;bottom:14%;height:6%;border-radius:2px;background:#fff;box-shadow:0 -9px 0 -1px rgba(255,255,255,.65)}
-.fr b{position:absolute;top:8%;right:8%;width:34%;height:9%;border-radius:99px;background:var(--lime)}
-.legenda-maq{font-size:14px;color:var(--mute);display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
-.legenda-maq b{color:var(--ink)}
+/* topo */
+.nav{position:sticky;top:0;z-index:50;padding-top:env(safe-area-inset-top);background:rgba(11,11,15,.72);-webkit-backdrop-filter:saturate(1.4) blur(16px);backdrop-filter:saturate(1.4) blur(16px);border-bottom:1px solid transparent;transition:border-color .2s}
+.nav.rolou{border-bottom-color:var(--line)}
+.nav .wrap{display:flex;align-items:center;gap:24px;min-height:68px}
+.marca{display:flex;align-items:center;gap:10px;font:800 17px/1 var(--fd);text-decoration:none;letter-spacing:-.02em}
+.marca i{display:grid;place-items:center;width:34px;height:34px;border-radius:11px;background:var(--acc);box-shadow:0 8px 20px -8px rgba(51,102,240,.9)}
+.marca i svg{width:13px;height:13px;fill:#fff}
+.nav nav{display:flex;gap:4px;margin-left:12px}
+.nav nav a{padding:10px 14px;border-radius:var(--pill);color:var(--mute);font-weight:500;font-size:15px;text-decoration:none}
+.nav nav a:hover{color:var(--ink);background:var(--s1)}
+.nav .btn{margin-left:auto}
 
-@media (prefers-reduced-motion:no-preference){
-  .maq.anima .onda i{animation:fala .5s ease-out both;animation-delay:calc(var(--i) * 22ms)}
-  .maq.anima .palavras span{animation:acende .45s ease-out both;animation-delay:calc(.25s + var(--i) * .26s)}
-  .maq.anima .tk{animation:cai .5s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(.4s + var(--i) * .26s)}
-  .maq.anima .fr{animation:surge .4s ease-out both;animation-delay:calc(1.9s + var(--i) * 45ms)}
+/* herói */
+.heroi{padding:56px 0 40px}
+.heroi .wrap{display:grid;gap:48px;align-items:center}
+.heroi h1{font-size:clamp(40px,7.4vw,76px);font-weight:800;line-height:.98;letter-spacing:-.045em;max-width:12ch}
+.heroi .sub{margin-top:22px;font-size:clamp(17px,1.6vw,19px);color:var(--mute);max-width:46ch}
+.heroi .acts{display:flex;flex-wrap:wrap;gap:12px;margin-top:32px}
+.heroi .nota{margin-top:18px;font-size:14px;color:var(--dim)}
+.heroi .nota b{color:var(--ink);font-weight:600}
+
+/* o celular: o Início do estúdio gerando uma leva (a peça principal da página) */
+.cel{position:relative;justify-self:center;width:min(340px,86vw);aspect-ratio:9/18.6;padding:12px;border-radius:52px;background:#050507;
+  box-shadow:0 0 0 1.5px #2a2b36,0 40px 90px -30px rgba(51,102,240,.55),0 30px 60px -30px rgba(0,0,0,.9)}
+.cel::before{content:"";position:absolute;top:22px;left:50%;width:96px;height:28px;margin-left:-48px;border-radius:20px;background:#000;z-index:3}
+.tela{position:relative;height:100%;overflow:hidden;border-radius:40px;background:var(--bg);padding:58px 16px 16px;display:flex;flex-direction:column;gap:14px}
+.tela .oi{font-size:12px;color:var(--mute)}
+.tela .tt{font:800 22px/1 var(--fd);letter-spacing:-.03em;margin-top:-8px}
+.cartao{position:relative;overflow:hidden;padding:16px;border-radius:22px;color:#fff;background:radial-gradient(120% 140% at 100% 0%,rgba(122,160,255,.35),transparent 55%),linear-gradient(155deg,#2B5BE0 0%,#1B3FB0 48%,#111a4d 100%);box-shadow:inset 0 1px 0 rgba(255,255,255,.18)}
+.cartao .top{display:flex;justify-content:space-between;align-items:center;font-size:11px;font-weight:600;color:rgba(255,255,255,.85)}
+.cartao .pil{display:inline-flex;align-items:center;gap:5px;padding:4px 9px;border-radius:var(--pill);background:rgba(255,255,255,.16)}
+.cartao .pil::before{content:"";width:6px;height:6px;border-radius:50%;background:#ffd36b;animation:pulsa 1.1s infinite}
+.cartao.fim .pil::before{background:#5ef0a2;animation:none}
+.cartao .num{display:flex;align-items:baseline;gap:6px;margin:12px 0 2px}
+.cartao .num b{font:800 52px/.9 var(--fd);letter-spacing:-.05em;font-variant-numeric:tabular-nums}
+.cartao .num span{font-size:12px;font-weight:600;color:rgba(255,255,255,.85)}
+.cartao .prod{font-size:11px;color:rgba(255,255,255,.8)}
+.cartao .barra{height:5px;margin-top:12px;border-radius:9px;background:rgba(255,255,255,.18);overflow:hidden}
+.cartao .barra i{display:block;height:100%;width:0;border-radius:inherit;background:#fff;transition:width .4s var(--ease)}
+.rapidas{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;text-align:center;font-size:10.5px;font-weight:600}
+.rapidas span{display:grid;justify-items:center;gap:6px}
+.rapidas i{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:var(--s2);border:1px solid var(--line);color:var(--acc-tx)}
+.rapidas span:nth-child(3) i{background:var(--acc);border-color:var(--acc);color:#fff}
+.rapidas svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.extrato{flex:1;min-height:0;padding:12px;border-radius:18px;background:var(--s1);border:1px solid var(--line);overflow:hidden}
+.extrato h4{margin:0 0 6px;font:700 13px/1 var(--fd)}
+.extrato ul{list-style:none;margin:0;padding:0}
+.extrato li{display:grid;grid-template-columns:30px 1fr auto;gap:9px;align-items:center;padding:7px 0;border-top:1px solid var(--line);font-size:11px;animation:entra .35s var(--ease)}
+.extrato li:first-child{border-top:0}
+.extrato li i{display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:rgba(52,209,127,.14);color:var(--ok)}
+.extrato li i svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.extrato li b{display:block;font-weight:600;font-size:11.5px}
+.extrato li small{color:var(--mute);font-size:10px}
+.extrato li time{color:var(--dim);font-size:10px}
+.barrinha{display:flex;justify-content:space-around;align-items:center;height:48px;border-radius:var(--pill);background:rgba(30,31,40,.9);border:1px solid var(--line2)}
+.barrinha i{width:22px;height:22px;border-radius:50%;background:var(--s3)}
+.barrinha i.on{width:64px;border-radius:var(--pill);background:var(--acc)}
+@keyframes pulsa{50%{opacity:.35}}
+@keyframes entra{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+
+/* números */
+.provas{padding:24px 0 8px}
+.provas ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.provas li{padding:20px;border-radius:var(--rd-lg);background:var(--s1);border:1px solid var(--line)}
+.provas b{display:block;font:800 clamp(30px,4vw,40px)/1 var(--fd);letter-spacing:-.04em}
+.provas span{display:block;margin-top:8px;font-size:14px;color:var(--mute)}
+
+/* seções de recurso: título curto + uma imagem do que acontece no estúdio */
+.sec{padding:88px 0 0}
+.sec .cab{max-width:640px;margin-bottom:32px}
+.sec h2{font-size:clamp(32px,5vw,52px);font-weight:800;line-height:1.02;letter-spacing:-.04em}
+.sec .cab p{margin-top:14px;font-size:18px;color:var(--mute)}
+.lado{display:grid;gap:28px;align-items:center}
+.lado .txt h3{font-size:clamp(26px,3.2vw,36px);font-weight:800;line-height:1.05;letter-spacing:-.03em}
+.lado .txt p{margin-top:14px;color:var(--mute);font-size:17px;max-width:42ch}
+.lado .txt ul{margin:20px 0 0;padding:0;list-style:none;display:grid;gap:12px}
+.lado .txt li{display:grid;grid-template-columns:24px 1fr;gap:10px;color:var(--ink);font-size:15px}
+.lado .txt li::before{content:"";width:22px;height:22px;margin-top:1px;border-radius:50%;background:var(--acc-soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237FA6FF' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4 8-9'/%3E%3C/svg%3E") center/14px no-repeat}
+.palco{border-radius:var(--rd-xl);background:var(--s1);border:1px solid var(--line);padding:22px;overflow:hidden}
+
+/* fala → takes */
+.fala{display:grid;gap:10px}
+.fala .ln{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;align-items:center}
+.fala q{quotes:none;font:700 17px/1.2 var(--fd);letter-spacing:-.01em}
+.fala .tk{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border-radius:var(--rd-md);background:var(--s2);border:1px solid var(--line);font-weight:600;font-size:15px}
+.fala .tk small{font-weight:400;color:var(--mute);font-size:13px}
+.fala .ln.agora .tk{background:var(--acc);border-color:var(--acc);color:#fff}
+.fala .ln.agora .tk small{color:rgba(255,255,255,.85)}
+.fala .ln.agora q{color:var(--acc-tx)}
+.onda{display:flex;align-items:center;gap:3px;height:44px;margin-bottom:8px}
+.onda i{flex:1;height:calc(var(--h) * 1%);min-height:3px;border-radius:3px;background:var(--s3)}
+.onda i.on{background:var(--acc-tx)}
+
+/* 24 versões */
+.grade{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.grade span{position:relative;aspect-ratio:9/16;border-radius:10px;background:var(--c);overflow:hidden;border:1px solid var(--line)}
+.grade span::before{content:"";position:absolute;left:22%;right:22%;top:24%;bottom:30%;border-radius:8px 8px 4px 4px;background:var(--p);opacity:.95}
+.grade span::after{content:"";position:absolute;left:14%;right:14%;bottom:12%;height:7%;border-radius:4px;background:var(--l)}
+
+/* legenda some: antes / depois */
+.quadro{position:relative;aspect-ratio:4/5;max-height:560px;width:100%;border-radius:var(--rd-lg);overflow:hidden;
+  /* tricô: colunas em zigue-zague, como a capa de sofá do exemplo */
+  background:
+    repeating-linear-gradient(90deg,rgba(80,58,30,.16) 0 2px,transparent 2px 24px),
+    linear-gradient(135deg,#dccbab 25%,transparent 25%) -12px 0/24px 24px,
+    linear-gradient(225deg,#dccbab 25%,transparent 25%) -12px 0/24px 24px,
+    linear-gradient(315deg,#c7b28c 25%,transparent 25%) 0 0/24px 24px,
+    linear-gradient(45deg,#c7b28c 25%,#d3c09d 25%) 0 0/24px 24px}
+.quadro::before{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,.08),transparent 40%,rgba(0,0,0,.18))}
+.quadro .leg{position:absolute;left:8%;right:8%;bottom:16%;text-align:center;font:800 clamp(18px,3.4vw,28px)/1.2 var(--fd);color:#fff;
+  -webkit-text-stroke:5px #000;paint-order:stroke fill;transition:opacity .35s var(--ease)}
+.quadro.limpo .leg{opacity:0}
+.quadro .selo{position:absolute;top:12px;left:12px;padding:6px 12px;border-radius:var(--pill);background:rgba(11,11,15,.72);font-size:13px;font-weight:600;color:#fff}
+.alterna{display:inline-flex;margin-top:16px;padding:4px;border-radius:var(--pill);background:var(--s2);border:1px solid var(--line)}
+.alterna button{min-height:40px;padding:0 18px;border:0;border-radius:var(--pill);background:none;color:var(--mute);font:600 14px var(--ff);cursor:pointer}
+.alterna button[aria-pressed=true]{background:var(--acc);color:#fff}
+
+/* planos de IA */
+.planos{display:grid;gap:16px}
+.plano{display:flex;flex-direction:column;gap:14px;padding:28px;border-radius:var(--rd-xl);background:var(--s1);border:1px solid var(--line)}
+.plano.dest{background:linear-gradient(170deg,#1b2a5c 0%,#15151C 60%);border-color:rgba(127,166,255,.35)}
+.plano h3{font-size:28px;font-weight:800}
+.plano .q{color:var(--acc-tx);font-weight:600;font-size:15px}
+.plano ul{margin:0;padding:0;list-style:none;display:grid;gap:12px}
+.plano li{display:grid;grid-template-columns:24px 1fr;gap:10px;color:var(--mute);font-size:15px}
+.plano li::before{content:"";width:22px;height:22px;border-radius:50%;background:var(--acc-soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237FA6FF' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4 8-9'/%3E%3C/svg%3E") center/14px no-repeat}
+.plano li.cuidado::before{background:rgba(245,178,61,.14) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23F5B23D' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M12 7v6M12 17v.5'/%3E%3C/svg%3E") center/14px no-repeat}
+
+/* onde usar */
+.onde{display:grid;gap:12px}
+.onde article{padding:24px;border-radius:var(--rd-lg);background:var(--s1);border:1px solid var(--line)}
+.onde h3{font-size:20px;font-weight:700;margin-top:14px}
+.onde p{margin-top:8px;color:var(--mute);font-size:15px}
+.onde .ic{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:var(--acc-soft);color:var(--acc-tx)}
+.onde .ic svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* passos */
+.passos{list-style:none;margin:0;padding:0;display:grid;gap:12px;counter-reset:p}
+.passos li{position:relative;padding:24px 24px 24px 76px;border-radius:var(--rd-lg);background:var(--s1);border:1px solid var(--line);counter-increment:p}
+.passos li::before{content:counter(p);position:absolute;left:24px;top:22px;display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--acc);color:#fff;font:800 16px/1 var(--fd)}
+.passos h3{font-size:19px;font-weight:700}
+.passos p{margin-top:6px;color:var(--mute);font-size:15px}
+
+/* fim */
+.fecho{padding:96px 0}
+.fecho .caixa{display:grid;gap:24px;align-items:center;padding:clamp(28px,5vw,56px);border-radius:var(--rd-xl);background:radial-gradient(90% 120% at 100% 0%,rgba(122,160,255,.35),transparent 60%),linear-gradient(150deg,#2B5BE0,#14287a)}
+.fecho h2{font-size:clamp(30px,4.6vw,48px);font-weight:800;line-height:1.02;letter-spacing:-.04em;max-width:18ch}
+.fecho p{margin-top:12px;color:rgba(255,255,255,.85);font-size:17px}
+.fecho .btn.pri{background:#fff;border-color:#fff;color:#0B1440;box-shadow:none;justify-self:start}
+.fecho .btn.pri:hover{background:#E8EEFF}
+footer{padding:32px 0 calc(40px + env(safe-area-inset-bottom));border-top:1px solid var(--line);color:var(--dim);font-size:14px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between}
+
+@media (min-width:720px){
+  .provas ul{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .planos,.onde{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .onde{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .passos{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .passos li{padding:72px 24px 24px}
+  .passos li::before{top:24px}
 }
-@keyframes fala{from{transform:scaleY(.15);opacity:.2}}
-@keyframes acende{from{background:var(--white);color:#a3a89e}}
-@keyframes cai{from{transform:translateY(-14px);opacity:0}}
-@keyframes surge{from{transform:scale(.6);opacity:0}}
-@media (max-width:640px){
-  .maq{padding:16px}
-  .faixa,.seta{grid-template-columns:1fr}
-  .rot{font-size:17px}
-  .palavras span{font-size:11.5px;min-height:58px;padding:6px}
-  .tk{height:88px}.tk small{font-size:10px;padding:4px 5px;margin:4px}
-  .saida{grid-template-columns:repeat(8,minmax(0,1fr))}
+@media (min-width:980px){
+  .heroi{padding:80px 0 56px}
+  .heroi .wrap{grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr)}
+  .lado{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:64px}
+  .lado.inv .txt{order:2}
+  .fecho .caixa{grid-template-columns:1fr auto}
+  .quadro{aspect-ratio:1/1}
 }
-
-/* seções */
-section.bloco{padding:84px 0}
-.cab{max-width:40em;margin-bottom:40px}
-h2{font-size:clamp(32px,3.6vw,48px);line-height:1.04;letter-spacing:-.04em}
-.cab p{margin-top:14px;font-size:18px;color:var(--mute)}
-
-/* como funciona: é uma sequência de verdade */
-.passos{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;border-top:1.5px solid var(--ink)}
-.passos li{padding:26px 28px 6px 0}
-.passos li+li{padding-left:28px;border-left:1px solid var(--hair)}
-.passos .n{font:italic 400 44px/1 'Instrument Serif',Georgia,serif;display:block;margin-bottom:18px}
-.passos h3{font-size:22px;letter-spacing:-.02em;margin-bottom:10px}
-.passos p{color:var(--mute);font-size:16.5px}
-@media (max-width:860px){.passos{grid-template-columns:1fr}.passos li,.passos li+li{padding:24px 0;border-left:0;border-bottom:1px solid var(--hair)}}
-
-/* o que ele resolve: bento */
-.bento{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px}
-.bx{border-radius:var(--r-lg);padding:28px;display:flex;flex-direction:column;gap:10px;min-height:220px}
-.bx h3{font-size:23px;line-height:1.15;letter-spacing:-.025em}
-.bx p{font-size:16px;color:#3d4238;max-width:30em}
-.bx.l{grid-column:span 4}.bx.m{grid-column:span 2}.bx.h{grid-column:span 3}
-.b-sage{background:var(--sage)}.b-ice{background:var(--ice)}.b-peach{background:var(--peach)}.b-lime{background:var(--lime)}.b-white{background:var(--white);border:1px solid var(--hair)}.b-ink{background:var(--ink);color:#fff}.b-ink p{color:#cfd4c8}
-.casamento{margin-top:auto;display:grid;gap:8px}
-.casamento div{display:grid;grid-template-columns:minmax(0,1fr) 22px minmax(0,1fr);align-items:center;gap:10px;font-size:15px}
-.casamento q{font-weight:700;quotes:"“" "”"}
-.casamento span{background:rgba(255,255,255,.7);border-radius:10px;padding:7px 11px;font-weight:500}
-.casamento svg{width:22px;height:22px;stroke:var(--ink);fill:none;stroke-width:2}
-.corte{margin-top:auto;display:flex;align-items:center;height:46px;border-radius:12px;overflow:hidden}
-.corte i{height:100%;flex:var(--f)}
-.corte i:nth-child(odd){background:rgba(20,23,17,.16)}.corte i:nth-child(even){background:rgba(255,255,255,.75)}
-.corte i.fd{flex:.35;background:linear-gradient(90deg,rgba(20,23,17,.16),rgba(255,255,255,.75))}
-@media (max-width:960px){.bx.l,.bx.m,.bx.h{grid-column:span 6}.bx{min-height:0}}
-
-/* Claude ou grátis */
-.ia{display:grid;grid-template-columns:1fr 1fr;gap:14px}
-.ia article{border-radius:var(--r-lg);padding:32px;border:1px solid var(--hair);background:var(--white)}
-.ia article.gr{background:var(--sage);border-color:transparent}
-.ia h3{font-size:26px;margin-bottom:6px}
-.ia .quando{font:italic 400 20px/1.3 'Instrument Serif',Georgia,serif;color:var(--mute);margin-bottom:18px}
-.ia ul{margin:0;padding:0;list-style:none;display:grid;gap:12px}
-.ia li{padding-left:26px;position:relative;font-size:16.5px}
-.ia li::before{content:"";position:absolute;left:0;top:.5em;width:12px;height:12px;border-radius:50%;background:var(--ink)}
-.ia li.cuidado::before{background:transparent;border:2px solid var(--ink)}
-.ia .rodape{margin-top:18px;color:var(--mute);font-size:15.5px;max-width:52em}
-@media (max-width:860px){.ia{grid-template-columns:1fr}}
-
-/* final */
-.fim{padding:32px 0 96px}
-.fim .caixa{background:var(--ink);color:#fff;border-radius:36px;padding:clamp(32px,6vw,72px);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:28px;align-items:end}
-.fim h2{color:#fff;max-width:14em}
-.fim p{margin-top:14px;color:#cfd4c8;font-size:18px;max-width:34em}
-.fim .btn.pri{background:var(--lime);color:var(--ink);border-color:var(--lime);min-height:58px;padding:0 32px;font-size:17px}
-.fim .btn.pri:hover{background:#dff0a6}
-@media (max-width:760px){.fim .caixa{grid-template-columns:1fr}}
-footer{border-top:1px solid var(--hair);padding:28px 0 40px;font-size:14px;color:var(--mute)}
-footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-between}
+@media (max-width:719px){
+  .nav nav{display:none}
+  .grade{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .grade span:nth-child(n+17){display:none}
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
 </style>
 </head>
-<body id="topo">
+<body>
 <a class="pular" href="#conteudo">Pular para o conteúdo</a>
 
 <header class="nav" id="nav">
   <div class="wrap">
-    <a class="marca" href="#topo" aria-label="Estúdio de Criativos, início da página"><i aria-hidden="true"><svg viewBox="0 0 10 12"><path d="M0 0l10 6-10 6z"/></svg></i>Estúdio de Criativos</a>
+    <a class="marca" href="#topo" aria-label="Estúdio de Criativos, início da página"><i aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4 2.5v11l9-5.5z"/></svg></i>Estúdio</a>
     <nav aria-label="Seções">
       <a href="#como">Como funciona</a>
-      <a href="#estudio">O que ele faz</a>
-      <a href="#ia">Claude ou grátis</a>
+      <a href="#recursos">Recursos</a>
+      <a href="#ia">IA</a>
+      <a href="#onde">Onde usar</a>
     </nav>
     <a class="btn pri sm" href="/app" data-abrir>Abrir o estúdio</a>
   </div>
 </header>
 
 <main id="conteudo">
-<section class="hero">
+<section class="heroi" id="topo" aria-labelledby="t1">
   <div class="wrap">
     <div>
-      <h1>Uma narração entra. Vinte e quatro criativos saem.</h1>
-      <p class="sub">Envie o áudio e os vídeos crus do produto. O estúdio transcreve a fala, corta cada take no instante da palavra, escolhe a imagem que mostra o que está sendo dito e grava os vídeos 9:16 com legenda, selos e música.</p>
+      <h1 id="t1">Uma narração entra. Vinte e quatro criativos saem.</h1>
+      <p class="sub">Envie o áudio e os vídeos crus do produto. O estúdio corta cada take no instante da palavra, escolhe a imagem que mostra o que está sendo dito e grava os vídeos 9:16 com legenda e música.</p>
       <div class="acts">
         <a class="btn pri" href="/app" data-abrir>Abrir o estúdio</a>
-        <a class="btn" href="#como">Como funciona</a>
+        <a class="btn" href="#como">Ver como funciona</a>
       </div>
-      <p class="nota" id="nota">Roda no navegador. Analisa com o Claude ou com <b>IA grátis, sem chave</b>.</p>
+      <p class="nota" id="nota">Roda no navegador e no Mac. Analisa com o Claude ou com <b>IA grátis, sem chave</b>.</p>
     </div>
 
-    <figure class="maq" id="maq" aria-label="Exemplo: a fala “Mulher, você precisa desse kit de 6 shorts que não aperta e tem bolso” vira cinco takes, um para cada trecho, e depois 24 vídeos diferentes.">
-      <div class="faixa"><span class="rot">Narração</span><div class="onda" id="onda" aria-hidden="true"></div></div>
-      <div class="faixa"><span class="rot" aria-hidden="true">Fala</span>
-        <div class="palavras" aria-hidden="true">
-          <span style="--i:0">Mulher,</span><span style="--i:1">você precisa</span><span style="--i:2">desse kit de 6 shorts</span><span style="--i:3">que não aperta</span><span style="--i:4">e tem bolso.</span>
+    <div class="cel" role="img" aria-label="O Início do estúdio no celular: o cartão da leva conta os vídeos gerados de 0 a 24 e a atividade recente mostra cada criativo baixado.">
+      <div class="tela" aria-hidden="true">
+        <p class="oi">Boa tarde</p>
+        <p class="tt">Seu estúdio</p>
+        <div class="cartao" id="cartao">
+          <div class="top"><span>Leva atual</span><span class="pil" id="pil">Gerando</span></div>
+          <div class="num"><b id="cont">0</b><span>de 24 vídeos gerados</span></div>
+          <p class="prod">Kit 6 shorts dry-fit · 2 áudios · 3 vídeos crus</p>
+          <div class="barra"><i id="barra"></i></div>
         </div>
-      </div>
-      <div class="faixa"><span class="rot" aria-hidden="true">Takes</span>
-        <div class="tks" aria-hidden="true">
-          <div class="tk t1" style="--i:0"><svg viewBox="0 0 60 80"><circle cx="30" cy="11" r="6" fill="#141711" opacity=".5"/><rect x="22" y="18" width="16" height="17" rx="5" fill="#141711" opacity=".3"/><use href="#short" width="30" height="30" transform="translate(19 33) scale(.74)"/><rect x="22.5" y="52" width="5" height="22" rx="2.5" fill="#141711" opacity=".4"/><rect x="32.5" y="52" width="5" height="22" rx="2.5" fill="#141711" opacity=".4"/></svg><small>corpo inteiro</small></div>
-          <div class="tk t2" style="--i:1"><svg viewBox="0 0 60 80"><use href="#short" width="30" height="30" transform="translate(7 14) scale(1.55)" style="--cor:#3f6f86"/></svg><small>de frente</small></div>
-          <div class="tk t3" style="--i:2"><svg viewBox="0 0 60 80"><use href="#short" width="30" height="30" transform="translate(1 12) scale(.62)"/><use href="#short" width="30" height="30" transform="translate(21 12) scale(.62)" style="--cor:#7c8a5a"/><use href="#short" width="30" height="30" transform="translate(41 12) scale(.62)" style="--cor:#c2603f"/><use href="#short" width="30" height="30" transform="translate(1 36) scale(.62)" style="--cor:#3f6f86"/><use href="#short" width="30" height="30" transform="translate(21 36) scale(.62)" style="--cor:#fff"/><use href="#short" width="30" height="30" transform="translate(41 36) scale(.62)" style="--cor:#8a5a8f"/></svg><small>as 6 peças</small></div>
-          <div class="tk t4" style="--i:3"><svg viewBox="0 0 60 80"><use href="#short" width="30" height="30" transform="translate(-22 14) scale(3.5)" style="--cor:#8a5a8f"/><path d="M6 30q7-6 14 0M40 30q7-6 14 0" stroke="#141711" stroke-width="3" fill="none" stroke-linecap="round"/></svg><small>cós</small></div>
-          <div class="tk t5" style="--i:4"><svg viewBox="0 0 60 80"><use href="#short" width="30" height="30" transform="translate(-40 -2) scale(3.6)"/><path d="M26 30q10 14 26 6" stroke="#d1e88a" stroke-width="3" fill="none" stroke-linecap="round"/></svg><small>bolso</small></div>
+        <div class="rapidas">
+          <span><i><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></svg></i>Áudio</span>
+          <span><i><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M8 5v14M16 5v14"/></svg></i>Vídeos</span>
+          <span><i><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z" fill="currentColor"/></svg></i>Fazer tudo</span>
+          <span><i><svg viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5M5 15v4a2 2 0 002 2h10a2 2 0 002-2v-4"/></svg></i>Exportar</span>
         </div>
+        <div class="extrato">
+          <h4>Atividade recente</h4>
+          <ul id="extrato"></ul>
+        </div>
+        <div class="barrinha"><i></i><i></i><i class="on"></i><i></i><i></i></div>
       </div>
-      <div class="seta" aria-hidden="true"><span></span><span>24 versões, cada uma com voz, música e visual próprios</span></div>
-      <div class="saida" id="saida" aria-hidden="true"></div>
-    </figure>
+    </div>
   </div>
 </section>
 
-<section class="bloco" id="como">
+<section class="provas" aria-label="Em números">
   <div class="wrap">
-    <div class="cab"><h2>Como funciona</h2><p>Três passos. O meio é com o estúdio.</p></div>
+    <ul>
+      <li><b>24</b><span>vídeos por leva, repartidos entre os áudios</span></li>
+      <li><b>0,2 s</b><span>de fusão entre um take e outro</span></li>
+      <li><b>609</b><span>cortes de referência medidos para o ritmo</span></li>
+      <li><b>R$ 0</b><span>no modo grátis, sem chave e sem conta</span></li>
+    </ul>
+  </div>
+</section>
+
+<section class="sec" id="como" aria-labelledby="t2">
+  <div class="wrap">
+    <div class="cab"><h2 id="t2">Três passos. O meio é com o estúdio.</h2><p>Você entra com o material e sai com os vídeos.</p></div>
     <ol class="passos">
-      <li><span class="n">1</span><h3>Envie o material</h3><p>A narração em MP3, WAV ou M4A, ou os roteiros para gerar a voz ali mesmo. Junto, os vídeos crus do produto em MP4 ou MOV.</p></li>
-      <li><span class="n">2</span><h3>O estúdio monta</h3><p>Transcreve com o Whisper, separa os takes, entende o que cada um mostra e encaixa cada take na fala que ele ilustra.</p></li>
-      <li><span class="n">3</span><h3>Você baixa</h3><p>Os 24 vídeos saem repartidos entre os áudios, em 1080×1920, prontos para subir no Meta Ads ou no TikTok.</p></li>
+      <li><h3>Envie o material</h3><p>A narração em MP3, WAV ou M4A, ou os roteiros para gerar a voz ali mesmo. Junto, os vídeos crus do produto em MP4 ou MOV.</p></li>
+      <li><h3>O estúdio monta</h3><p>Transcreve a fala, separa os takes, entende o que cada um mostra e encaixa cada take no trecho que ele ilustra.</p></li>
+      <li><h3>Cada vídeo desce pronto</h3><p>Os vídeos saem em 1080×1920, um de cada vez, direto para Downloads, prontos para o Meta Ads ou o TikTok.</p></li>
     </ol>
   </div>
 </section>
 
-<section class="bloco" id="estudio" style="padding-top:24px">
+<section class="sec" id="recursos" aria-labelledby="t3">
   <div class="wrap">
-    <div class="cab"><h2>O que fica por conta dele</h2><p>O trabalho repetitivo de edição, feito do mesmo jeito em todos os vídeos.</p></div>
-    <div class="bento">
-      <article class="bx l b-sage">
-        <h3>Cada fala com o take que mostra o que ela diz</h3>
-        <p>Se a narração fala do bolso, entra o take do bolso. O mesmo trecho não se repete em seguida.</p>
-        <div class="casamento" aria-label="Exemplos de fala e take">
-          <div><q>que não aperta</q><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M14 6l6 6-6 6"/></svg><span>mãos puxando o cós</span></div>
-          <div><q>e tem bolso</q><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h15M14 6l6 6-6 6"/></svg><span>mão no bolso</span></div>
+    <div class="lado">
+      <div class="txt">
+        <h3 id="t3">A fala manda no corte</h3>
+        <p>Se a narração fala do bolso, entra o take do bolso, no quadro em que a palavra começa.</p>
+        <ul>
+          <li>O ritmo segue os criativos de referência que já funcionaram.</li>
+          <li>O mesmo trecho de vídeo não se repete em seguida.</li>
+          <li>O brinde entra quando a fala cita o brinde, ou na frase que você escolher.</li>
+        </ul>
+      </div>
+      <div class="palco" aria-label="Exemplo: cada trecho da fala e o take que entra com ele">
+        <div class="onda" id="onda" aria-hidden="true"></div>
+        <div class="fala" id="fala">
+          <div class="ln"><q>Mulher,</q><span class="tk">abertura<small>corpo inteiro</small></span></div>
+          <div class="ln"><q>você precisa</q><span class="tk">produto<small>de frente</small></span></div>
+          <div class="ln"><q>desse kit de 6 shorts</q><span class="tk">kit<small>as peças juntas</small></span></div>
+          <div class="ln"><q>que não aperta</q><span class="tk">cós<small>mãos puxando</small></span></div>
+          <div class="ln"><q>e tem bolso.</q><span class="tk">bolso<small>mão no bolso</small></span></div>
         </div>
-      </article>
-      <article class="bx m b-ice">
-        <h3>Corte no tempo da palavra</h3>
-        <p>O take troca no quadro em que a palavra começa, com fusão de 0,2 s entre um e outro.</p>
-        <div class="corte" aria-hidden="true"><i style="--f:3"></i><i class="fd"></i><i style="--f:2"></i><i class="fd"></i><i style="--f:4"></i><i class="fd"></i><i style="--f:2.5"></i></div>
-      </article>
-      <article class="bx h b-peach">
-        <h3>Legenda do vídeo cru some, a marca da roupa fica</h3>
-        <p>Texto queimado no vídeo original, como legenda ou letreiro chinês, é coberto antes do corte. Estampa e logo na peça ficam como estão.</p>
-      </article>
-      <article class="bx h b-white">
-        <h3>Vozes do público certo</h3>
-        <p>Produto masculino, só vozes masculinas; feminino, só femininas. As vozes saem do ElevenLabs ou do áudio que você enviar.</p>
-      </article>
-      <article class="bx m b-lime">
-        <h3>24 versões diferentes</h3>
-        <p>Cada versão troca o visual pronto, a música e a ordem dos takes.</p>
-      </article>
-      <article class="bx l b-ink">
-        <h3>No ritmo dos seus criativos de referência</h3>
-        <p>Abertura, duração de cada take, kit e fechamento seguem o padrão tirado dos criativos que já funcionaram. Você confere tudo numa tela só e troca o que quiser na timeline.</p>
-      </article>
+      </div>
     </div>
   </div>
 </section>
 
-<section class="bloco" id="ia" style="padding-top:24px">
+<section class="sec" aria-labelledby="t4">
   <div class="wrap">
-    <div class="cab"><h2>Com o Claude ou de graça</h2><p>Você escolhe quem analisa os vídeos. Se a escolhida falhar, a próxima assume e os vídeos saem do mesmo jeito.</p></div>
-    <div class="ia">
-      <article>
+    <div class="lado inv">
+      <div class="txt">
+        <h3 id="t4">Vinte e quatro versões, nenhuma igual</h3>
+        <p>Cada versão troca o visual, a música e a ordem dos takes. Com dois áudios, saem doze de cada, e o gancho do começo não se repete.</p>
+        <ul>
+          <li>Um áudio por vez: o primeiro vira vídeo antes de o segundo ser transcrito.</li>
+          <li>Cada vídeo baixa assim que fica pronto e sai da memória.</li>
+        </ul>
+      </div>
+      <div class="palco"><div class="grade" id="grade" aria-label="24 miniaturas de vídeo 9:16, cada uma com fundo, cor da peça e legenda diferentes" role="img"></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="sec" aria-labelledby="t5">
+  <div class="wrap">
+    <div class="lado">
+      <div class="txt">
+        <h3 id="t5">A legenda do vídeo cru some</h3>
+        <p>Legenda e letreiro chinês queimados no vídeo do fornecedor saem antes do corte. O estúdio refaz o fundo atrás das letras, então o tecido continua tecido. Estampa e logo da peça ficam.</p>
+        <div class="alterna" role="group" aria-label="Ver o quadro">
+          <button type="button" aria-pressed="true" data-v="antes">Antes</button>
+          <button type="button" aria-pressed="false" data-v="depois">Depois</button>
+        </div>
+      </div>
+      <div class="quadro" id="quadro" role="img" aria-label="Um tecido de tricô com uma legenda em chinês por cima; no modo Depois, a legenda some e o tricô aparece inteiro.">
+        <span class="selo" id="selo">Vídeo do fornecedor</span>
+        <span class="leg" lang="zh">终于找到满意的沙发垫</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="ia" aria-labelledby="t6">
+  <div class="wrap">
+    <div class="cab"><h2 id="t6">Com o Claude ou de graça</h2><p>Você escolhe quem analisa os vídeos. Se a escolhida falhar, a próxima assume e os vídeos saem do mesmo jeito.</p></div>
+    <div class="planos">
+      <article class="plano dest">
         <h3>Claude</h3>
-        <p class="quando">Quando a precisão importa mais</p>
+        <p class="q">Quando a precisão importa mais</p>
         <ul>
           <li>Descreve cada take e escolhe o melhor para cada fala, com o motivo.</li>
           <li>Revisa os takes de cada vídeo gerado antes de gravar.</li>
           <li>Se os créditos acabarem, uma IA reserva assume no meio do caminho.</li>
         </ul>
       </article>
-      <article class="gr">
+      <article class="plano">
         <h3>Grátis</h3>
-        <p class="quando">Sem chave, sem conta e sem limite</p>
+        <p class="q">Sem chave, sem conta, sem limite</p>
         <ul>
-          <li>Usa as IAs grátis do site e, sem elas, uma IA que roda no próprio Chrome.</li>
+          <li>Usa as IAs grátis do site e, sem elas, uma IA que roda no próprio navegador.</li>
           <li>Os quadros dos vídeos não saem do seu computador.</li>
-          <li class="cuidado">Na primeira vez baixa cerca de 2,2 GB. É mais lenta e erra mais em detalhes: na dúvida, vale a escolha das regras.</li>
+          <li class="cuidado">Na primeira vez baixa os modelos (cerca de 2 GB) e é mais lenta. Na dúvida, vale a escolha das regras.</li>
         </ul>
       </article>
     </div>
   </div>
 </section>
 
-<section class="fim">
+<section class="sec" id="onde" aria-labelledby="t7">
+  <div class="wrap">
+    <div class="cab"><h2 id="t7">Onde você estiver</h2><p>O mesmo estúdio no navegador, no celular e no Mac.</p></div>
+    <div class="onde">
+      <article><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span><h3>Navegador</h3><p>Chrome ou Edge no computador. Nada para instalar, e o projeto fica salvo no próprio navegador.</p></article>
+      <article><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="3"/><path d="M11 18h2"/></svg></span><h3>Celular</h3><p>As etapas ficam numa barra no rodapé, ao alcance do polegar, e os detalhes abrem numa folha que sobe da base.</p></article>
+      <article><span class="ic" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="11" rx="2"/><path d="M2 19h20"/></svg></span><h3>App do Mac</h3><p>Para Apple Silicon (M1 a M4). Continua gerando com a janela escondida e salva cada vídeo em Downloads sozinho.</p></article>
+    </div>
+  </div>
+</section>
+
+<section class="fecho" aria-labelledby="t8">
   <div class="wrap">
     <div class="caixa">
       <div>
-        <h2>Tem um áudio e alguns vídeos crus? Já dá para começar.</h2>
+        <h2 id="t8">Tem um áudio e alguns vídeos crus? Já dá para começar.</h2>
         <p id="fimTxt">O estúdio abre no navegador. Nada para instalar.</p>
       </div>
       <a class="btn pri" href="/app" data-abrir>Abrir o estúdio</a>
@@ -313,34 +425,73 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px 28px;justify-content:space-bet
   </div>
 </footer>
 
-<svg width="0" height="0" style="position:absolute" aria-hidden="true">
-  <symbol id="short" viewBox="0 0 30 30"><path d="M3 4h24l2 20h-9.5L15 11l-4.5 13H1z" style="fill:var(--cor,#141711)"/><path d="M3 4h24v3H3z" fill="#fff" opacity=".35"/></symbol>
-</svg>
-
 <script>
 (function () {
+  var calmo = matchMedia('(prefers-reduced-motion: reduce)').matches;
   // quem já tem um criativo salvo no navegador vê "Continuar" no lugar de "Abrir"
   var salvo = null; try { salvo = localStorage.getItem('estudio-v3'); } catch (e) {}
   if (salvo) {
     document.querySelectorAll('[data-abrir]').forEach(function (a) { a.textContent = 'Continuar no estúdio'; });
     var n = document.getElementById('fimTxt'); if (n) n.textContent = 'O seu último criativo continua salvo neste navegador.';
   }
-  // ondas da narração
-  var onda = document.getElementById('onda'), hs = [];
-  for (var i = 0; i < 64; i++) { var h = 18 + Math.abs(Math.sin(i * .55) * 52 + Math.sin(i * 1.7) * 24); if (i % 13 === 12) h = 8; hs.push(h); }
-  onda.innerHTML = hs.map(function (h, i) { return '<i style="--h:' + Math.min(100, h).toFixed(0) + ';--i:' + i + '"></i>'; }).join('');
-  // 24 versões: fundo, cor da peça e selo variam
-  var fundos = ['#d4e7ec', '#dcead5', '#f7d6c4', '#e9e2f2', '#141711', '#f9faf8'], pecas = ['#141711', '#c2603f', '#3f6f86', '#7c8a5a', '#e9e4d8', '#8a5a8f'];
-  var s = '';
-  for (var k = 0; k < 24; k++) {
-    var f = fundos[(k * 5) % 6], p = pecas[(k * 7 + 1) % 6]; if (f === p) p = '#d1e88a';
-    s += '<span class="fr" style="--c:' + f + ';--p:' + p + ';--i:' + k + '">' + (k % 3 === 1 ? '' : '<b></b>') + '</span>';
-  }
-  document.getElementById('saida').innerHTML = s;
-  document.getElementById('maq').classList.add('anima');
-  // barra ganha linha quando a página rola
+  // barra do topo ganha linha quando a página rola
   var nav = document.getElementById('nav');
   addEventListener('scroll', function () { nav.classList.toggle('rolou', scrollY > 8); }, { passive: true });
+
+  // o celular do herói: a leva vai de 0 a 24 e cada criativo entra na atividade (uma vez, ao abrir a página)
+  var cont = document.getElementById('cont'), barra = document.getElementById('barra'), lista = document.getElementById('extrato'), cartao = document.getElementById('cartao'), pil = document.getElementById('pil');
+  var ic = '<i><svg viewBox="0 0 24 24"><path d="M6 12.5l4 4 8-9"/></svg></i>';
+  function item(k) {
+    var li = document.createElement('li');
+    li.innerHTML = ic + '<span><b>C' + k + ' gerado</b><small>baixado em Downloads</small></span><time>agora</time>';
+    lista.insertBefore(li, lista.firstChild);
+    var t = lista.querySelectorAll('time'); for (var j = 1; j < t.length; j++) t[j].textContent = 'há ' + (j < 3 ? 'instantes' : j + ' min');
+    while (lista.children.length > 5) lista.removeChild(lista.lastChild);
+  }
+  function passo(k) {
+    cont.textContent = k; barra.style.width = (100 * k / 24) + '%';
+    if (k) item(k);
+    if (k >= 24) { cartao.classList.add('fim'); pil.textContent = 'Pronto'; return; }
+    setTimeout(function () { passo(k + 1); }, k < 3 ? 900 : 420);
+  }
+  if (calmo) { for (var q = 20; q <= 24; q++) item(q); cont.textContent = 24; barra.style.width = '100%'; cartao.classList.add('fim'); pil.textContent = 'Pronto'; }
+  else setTimeout(function () { passo(0); }, 600);
+
+  // onda da narração + o trecho falado acende o take que entra com ele
+  var onda = document.getElementById('onda'), hs = [];
+  for (var i = 0; i < 56; i++) { var h = 22 + Math.abs(Math.sin(i * .55) * 50 + Math.sin(i * 1.7) * 22); if (i % 11 === 10) h = 8; hs.push(Math.min(100, h)); }
+  onda.innerHTML = hs.map(function (h) { return '<i style="--h:' + h.toFixed(0) + '"></i>'; }).join('');
+  var lns = document.querySelectorAll('#fala .ln'), barras = onda.children, atual = -1;
+  function acende(k) {
+    lns.forEach(function (l, j) { l.classList.toggle('agora', j === k); });
+    var a = Math.floor(k * barras.length / lns.length), b = Math.floor((k + 1) * barras.length / lns.length);
+    for (var j = 0; j < barras.length; j++) barras[j].classList.toggle('on', j >= a && j < b);
+  }
+  // só anima quando o palco está na tela (e para quando sai)
+  var timer = null;
+  var io = new IntersectionObserver(function (es) {
+    es.forEach(function (e) {
+      if (e.isIntersecting && !timer && !calmo) timer = setInterval(function () { atual = (atual + 1) % lns.length; acende(atual); }, 1100);
+      if (!e.isIntersecting && timer) { clearInterval(timer); timer = null; }
+    });
+  });
+  io.observe(document.getElementById('fala')); acende(2);
+
+  // 24 versões: fundo, cor da peça e legenda variam
+  var fundos = ['#1E1F28', '#2A2B36', '#1b2a5c', '#15151C', '#26324f', '#202434'], pecas = ['#7FA6FF', '#F5F6FA', '#3366F0', '#A9ACBA', '#5d7fd6', '#d9def0'], legs = ['#ffffff', '#ffd36b', '#7FA6FF', '#34D17F'];
+  var s = '';
+  for (var k = 0; k < 24; k++) s += '<span style="--c:' + fundos[(k * 5) % 6] + ';--p:' + pecas[(k * 7 + 1) % 6] + ';--l:' + legs[(k * 3) % 4] + '"></span>';
+  document.getElementById('grade').innerHTML = s;
+
+  // antes / depois da legenda
+  var quadro = document.getElementById('quadro'), selo = document.getElementById('selo');
+  document.querySelectorAll('.alterna button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var depois = b.dataset.v === 'depois';
+      document.querySelectorAll('.alterna button').forEach(function (x) { x.setAttribute('aria-pressed', x === b ? 'true' : 'false'); });
+      quadro.classList.toggle('limpo', depois); selo.textContent = depois ? 'Depois do estúdio' : 'Vídeo do fornecedor';
+    });
+  });
 })();
 </script>
 </body>
