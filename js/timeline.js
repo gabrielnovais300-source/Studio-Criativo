@@ -1,5 +1,5 @@
 // Linha do tempo multi-faixa da etapa Edição: tempo, legenda, takes, selos e voz, com cursor.
-import { peaks } from './audio.js?v=86';
+import { peaks } from './audio.js?v=91';
 import { thumbAt } from './video.js?v=88';
 import { valorPorMenos } from './mov.js?v=86';
 

@@ -82,7 +82,9 @@ export function compactPauses(x, sr, opts = {}) {
   pieces.push(x.subarray(pos, r.fim));
   const fade = Math.round(sr * fadeMs / 1000);
   if (!atropela) return crossfadeJoin(pieces.filter(p => p.length), fade);
-  return encaixarFalas(pieces, juntas.map(c => ({ margem: c[3], atropela: c[2] === 'ar' })), Math.round(sr * atropeloMs / 1000), fade, Math.round(sr * 0.015));
+  // v91 (todas): 'ar' = entre frases, a seguinte entra por cima (atropelo); 'mi' = silêncio curto, com crossfade
+  if (info) info.en = r.cortes.filter(c => c[2] === 'mi').length;
+  return encaixarFalas(pieces, juntas.map(c => ({ margem: c[3], atropela: c[2] === 'ar', atropelo: c[2] === 'ar' && c[4] != null ? Math.round(sr * Math.min(atropeloMs, 0.45 * c[4]) / 1000) : undefined })), Math.round(sr * atropeloMs / 1000), fade, Math.round(sr * 0.015));
 }
 // Emenda as partes. Em cada junta com `atropela`, a parte anterior termina e a seguinte começa com `margem`
 // amostras de respiro: a fala da seguinte começa `atropelo` amostras antes de a fala da anterior acabar; o respiro
@@ -93,7 +95,7 @@ export function encaixarFalas(pieces, juntas, atropelo, fade, entrada) {
   const J = (i) => juntas[i - 1] || { margem: 0, atropela: false };
   const sob = pieces.map((p, i) => {
     if (i === 0) return 0;
-    const j = J(i), quer = j.atropela ? 2 * j.margem + atropelo : fade;
+    const j = J(i), quer = j.atropela ? 2 * j.margem + (j.atropelo ?? atropelo) : fade;
     return Math.max(0, Math.min(Math.max(fade, quer), pieces[i - 1].length - 1, p.length - 1));
   });
   const total = pieces.reduce((s, p, i) => s + p.length - sob[i], 0), out = new Float32Array(Math.max(1, total));
@@ -102,7 +104,8 @@ export function encaixarFalas(pieces, juntas, atropelo, fade, entrada) {
     const o0 = pos - sob[i], last = i === pieces.length - 1;
     const ji = i === 0 ? null : J(i), jo = last ? null : J(i + 1);
     const fi = !ji ? 0 : Math.max(1, Math.min(ji.atropela ? Math.min(entrada, ji.margem) : sob[i], p.length));
-    const fo = !jo ? 0 : Math.max(1, Math.min(jo.atropela ? jo.margem : fade, p.length));
+    // a anterior some ao longo do atropelo inteiro (não só no respiro): a 1ª consoante da seguinte não fica escondida
+    const fo = !jo ? 0 : Math.max(1, Math.min(jo.atropela ? jo.margem + (jo.atropelo ?? atropelo) : fade, p.length));
     for (let k = 0; k < p.length; k++) {
       let w = 1;
       if (k < fi) w = Math.sin((k + 0.5) / fi * Math.PI / 2);
@@ -120,7 +123,10 @@ export function encaixarFalas(pieces, juntas, atropelo, fade, entrada) {
 //  3. protege o começo e o fim de cada palavra (consoantes como "s", "f", "ch", "p" não vibram, mas são fala):
 //     a proteção segue enquanto o som está bem acima do ruído de fundo, até 250 ms;
 //  4. o que sobra entre uma fala e outra (silêncio, ruído, respiração) sai, deixando um respiro curto de cada lado.
-export function acharPausas(x, sr, { minSilenceMs = 150, keepMs = 80, trimEnds = true, ajuste, atropela = false } = {}) {
+// todas (v91): nenhum silêncio fica. Pausa de frase (≥ minSilenceMs, ou com respiração) sai inteira e a frase seguinte
+// entra por cima da anterior (atropelo); vão entre palavras (≥ 30 ms, o que sobrou depois de proteger as consoantes)
+// sai também e as palavras ficam encostadas. O que a fala tem por dentro (oclusivas, transições) nunca é tocado.
+export function acharPausas(x, sr, { minSilenceMs = 150, keepMs = 80, trimEnds = true, ajuste, atropela = false, todas = false } = {}) {
   const F = analisarFala(x, sr, ajuste); if (!F) return null;
   const { n, H, fala, db, per, agudo, chao } = F;
   let i0 = 0; while (i0 < n && !fala[i0]) i0++;
@@ -136,14 +142,25 @@ export function acharPausas(x, sr, { minSilenceMs = 150, keepMs = 80, trimEnds =
     return q >= 4 && q >= 0.6 * (b - a);
   };
   const cortes = [];
+  // todas: silêncio fundo DENTRO da fala (≥ 60 ms a 35 dB ou mais abaixo da voz: fim de palavra encostado na
+  // seguinte, oclusiva longa) fica com 30 ms (o bastante para a consoante soar) e o resto sai, com crossfade curto
+  // (medido com o Whisper: com 60 ms e 15 ms o "cr" de "laicra" virava "laica"; com 80 ms e 25 ms nenhuma palavra muda)
+  const fundo = F.topo - 35, meio = Math.round(sr * 0.025), miMin = 8;
+  const fundoCurto = (i, j) => { // só o silêncio de verdade sai; som no meio (palavra fraca, "no", "e") fica
+    for (let k = i; k < j; k++) { if (db[k] >= fundo) continue; let q = k; while (q < j && db[q] < fundo) q++; if (q - k >= miMin) { const a = k * H + meio, b = q * H - meio; if (b - a > meio) cortes.push([a, b, 'mi', meio]); } k = q; }
+  };
   for (let i = i0; i <= i1; i++) {
-    if (fala[i]) continue;
-    let j = i; while (j <= i1 && !fala[j]) j++;               // pausa = [i, j)
-    if (atropela && comAr(i, j)) {                             // sai inteira; as frases se encaixam por cima
+    let j = i; const f0 = fala[i]; while (j <= i1 && fala[j] === f0) j++; // trecho [i, j) de fala ou de pausa
+    if (f0) { if (todas && atropela) fundoCurto(i, j); i = j - 1; continue; }
+    if (atropela && (comAr(i, j) || (todas && j - i >= minF))) { // pausa de frase: sai inteira; a seguinte entra por cima
       const l = Math.min(lado, Math.floor((j - i - 1) / 2)), a = i + l, b = j - l;
-      if (l >= 0 && b > a) cortes.push([a * H, b * H, 'ar', l * H]);
-    } else if (j - i >= minF) { const a = i + lado, b = j - lado; if (b - a >= 3) cortes.push([a * H, b * H, 'si', lado * H]); }
-    i = j;
+      // 1ª sílaba da frase seguinte (até o 1º silêncio fundo): o atropelo nunca passa de 45% dela, senão uma palavra
+      // curta como "No" (de "No Compre 3") fica inteira por baixo do fim da frase anterior e some
+      let k = j; while (k <= i1 && fala[k] && db[k] >= fundo) k++;
+      if (l >= 0 && b > a) cortes.push([a * H, b * H, 'ar', l * H, todas ? (k - j) * 10 : null]);
+    } else if (atropela && todas) fundoCurto(i, j);           // vão curto entre palavras: tira o silêncio de dentro
+    else if (j - i >= minF) { const a = i + lado, b = j - lado; if (b - a >= 3) cortes.push([a * H, b * H, 'si', lado * H]); }
+    i = j - 1;
   }
   const ini = trimEnds ? Math.max(0, i0 - 3) * H : 0, fim = trimEnds ? Math.min(n, i1 + 1 + 8) * H : x.length;
   return { ini, fim, cortes };
@@ -362,8 +379,8 @@ export async function buildNarration(files, opts, onStep = () => {}) {
   let x = parts.length === 1 ? parts[0] : crossfadeJoin(parts, Math.round(SR * 0.01));
   let pausas = null;
   if (opts.compactar) { onStep('Tirando as pausas entre as frases…'); const antes = x.length; const m0 = medirPausas(x, SR, opts.pausaMinMs ?? 150);
-    const info = {}; x = compactPauses(x, SR, { minSilenceMs: opts.pausaMinMs ?? 150, keepMs: opts.respiroMs ?? 80, atropeloMs: opts.atropeloMs ?? null, info }); const m1 = medirPausas(x, SR, opts.pausaMinMs ?? 150);
-    pausas = { n: Math.max(m0.n, info.cortes || 0), ar: info.ar || 0, atropelo: opts.atropeloMs ?? null, seg: +((antes - x.length) / SR).toFixed(2), sobraram: m1.n, maior: m1.maior }; }
+    const info = {}; x = compactPauses(x, SR, { minSilenceMs: opts.pausaMinMs ?? 150, keepMs: opts.respiroMs ?? 80, atropeloMs: opts.atropeloMs ?? null, todas: !!opts.todas, info }); const m1 = medirPausas(x, SR, opts.pausaMinMs ?? 150);
+    pausas = { n: Math.max(m0.n, info.cortes || 0), ar: info.ar || 0, en: info.en || 0, todas: !!opts.todas, atropelo: opts.atropeloMs ?? null, seg: +((antes - x.length) / SR).toFixed(2), sobraram: m1.n, maior: m1.maior }; }
   if (opts.velocidade && Math.abs(opts.velocidade - 1) > 0.005) { onStep('Ajustando velocidade sem mudar o tom…'); await new Promise(r => setTimeout(r, 0)); x = timeStretch(x, SR, opts.velocidade); }
   if (opts.tratar) { onStep('Tratando a voz (graves, presença, compressão)…'); await new Promise(r => setTimeout(r, 0)); x = tratarVoz(x, SR); }
   if (opts.normalizar !== false) x = normalizeVoice(x, SR, -16);

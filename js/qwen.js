@@ -89,28 +89,31 @@ export function candidatosAKit(videos, max = 24) {
   }
   return c.sort((a, b) => b.nota - a.nota).slice(0, max);
 }
-export async function analisarComQwen(videos, { onStep = () => {}, onProgress = () => {}, signal, max = 24 } = {}) {
+// responder (v91): com o Ollama aberto, quem responde é ele (o Qwen3-VL do computador); o do navegador nem carrega
+export async function analisarComQwen(videos, { onStep = () => {}, onProgress = () => {}, signal, max = 24, responder = null } = {}) {
   let host = null, device = null, ort = null, lib = null, modelo = QWEN.modelo; // as chaves abaixo só existem nos testes
   try { host = localStorage.getItem('estudio-hf-host'); device = localStorage.getItem('estudio-qwen-device'); ort = localStorage.getItem('estudio-ort-path'); lib = localStorage.getItem('estudio-qwen-lib'); modelo = localStorage.getItem('estudio-qwen-modelo') || modelo; } catch {}
   for (const v of videos) for (const s of v.shots || []) if (s.qwen) aplicarQwen(s);   // respostas que já existem valem sem perguntar de novo
   const lista = candidatosAKit(videos, max);
   const falta = lista.filter(({ s }) => !s.qwen || s.qwen.kit == null || s.qwen.t !== +((s.start + s.end) / 2).toFixed(2));
   if (!falta.length) return { n: lista.length, kits: lista.filter(({ s }) => s.qwen && s.qwen.kit === true).length, seg: 0, total: lista.length };
-  if (device !== 'wasm' && !(await temWebGPU())) throw new Error('sem_webgpu');
+  if (!responder && device !== 'wasm' && !(await temWebGPU())) throw new Error('sem_webgpu');
   const base = { modelo, host, device, ort, lib };
-  const t0 = performance.now();
-  aoBaixar = (d) => { onStep(`Baixando o Qwen (só na primeira vez): ${Math.round(d.feito / 1048576)} de ${Math.round(d.total / 1048576)} MB…`); onProgress(0.3 * d.feito / d.total); };
-  onStep('Preparando o Qwen no navegador…');
-  await chamar({ cmd: 'load', ...base }); aoBaixar = null;
+  const t0 = performance.now(), quem = responder ? 'O Ollama' : 'Qwen';
+  if (!responder) {
+    aoBaixar = (d) => { onStep(`Baixando o Qwen (só na primeira vez): ${Math.round(d.feito / 1048576)} de ${Math.round(d.total / 1048576)} MB…`); onProgress(0.3 * d.feito / d.total); };
+    onStep('Preparando o Qwen no navegador…');
+    await chamar({ cmd: 'load', ...base }); aoBaixar = null;
+  } else onStep('O Ollama está conferindo os takes que podem ser do kit…');
   const t1 = performance.now();
   for (let i = 0; i < falta.length; i++) {
     if (signal && signal.aborted) throw new DOMException('cancelado', 'AbortError');
     const { v, s } = falta[i]; const t = +((s.start + s.end) / 2).toFixed(2);
     const url = await quadroNitido(v, t, 288, 512); if (!url) continue;
-    const r = await chamar({ cmd: 'ask', ...base, url, perguntas: [PERGUNTA_KIT], lado: 512, maxTokens: 2 });
-    s.qwen = { t, kit: lerSimNao(r.respostas[0]), held: null, hand: null }; aplicarQwen(s);
+    const txt = responder ? await responder(PERGUNTA_KIT, url) : (await chamar({ cmd: 'ask', ...base, url, perguntas: [PERGUNTA_KIT], lado: 512, maxTokens: 2 })).respostas[0];
+    s.qwen = { t, kit: lerSimNao(txt), held: null, hand: null, por: responder ? 'ollama' : 'navegador' }; aplicarQwen(s);
     const seg = (performance.now() - t1) / 1000, resta = (falta.length - i - 1) * seg / (i + 1);
-    onStep(`Qwen conferindo os takes que podem ser do kit: ${i + 1} de ${falta.length}${i >= 1 && resta > 5 ? ` · faltam uns ${resta > 90 ? Math.round(resta / 60) + ' min' : Math.round(resta) + ' s'}` : ''}…`); onProgress(0.3 + 0.7 * (i + 1) / falta.length);
+    onStep(`${quem} conferindo os takes que podem ser do kit: ${i + 1} de ${falta.length}${i >= 1 && resta > 5 ? ` · faltam uns ${resta > 90 ? Math.round(resta / 60) + ' min' : Math.round(resta) + ' s'}` : ''}…`); onProgress(0.3 + 0.7 * (i + 1) / falta.length);
   }
   return { n: lista.length, kits: lista.filter(({ s }) => s.qwen && s.qwen.kit === true).length, seg: (performance.now() - t0) / 1000, total: lista.length };
 }
