@@ -106,7 +106,17 @@
       if (!modelo) erro = L.length ? 'sem_modelo_visao' : 'sem_modelo';
     } catch { erro = 'fechado'; }
     ollama = { t: Date.now(), modelo, erro };
+    if (modelo) { try { localStorage.setItem('estudio-ollama-visto', String(Date.now())); } catch {} } // o estúdio passa a usar o Ollama sozinho na geração
     return modelo;
+  }
+  // pergunta curta com uma imagem (data URL), para conferências de sim ou não (o take do kit)
+  async function responderLocal(prompt, url, maxTokens = 8) {
+    const modelo = await ollamaModelo(); if (!modelo) { const e = new Error('IA local não encontrada'); e.code = 'server'; throw e; }
+    let img = null;
+    if (url) { if (/^data:/.test(url)) img = String(url).replace(/^data:[^,]*,/, ''); else { const b = await (await fetch(url)).blob(); img = (await imagens([b]))[0].data; } }
+    const j = await ollamaPedir('/api/chat', { model: modelo, stream: false, keep_alive: '60s', options: { temperature: 0, num_ctx: 4096, num_predict: maxTokens },
+      messages: [{ role: 'user', content: String(prompt), ...(img ? { images: [img] } : {}) }] });
+    return String(j.message && j.message.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
   }
   const lerJsonSolto = (t) => {
     const x = String(t || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
@@ -211,7 +221,7 @@
     if (!st.claude) return { ok: false, erro: st.senha === false ? 'Falta a variável ACESSO na Vercel.' : 'Falta a variável ANTHROPIC_API_KEY na Vercel.' };
     try { return await api('claude', { teste: true, imagens: await imagens(imagem ? [imagem] : []) }); } catch (e) { return { ok: false, erro: e.message || String(e), codigo: e.code === 'sem_creditos' ? 'sem_creditos' : undefined, org: e.org, chave: e.chave }; }
   }
-  const iaLocal = { sempre: sempreLocal, modo, definirModo: (m) => { try { if (m === 'gratis' || m === 'local') localStorage.setItem(LOCAL_K, m); else localStorage.removeItem(LOCAL_K); sessionStorage.removeItem(LOCAL_ATE); sessionStorage.removeItem(FORA); } catch {} }, testar: testarLocal, modelo: ollamaModelo, origem: location.origin };
+  const iaLocal = { sempre: sempreLocal, modo, definirModo: (m) => { try { if (m === 'gratis' || m === 'local') localStorage.setItem(LOCAL_K, m); else localStorage.removeItem(LOCAL_K); sessionStorage.removeItem(LOCAL_ATE); sessionStorage.removeItem(FORA); } catch {} }, testar: testarLocal, modelo: ollamaModelo, responder: responderLocal, origem: location.origin };
   window.__estudioWeb = { status, api, testarClaude, testarReserva, iaLocal };
   window.claude = {
     use: async (nome) => {
