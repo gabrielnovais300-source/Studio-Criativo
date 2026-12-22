@@ -403,3 +403,135 @@ code,kbd{background:var(--px-s2);border:1px solid var(--px-line);border-radius:6
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.001ms!important;animation-iteration-count:1!important;transition-duration:.001ms!important;scroll-behavior:auto!important}
 }
+
+/* tablet estreito (761–899): a mesma barra flutuante do celular */
+@media (min-width:761px) and (max-width:899px){
+  /* mesma barra do celular */
+  .rail,:root[data-theme=dark] .rail{position:fixed!important;left:var(--sp-3)!important;right:var(--sp-3)!important;bottom:calc(var(--sp-3) + env(safe-area-inset-bottom))!important;top:auto!important;
+    z-index:40;height:var(--nav-h)!important;padding:6px!important;border-radius:var(--rd-pill)!important;
+    background:var(--px-nav)!important;-webkit-backdrop-filter:saturate(1.4) blur(18px);backdrop-filter:saturate(1.4) blur(18px);
+    border:1px solid var(--px-line2)!important;box-shadow:0 18px 44px -16px rgba(0,0,0,.8)!important;display:flex!important;align-items:center;gap:2px!important}
+  .rail .step,.rail .step:hover{flex:1 1 0;min-width:var(--tap);height:54px!important;min-height:54px!important;padding:0 6px!important;border:0!important;border-radius:var(--rd-pill)!important;background:transparent!important;box-shadow:none!important;color:var(--px-mute)!important}
+  .rail .step .n{background:transparent!important;border:0!important;color:var(--px-mute)!important;width:26px;height:26px}
+  .rail .step .n svg{stroke:currentColor}
+  .rail .step[aria-current=step],:root[data-theme=dark] .rail .step[aria-current=step]{flex:2.4 1 0;background:var(--px-acc)!important;color:#fff!important;box-shadow:0 8px 20px -8px rgba(51,102,240,.9)!important}
+  .rail .step[aria-current=step] .n{color:#fff!important;background:transparent!important}
+  .rail .step[aria-current=step] .lbl-s{color:#fff!important;font-weight:700}
+  .rail .step[data-state=done]:not([aria-current]) .n{color:var(--px-ok)!important}
+  .dock-next{background:var(--px-s2)!important;color:var(--px-ink)!important;border:1px solid var(--px-line)!important;min-height:54px!important;height:54px!important}
+  .dock-next svg{background:var(--px-acc)!important;stroke:#fff!important}
+  .dock-next.pri{background:var(--px-acc)!important;color:#fff!important;border-color:var(--px-acc)!important}
+  .dock-next.pri svg{background:rgba(255,255,255,.2)!important;stroke:#fff!important}
+  .panel>.sf{bottom:calc(var(--nav-h) + var(--sp-5) + env(safe-area-inset-bottom))!important}
+}
+
+/* ==========================================================================
+   11. Barra lateral (v87)
+   Uma forma só para tudo: um círculo com o ícone. O estado da etapa aparece
+   no próprio círculo (azul = aqui, verde com visto = pronta, anel âmbar =
+   trabalhando, vermelho = erro) e numa linha que liga as etapas.
+   ≥1100 px: círculo + nome + o que falta.  900–1099 px: círculo + nome curto.
+   ========================================================================== */
+.rail-h{display:none}
+@media (min-width:900px){
+  #steps{display:flex!important;flex-direction:column!important;gap:0!important;background:transparent!important;border:0!important;box-shadow:none!important}
+  #steps .rail-top{display:grid!important;grid-template-columns:1fr!important;gap:2px!important;margin:0!important}
+  #steps .hm-btn,#steps .vg-btn,#steps .step{position:relative;margin:0!important;border:1px solid transparent!important;background:transparent!important;box-shadow:none!important;
+    color:var(--px-mute)!important;font:600 14.5px/1.25 Inter,system-ui,sans-serif!important;text-align:left;cursor:pointer;
+    transition:background var(--dur-2) var(--px-ease),border-color var(--dur-2) var(--px-ease),color var(--dur-2) var(--px-ease)}
+  #steps .hm-btn:hover,#steps .vg-btn:hover,#steps .step:hover{background:color-mix(in srgb,var(--px-s1) 70%,transparent)!important}
+  #steps .hm-btn:focus-visible,#steps .vg-btn:focus-visible,#steps .step:focus-visible{outline:3px solid var(--px-acc-tx)!important;outline-offset:2px}
+  #steps .hm-btn:active,#steps .vg-btn:active,#steps .step:active{transform:scale(.98)}
+
+  /* o círculo */
+  #steps .n{position:relative;flex:none;width:36px!important;height:36px!important;border-radius:50%!important;display:grid!important;place-items:center;
+    background:var(--px-s2)!important;border:0!important;color:var(--px-mute)!important;box-shadow:none!important;transition:background var(--dur-2),color var(--dur-2)}
+  #steps .n svg{width:18px!important;height:18px!important;fill:none!important;stroke:currentColor!important;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+  #steps .hm-btn .n svg,#steps .vg-btn .n svg{width:18px!important;height:18px!important}
+  /* selo de estado no canto do círculo (o número saiu: a ordem já está na linha) */
+  #steps .step .n b{display:none!important;position:absolute;right:-3px!important;bottom:-3px!important;left:auto!important;top:auto!important;width:16px!important;min-width:16px!important;height:16px!important;
+    border-radius:50%!important;border:2px solid var(--px-bg)!important;font-size:0!important;line-height:0!important;padding:0!important;background-position:center!important;background-repeat:no-repeat!important;background-size:9px!important}
+  #steps .step[data-state=done]:not([aria-current]) .n b{display:block!important;background-color:var(--px-ok)!important;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.3l2.2 2.2 4.8-5' fill='none' stroke='%230B0B0F' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")!important}
+  :root[data-theme=light] #steps .step[data-state=done]:not([aria-current]) .n b{
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.3l2.2 2.2 4.8-5' fill='none' stroke='%23FFFFFF' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")!important}
+  #steps .step[data-state=err]:not([aria-current]) .n b,#steps .step[data-state=warn]:not([aria-current]) .n b{display:block!important;width:12px!important;min-width:12px!important;height:12px!important;right:-1px!important;bottom:-1px!important}
+  #steps .step[data-state=err]:not([aria-current]) .n b{background-color:var(--px-bad)!important}
+  #steps .step[data-state=warn]:not([aria-current]) .n b{background-color:var(--px-warn)!important}
+
+  /* estados no círculo */
+  #steps .step[data-state=done] .n{background:color-mix(in srgb,var(--px-ok) 16%,var(--px-s1))!important;color:var(--px-ok)!important}
+  #steps .step[data-state=warn] .n{background:color-mix(in srgb,var(--px-warn) 16%,var(--px-s1))!important;color:var(--px-warn)!important}
+  #steps .step[data-state=err] .n{background:color-mix(in srgb,var(--px-bad) 16%,var(--px-s1))!important;color:var(--px-bad)!important}
+  #steps .step[data-state=work] .n{color:var(--px-warn)!important}
+  #steps .step[data-state=work] .n::after{content:"";position:absolute;inset:-3px;border-radius:50%;border:2px solid color-mix(in srgb,var(--px-warn) 22%,transparent);border-top-color:var(--px-warn);animation:px-gira .9s linear infinite}
+  #steps .step[data-locked=true]:not([aria-current]):not([data-state=done]) .n{color:var(--px-dim)!important}
+  /* onde você está: o círculo azul */
+  #steps .step[aria-current=step] .n,#steps .hm-btn[aria-current=page] .n,#steps .vg-btn[aria-current=page] .n,
+  body[data-view=home] #steps .hm-btn .n,body[data-view=sv] #steps .vg-btn .n{background:var(--px-acc)!important;color:#fff!important;box-shadow:0 6px 16px -6px color-mix(in srgb,var(--px-acc) 80%,transparent)!important}
+  #steps .step[aria-current=step],#steps .hm-btn[aria-current=page],#steps .vg-btn[aria-current=page],
+  body[data-view=home] #steps .hm-btn,body[data-view=sv] #steps .vg-btn{color:var(--px-ink)!important}
+
+  #steps .step .st,#steps .vg-btn small{display:none!important}
+  #steps .steplist{list-style:none;margin:0;padding:0;display:flex!important;flex-direction:column;gap:4px!important}
+  #steps .steplist li{position:relative;display:block}
+  #steps .railfoot{margin-top:auto!important}
+  #steps .meter{display:flex!important;gap:4px}
+  #steps .meter i{flex:1 1 0;height:6px!important;border-radius:var(--rd-pill)!important;background:var(--px-s3)!important}
+  #steps .meter i.done{background:var(--px-ok)!important}#steps .meter i.cur{background:var(--px-acc)!important}
+  #steps .meter i.work,#steps .meter i.warn{background:var(--px-warn)!important}#steps .meter i.err{background:var(--px-bad)!important}
+}
+@keyframes px-gira{to{transform:rotate(360deg)}}
+
+/* ---- largo: nome e o que falta ao lado do círculo, linha ligando as etapas ---- */
+@media (min-width:1100px){
+  :root{--rail:252px}
+  .shell,body.gaveta .shell{grid-template-columns:var(--rail) minmax(0,1fr)}
+  @media (min-width:1280px){body:not(.gaveta) .shell{grid-template-columns:var(--rail) minmax(0,1fr) var(--insp)}}
+  #steps{padding:var(--sp-5) var(--sp-3) var(--sp-4) var(--sp-4)!important;align-items:stretch!important}
+  #steps .hm-btn,#steps .vg-btn{display:grid!important;grid-template-columns:36px minmax(0,1fr);align-items:center;gap:12px!important;
+    min-height:52px!important;height:52px;padding:0 10px!important;border-radius:var(--rd-md)!important;justify-content:stretch!important;font-size:14.5px!important}
+  #steps .hm-btn .t,#steps .vg-btn .t{display:block!important;font-size:14.5px!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #steps .rail-h{display:block;margin:var(--sp-5) 10px var(--sp-2);font:600 12.5px/1.2 Inter,system-ui,sans-serif;color:var(--px-dim);letter-spacing:0}
+  #steps .step{display:grid!important;grid-template-columns:36px minmax(0,1fr)!important;align-items:center;gap:12px!important;
+    width:100%;height:60px;min-height:60px!important;padding:0 10px!important;border-radius:var(--rd-md)!important;justify-content:stretch!important}
+  #steps .step .txt{display:block!important;min-width:0}
+  #steps .step .lbl{display:block!important;color:inherit!important;font-weight:600!important;font-size:14.5px!important;line-height:1.25}
+  #steps .step .lbl-s{display:none!important}
+  #steps .step .sum{display:block!important;margin-top:2px;font-size:12.5px!important;line-height:1.3;color:var(--px-dim)!important;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #steps .step[data-state=done] .sum{color:var(--px-ok)!important}
+  #steps .step[data-state=work] .sum,#steps .step[data-state=warn] .sum{color:var(--px-warn)!important}
+  #steps .step[data-state=err] .sum{color:var(--px-bad)!important}
+  #steps .step[aria-current=step],#steps .hm-btn[aria-current=page],#steps .vg-btn[aria-current=page],
+  body[data-view=home] #steps .hm-btn,body[data-view=sv] #steps .vg-btn{background:var(--px-s1)!important;border-color:var(--px-line)!important;box-shadow:var(--px-sh1)!important}
+  #steps .step[aria-current=step] .sum{color:var(--px-mute)!important}
+  /* a linha entre as etapas (verde no trecho já pronto) */
+  #steps .steplist li:not(:last-child)::after{content:"";position:absolute;left:28px;top:52px;width:2px;height:20px;border-radius:2px;background:var(--px-line2);pointer-events:none}
+  #steps .steplist li:has(> .step[data-state=done]):not(:last-child)::after{background:color-mix(in srgb,var(--px-ok) 55%,transparent)}
+  #steps .railfoot{display:grid!important;gap:var(--sp-2)!important;margin:var(--sp-4) 0 0!important;padding:var(--sp-4)!important;border:1px solid var(--px-line)!important;border-radius:var(--rd-lg)!important;background:var(--px-s1)!important}
+  #steps .overall{display:grid!important;gap:var(--sp-2)}
+  #steps #overallTxt{display:block!important;font-size:13px;color:var(--px-mute)}
+  #steps .railfoot .lnk{display:inline-block!important;font-size:13px;font-weight:600;justify-self:start}
+}
+
+/* ---- estreito (900–1099): só o círculo e um nome curto embaixo ---- */
+@media (min-width:900px) and (max-width:1099px){
+  :root{--rail:92px}
+  .shell,body.gaveta .shell{grid-template-columns:var(--rail) minmax(0,1fr)}
+  #steps{padding:var(--sp-4) var(--sp-2)!important;align-items:center!important}
+  #steps .rail-top{width:100%}
+  #steps .hm-btn,#steps .vg-btn,#steps .step{display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:6px!important;
+    width:100%;height:68px;min-height:68px!important;padding:6px 2px!important;border-radius:var(--rd-md)!important;grid-template-columns:none!important}
+  #steps .hm-btn .t,#steps .vg-btn .t,#steps .step .lbl-s{display:block!important;font:600 11.5px/1.1 Inter,system-ui,sans-serif!important;color:inherit!important;white-space:nowrap;letter-spacing:0}
+  #steps .step .txt{display:block!important;text-align:center}
+  #steps .step .lbl,#steps .step .sum{display:none!important}
+  #steps .step[aria-current=step],#steps .hm-btn[aria-current=page],#steps .vg-btn[aria-current=page],
+  body[data-view=home] #steps .hm-btn,body[data-view=sv] #steps .vg-btn{color:var(--px-acc-tx)!important}
+  #steps .rail-h{display:block;width:32px;height:1px;margin:var(--sp-3) auto;background:var(--px-line2);font-size:0;overflow:hidden}
+  #steps .steplist{width:100%;gap:2px!important}
+  #steps .railfoot{display:flex!important;justify-content:center;width:100%;margin-top:auto!important;padding:var(--sp-3) 0 0!important;border:0!important;background:none!important}
+  #steps .overall{display:block!important;width:48px}
+  #steps #overallTxt,#steps .railfoot .lnk{display:none!important}
+  #steps .meter{gap:3px}#steps .meter i{height:5px!important}
+}
+@media (prefers-reduced-motion:reduce){#steps .step[data-state=work] .n::after{animation:none}}
