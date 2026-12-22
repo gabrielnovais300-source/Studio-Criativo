@@ -7,10 +7,10 @@
 let gpus = 0, gpuDesde = 0, leitores = 0, gpuEsperando = 0;
 const fila = [];
 const acordar = () => { for (const r of fila.splice(0)) r(); };
-const esperar = () => new Promise(r => { fila.push(r); setTimeout(r, 1500); }); // reconfere de tempos em tempos
+const esperar = () => new Promise(r => { fila.push(r); setTimeout(r, 300); }); // reconfere de tempos em tempos
 // nunca espera mais que isto: se um pedaço da placa de vídeo demora (o primeiro carregamento do modelo), as leituras
 // seguem juntas com ele em vez de cada uma esperar de novo
-const LIMITE = 25000;
+const LIMITE = 2500; // v86: espera curta (25 s por pedaço de áudio deixava a transcrição lenta com vídeos sendo analisados)
 const placaOcupada = () => gpus > 0 && Date.now() - gpuDesde < LIMITE;
 export const estado = () => ({ gpu: gpus > 0, leitores, gpuEsperando });
 export async function lendoQuadros(fn) {
