@@ -4,3 +4,4 @@ node_modules
 .DS_Store
 mac/node_modules
 mac/dist
+mac/vendor
