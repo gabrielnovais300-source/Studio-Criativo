@@ -30,14 +30,21 @@ async function wasmBinary() {
 }
 
 let M = null;
-async function load(modelo, host) {
+async function load(modelo, host, device = 'wasm') {
   if (M) return M;
   if (host) { env.remoteHost = host; env.remotePathTemplate = '{model}/'; } // espelho do modelo (testes)
   env.backends.onnx.wasm.wasmBinary = await wasmBinary();
   const prog = (p) => { if (p && p.status === 'progress' && p.total) post('progress', { stage: 'modelo', frac: p.loaded / p.total, file: p.file }); };
   const proc = await AutoProcessor.from_pretrained(modelo, { progress_callback: prog });
-  const model = await SiglipVisionModel.from_pretrained(modelo, { dtype: 'q8', device: 'wasm', progress_callback: prog });
-  M = { proc, model };
+  let model = null, usado = 'wasm';
+  if (device === 'webgpu') { // placa de vídeo: o modelo em fp16 (o q8 não roda bem nela)
+    try {
+      const ad = self.navigator && navigator.gpu && await navigator.gpu.requestAdapter();
+      if (ad) { model = await SiglipVisionModel.from_pretrained(modelo, { dtype: ad.features.has('shader-f16') ? 'fp16' : 'fp32', device: 'webgpu', progress_callback: prog }); usado = 'webgpu'; }
+    } catch { model = null; }
+  }
+  if (!model) model = await SiglipVisionModel.from_pretrained(modelo, { dtype: 'q8', device: 'wasm', progress_callback: prog });
+  M = { proc, model, device: usado };
   return M;
 }
 
@@ -54,7 +61,7 @@ function recorte(bmp, [x0, y0, x1, y1]) {
 self.onmessage = async (e) => {
   const { cmd, id } = e.data;
   try {
-    if (cmd === 'load') { await load(e.data.modelo, e.data.host); post('loaded', { id }); return; }
+    if (cmd === 'load') { const m = await load(e.data.modelo, e.data.host, e.data.device); post('loaded', { id, device: m.device }); return; }
     if (cmd === 'embed') {
       const { proc, model } = await load(e.data.modelo, e.data.host);
       const bmp = await createImageBitmap(await (await fetch(e.data.url)).blob());
