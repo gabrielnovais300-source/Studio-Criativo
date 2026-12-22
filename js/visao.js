@@ -4,7 +4,7 @@
 // que junta a comparação com frases-modelo (zero-shot) e uma sonda linear calibrada em criativos de moda.
 // A nota é relativa ao projeto (z): "este take mostra o bolso mais que os outros". O planner usa essa nota
 // contínua para dar a cada fala o take que mais mostra o que ela cita.
-import { thumbAt } from './video.js?v=85';
+import { thumbAt } from './video.js?v=86';
 
 const PARTES = new Set(['bolso', 'cordao', 'cos', 'fenda', 'tecido']);
 const NOME = { close_tecido: 'close no tecido', corpo_inteiro: 'corpo inteiro', meio_corpo: 'meio corpo', costas: 'de costas', lateral: 'de lado',
@@ -14,20 +14,44 @@ const NOME = { close_tecido: 'close no tecido', corpo_inteiro: 'corpo inteiro', 
 let cfgP = null;
 const config = () => cfgP || (cfgP = fetch(new URL('../data/visao.json', import.meta.url)).then(r => { if (!r.ok) throw new Error('config da análise visual não encontrada'); return r.json(); }));
 
-let W = null, seq = 0; const pend = new Map(); let onProg = () => {};
-function worker() {
-  if (W) return W;
-  W = new Worker(new URL('./visao-worker.js?v=85', import.meta.url), { type: 'module' });
+// v86: vários workers ao mesmo tempo (a página não tem várias "threads" no motor: cada worker usa 1 núcleo, então
+// 4 workers ≈ 4× mais rápido num Mac de 8+ núcleos) e, se a página tiver placa de vídeo, o 1º tenta o WebGPU
+// (bem mais rápido; aí ele trabalha sozinho). Se a placa falhar, volta para os workers no processador.
+let seq = 0; let onProg = () => {};
+const POOL = [];  // { W, pend, device }
+function novoWorker() {
+  const W = new Worker(new URL('./visao-worker.js?v=86', import.meta.url), { type: 'module' });
+  const it = { W, pend: new Map(), device: 'wasm' };
   W.onmessage = (e) => {
     const m = e.data;
     if (m.type === 'progress') { onProg(m); return; }
-    const p = pend.get(m.id); if (!p) return; pend.delete(m.id);
+    const p = it.pend.get(m.id); if (!p) return; it.pend.delete(m.id);
     if (m.type === 'error') p.rej(new Error(m.message)); else p.res(m);
   };
-  W.onerror = (e) => { for (const p of pend.values()) p.rej(new Error(e.message || 'falha na análise visual')); pend.clear(); };
-  return W;
+  W.onerror = (e) => { for (const p of it.pend.values()) p.rej(new Error(e.message || 'falha na análise visual')); it.pend.clear(); };
+  return it;
 }
-const call = (msg) => new Promise((res, rej) => { const id = ++seq; pend.set(id, { res, rej }); worker().postMessage({ ...msg, id }); });
+const callEm = (it, msg) => new Promise((res, rej) => { const id = ++seq; it.pend.set(id, { res, rej }); it.W.postMessage({ ...msg, id }); });
+const nucleos = () => { try { return navigator.hardwareConcurrency || 2; } catch { return 2; } };
+const quantosWasm = () => (self.crossOriginIsolated ? 1 : nucleos() >= 8 ? 4 : nucleos() >= 4 ? 2 : 1);
+async function prepararPool(modelo, host) {
+  if (POOL.length) return POOL;
+  const temGpu = await (async () => { try { return !!(navigator.gpu && await navigator.gpu.requestAdapter()); } catch { return false; } })();
+  const um = novoWorker();
+  const r = await callEm(um, { cmd: 'load', modelo, host, device: temGpu ? 'webgpu' : 'wasm' });
+  um.device = r.device || 'wasm'; POOL.push(um);
+  if (um.device !== 'webgpu') { // processador: mais workers (o modelo já está no cache do navegador)
+    const mais = []; for (let k = 1; k < quantosWasm(); k++) mais.push(novoWorker());
+    await Promise.all(mais.map(it => callEm(it, { cmd: 'load', modelo, host, device: 'wasm' }).then(() => POOL.push(it)).catch(() => it.W.terminate())));
+  }
+  return POOL;
+}
+function placaFalhou() { // a placa de vídeo deu erro no meio: troca por workers no processador
+  const g = POOL.findIndex(it => it.device === 'webgpu'); if (g < 0) return false;
+  try { POOL[g].W.terminate(); } catch {} POOL.splice(g, 1); return true;
+}
+// compat: quem chamava call() direto usa o 1º worker
+const call = (msg) => callEm(POOL[0] || (POOL.push(novoWorker()), POOL[0]), msg);
 
 // A peça do anúncio muda as frases-modelo: "segurando várias calças", "close no bolso da saia"… (o padrão é shorts)
 const sa = t => String(t || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -80,14 +104,15 @@ export async function analisarNoNavegador(videos, { publico = 'M', peca = 'short
   onProg = (m) => { if (m.stage === 'modelo') { onStep(`Baixando o modelo de visão (só na 1ª vez)… ${Math.round(100 * (m.frac || 0))}%`); onProgress(0.25 * (m.frac || 0)); } };
   onStep('Preparando a análise visual no navegador…');
   let host = null; try { host = localStorage.getItem('estudio-hf-host'); } catch {}
-  await call({ cmd: 'load', modelo: C.modelo, host });
+  await prepararPool(C.modelo, host);
   const lista = videos.flatMap(v => v.shots.map(s => ({ v, s })));
-  const emb = [];
-  for (let i = 0; i < lista.length; i++) {
-    if (signal && signal.aborted) throw new DOMException('cancelado', 'AbortError');
+  const emb = new Array(lista.length).fill(null);
+  let feitos = 0, prox = 0;
+  const umTake = async (it, i) => {
+    const call = (msg) => callEm(it, msg);
     const { v, s } = lista[i];
     const url = thumbAt(v, (s.start + s.end) / 2);
-    if (!url) { emb.push(null); continue; }
+    if (!url) return null;
     const r = await call({ cmd: 'embed', modelo: C.modelo, host, url, crops });
     const e = Object.fromEntries(nomesCrop.map((k, j) => [k, r.vecs[j]]));
     // 1º quadro (início do take): é onde o kit/pilha de peças costuma aparecer
@@ -104,9 +129,30 @@ export async function analisarNoNavegador(videos, { publico = 'M', peca = 'short
       const rm = await call({ cmd: 'embed', modelo: C.modelo, host, url: um, crops });
       e.mom.push({ t, e: Object.fromEntries(nomesCrop.map((k, q) => [k, rm.vecs[q]])) });
     }
-    emb.push(e);
-    onStep(`Olhando os takes no navegador: ${i + 1} de ${lista.length}…`); onProgress(0.25 + 0.75 * (i + 1) / lista.length);
-  }
+    return e;
+  };
+  // cada worker pega o próximo take da fila
+  const quem = () => POOL[0] && POOL[0].device === 'webgpu' ? 'placa de vídeo' : `${POOL.length} núcleo${POOL.length > 1 ? 's' : ''}`;
+  const tocar = async (it) => {
+    while (prox < lista.length) {
+      if (signal && signal.aborted) throw new DOMException('cancelado', 'AbortError');
+      const i = prox++;
+      try { emb[i] = await umTake(it, i); }
+      catch (err) {
+        if (it.device === 'webgpu' && placaFalhou()) { // placa falhou: refaz este take e segue no processador
+          prox = Math.min(prox, i); const novos = [];
+          for (let k = 0; k < quantosWasm(); k++) { const w = novoWorker(); novos.push(callEm(w, { cmd: 'load', modelo: C.modelo, host, device: 'wasm' }).then(() => { POOL.push(w); return w; })); }
+          const prontos = (await Promise.allSettled(novos)).filter(x => x.status === 'fulfilled').map(x => x.value);
+          if (!prontos.length) throw err;
+          await Promise.all(prontos.map(tocar)); return;
+        }
+        throw err;
+      }
+      feitos++;
+      onStep(`Olhando os takes no navegador (${quem()}): ${feitos} de ${lista.length}…`); onProgress(0.25 + 0.75 * feitos / lista.length);
+    }
+  };
+  await Promise.all(POOL.slice().map(tocar));
   const ok = lista.map((x, i) => i).filter(i => emb[i]);
   // nota de cada atributo: frases-modelo (zero-shot) + sonda, as duas em z dentro do projeto
   const Z = {}, homem = {}, kitNoInicio = {}, ZM = {};

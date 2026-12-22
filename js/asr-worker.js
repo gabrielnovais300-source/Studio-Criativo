@@ -155,7 +155,17 @@ async function load() {
   return corrigirTempo(asr);
 }
 // modelo pedido pela página; se o Turbo não carregar, cai no base e avisa
+// v86: sem placa de vídeo (WebGPU) nesta página, o Turbo roda no processador com 1 núcleo — muitos minutos por
+// áudio. Aí vai direto o Whisper base (rápido aqui) e o estúdio avisa uma vez.
+let semPlaca = null, avisouCpu = false;
 async function modelo(m, host) {
+  if (m === 'turbo' && !turbo) {
+    if (semPlaca === null) semPlaca = !(await placaDeVideo());
+    if (semPlaca) {
+      if (!avisouCpu) { avisouCpu = true; post('progress', { stage: 'aviso', msg: 'Esta página não tem acesso à placa de vídeo, e o Whisper Turbo no processador levaria muitos minutos. Transcrevi com o Whisper base, que é rápido aqui. Para o Turbo, use o site ou o app do Mac no Chrome.' }); }
+      return load();
+    }
+  }
   if (m === 'turbo') {
     try { return await loadTurbo(host); }
     catch (e) { post('progress', { stage: 'aviso', msg: 'O Whisper Turbo não carregou neste navegador (' + String(e && e.message || e).slice(0, 120) + '). Usando o Whisper base.' }); }
@@ -218,7 +228,7 @@ self.onmessage = (e) => { filaW = filaW.then(() => atender(e)).catch(() => {}); 
 async function atender(e) {
   const { cmd, id } = e.data;
   try {
-    if (cmd === 'load') { await modelo(e.data.modelo, e.data.host); post('loaded', { id, device: turbo && e.data.modelo === 'turbo' ? turboInfo.device : 'wasm' }); return; }
+    if (cmd === 'load') { await modelo(e.data.modelo, e.data.host); post('loaded', { id, device: turbo && e.data.modelo === 'turbo' && !semPlaca ? turboInfo.device : 'wasm' }); return; }
     if (cmd === 'transcribe') {
       const model = await modelo(e.data.modelo, e.data.host);
       post('progress', { stage: 'transcrevendo', frac: 0 });

@@ -6,11 +6,11 @@
 //  · os selos (preço, desconto, oferta, CTA) viram imagens com a mesma entrada e saída;
 //  · a narração (já sem as pausas) entra em zero; a música entra baixa e some no fim.
 // Nada aqui grava vídeo: só descreve a edição para a timeline abrir.
-import { W, H, paletaDe, MOLDURA, cropFor, cover, frameRect, framingFor, stickerDrawers, stickerTimeline, captionGroups, pop, loadFonts, legendaEscondida } from './render.js?v=85';
-import { stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov } from './mov.js?v=85';
-import { selosNovos, movimentoDoSelo, LEGENDAS_NOVAS } from './presets.js?v=85';
-import { TOL } from './textos.js?v=85';
-import { ESTILOS, idDoEstilo, faixa, ehKaraoke } from './ponte-legenda.js?v=85';
+import { W, H, paletaDe, MOLDURA, cropFor, cover, frameRect, framingFor, stickerDrawers, stickerTimeline, captionGroups, pop, loadFonts, legendaEscondida } from './render.js?v=86';
+import { stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov } from './mov.js?v=86';
+import { selosNovos, movimentoDoSelo, LEGENDAS_NOVAS } from './presets.js?v=86';
+import { TOL } from './textos.js?v=86';
+import { ESTILOS, idDoEstilo, faixa, ehKaraoke } from './ponte-legenda.js?v=86';
 
 export const VERSAO_PONTE = 1;
 const P = (v) => ({ v, k: [] });
@@ -344,7 +344,7 @@ export async function montarProjeto(e) {
     while (t < dur - 1e-3 && md > 0.2 && n < 200) {
       const d = Math.min(md, dur - t), ultimo = t + d >= dur - 1e-3; n++;
       clips['clp_e_mus' + n] = clipe('clp_e_mus' + n, 'audio', { trackId: 'trk_e_mus', assetId: aid, name: 'Música', start: t, duration: d,
-        props: { volume: P(e.musicaDb ?? -20) }, audio: ultimo ? { fadeOut: Math.min(0.6, d), fadeCurve: 'linear' } : {} });
+        props: { volume: P(e.musicaDb ?? -30) }, audio: ultimo ? { fadeOut: Math.min(0.6, d), fadeCurve: 'linear' } : {} });
       t += d;
     }
   }

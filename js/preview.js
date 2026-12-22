@@ -5,8 +5,8 @@
 // atual e os dois seguintes). No corte é só dar play. Antes a prévia usava um <video> por vídeo cru e buscava o
 // ponto de entrada na hora do corte — a imagem parava uns décimos de segundo, principalmente quando dois takes
 // seguidos vinham do mesmo vídeo cru, e o corte parecia atrasado em relação à fala.
-import { W, H, framingFor, makeOverlay, loadFonts, drawVideoLayer } from './render.js?v=85';
-import { openVideo, seek } from './video.js?v=85';
+import { W, H, framingFor, makeOverlay, loadFonts, drawVideoLayer } from './render.js?v=86';
+import { openVideo, seek } from './video.js?v=86';
 
 const SCALE = 0.5;      // a prévia desenha em 540×960 (metade), a gravação em 1080×1920
 const ADIANTE = 3;      // takes seguintes já posicionados
@@ -140,7 +140,7 @@ export class Preview {
     this.src = [s];
     if (this.p.music) {
       const m = this.ac.createBufferSource(); m.buffer = this.p.music; m.loop = true;
-      const gn = this.ac.createGain(); gn.gain.value = Math.pow(10, (this.p.musicaDb ?? -20) / 20);
+      const gn = this.ac.createGain(); gn.gain.value = Math.pow(10, (this.p.musicaDb ?? -30) / 20);
       m.connect(gn).connect(this.ac.destination); m.start(0, (t % this.p.music.duration)); this.src.push(m);
     }
     this.t0 = this.ac.currentTime - t;
