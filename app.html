@@ -199,7 +199,7 @@
       <p class="xs mute m0 mt6">Pode soltar o áudio e os vídeos juntos em qualquer uma das caixas: cada arquivo vai para o lugar certo.</p>
       <div class="row mt8"><button class="btn pri big" id="btnTudoUp" type="button">Gerar os criativos</button><span class="mute sm">Um clique: legenda, takes, revisão do Claude, vídeo e o .zip. Com vários áudios, um criativo por áudio.</span></div>
       <label class="opt-sil" for="tratarVoz"><input type="checkbox" id="tratarVoz" checked><span><b>Tratar a voz</b> <span class="mute">· automático</span><small>Tira ruído e sopro e deixa o volume igual em todas as vozes.</small></span></label>
-      <label class="opt-sil" for="tirarPausas"><input type="checkbox" id="tirarPausas" checked><span><b>Tirar as pausas entre as frases</b> <span class="mute">· automático</span><small>Tira a respiração entre as frases, sem cortar palavra.</small></span></label>
+      <label class="opt-sil" for="tirarPausas"><input type="checkbox" id="tirarPausas" checked><span><b>Tirar todos os silêncios, com atropelamento</b> <span class="mute">· automático</span><small>Nenhuma pausa fica: entre as frases, a seguinte entra por cima do fim da anterior; entre as palavras, o silêncio sai sem cortar consoante. A legenda é encaixada no áudio já cortado. Vale para áudio enviado, importado e voz gerada.</small></span></label>
       <div class="brinde" id="brindeBox">
         <div class="brinde-t"><b>Este produto tem brinde?</b><div class="seg sm" id="temBrinde" role="group" aria-label="Este produto tem brinde?"><button data-v="nao" aria-pressed="true">Não</button><button data-v="sim" aria-pressed="false">Sim</button></div><span class="mute sm" id="brindeResumo">Sem brinde: todos os takes são do produto.</span></div>
         <div id="brindeSim" hidden>
@@ -374,7 +374,7 @@
       <p class="status" id="iaLocalSt" role="status"></p>
     </details>
     <div class="row mt12 between"><label class="inl m0"><input type="checkbox" id="autoTag" checked> <span id="autoTagTxt">Analisar o que cada take mostra assim que a separação terminar (no navegador, sem Claude · ~100 MB na 1ª vez)</span></label><button class="btn sm" id="btnAnalyze" disabled>Analisar de novo</button></div>
-    <label class="opt-sil mt12" for="usarQwen"><input type="checkbox" id="usarQwen"><span><b>Conferir o take do kit com o Qwen</b> <span class="mute">· grátis, roda no seu navegador</span><small>Um segundo modelo confere os takes com peça na mão (até 24) e diz se mostram uma peça só ou várias: é o ponto em que a primeira análise mais erra na fala do kit. Baixa cerca de 2,2 GB na primeira vez e precisa de WebGPU (Chrome ou Edge no computador). Nada sai do seu aparelho.</small></span></label>
+    <label class="opt-sil mt12" for="usarQwen"><input type="checkbox" id="usarQwen"><span><b>Conferir o take do kit com o Qwen</b> <span class="mute" id="qwenOnde">· grátis, roda no seu navegador</span><small id="qwenNota">Um segundo modelo confere os takes com peça na mão (até 24) e diz se mostram uma peça só ou várias: é o ponto em que a primeira análise mais erra na fala do kit. Com o Ollama aberto, quem confere é ele (o Qwen3-VL do seu computador, sem baixar nada a mais). Sem ele, o Qwen roda no navegador: baixa cerca de 2,2 GB na primeira vez e precisa de WebGPU (Chrome ou Edge no computador). Nada sai do seu aparelho.</small></span></label>
     <div class="status" id="stQwen" role="status"></div>
     <div class="prog"><i id="pVid"></i></div><div class="status" id="stVid" role="status"></div>
   </div>
@@ -512,7 +512,7 @@
       <div class="pb-r">
         <div class="pb-ops">
           <div class="pb-op"><label for="pbQtd">Vídeos</label><input type="number" id="pbQtd" min="1" max="300" value="24" inputmode="numeric"></div>
-          <div class="pb-op" id="iaGerarBox" hidden><span class="lb" id="lblIaGerar">IA que monta e revisa</span><div class="seg sm" id="iaGerar" role="group" aria-labelledby="lblIaGerar"><button type="button" data-v="claude" aria-pressed="true">Claude</button><button type="button" data-v="gratis" aria-pressed="false">Grátis</button></div></div>
+          <div class="pb-op" id="iaGerarBox" hidden><span class="lb" id="lblIaGerar">IA que monta e revisa</span><div class="seg sm" id="iaGerar" role="group" aria-labelledby="lblIaGerar"><button type="button" data-v="local" aria-pressed="false" title="Ollama com o Qwen3-VL no seu computador: grátis e sem chave">Ollama</button><button type="button" data-v="claude" aria-pressed="true">Claude</button><button type="button" data-v="gratis" aria-pressed="false">Grátis</button></div></div>
         </div>
         <button class="btn pri grande" id="pbGerar" type="button">Gerar os vídeos</button>
         <label class="inl pb-auto"><input type="checkbox" id="pbAuto" checked> Gerar sozinho quando ficar pronto</label>
@@ -533,23 +533,25 @@
       <div class="grid mt10">
     <div class="card c7 vm" id="vmCard">
       <div class="row between"><h3>Variações em massa</h3><span class="badge-st" id="vmTotal">—</span></div>
-      <p class="mute sm">Parte deste criativo (a matriz): cada voz do público lê o mesmo roteiro no ElevenLabs, ou a narração troca de voz no Voice Changer, ou cada áudio que você enviou é transcrito na vez dele; e cada voz ou áudio ganha X variantes de vídeo, com abertura, takes e acabamento diferentes. O roteiro, o preço e a oferta não mudam. Nenhuma IA decide a edição: são as regras de seleção do estúdio com 26 perfis de acabamento (os do público do criativo entram marcados), mais os visuais que você salvar acima (passando do número de perfis marcados, eles se repetem com outros takes).</p>
+      <p class="mute sm">Parte deste criativo (a matriz): cada voz do público lê o mesmo roteiro no Gemini (AI Studio) ou no ElevenLabs, ou a narração troca de voz no Voice Changer, ou cada áudio que você enviou ou importou aqui é transcrito na vez dele; e cada voz ou áudio ganha X variantes de vídeo, com abertura, takes e acabamento diferentes. O roteiro, o preço e a oferta não mudam. Nenhuma IA decide a edição: são as regras de seleção do estúdio com 26 perfis de acabamento (os do público do criativo entram marcados), mais os visuais que você salvar acima (passando do número de perfis marcados, eles se repetem com outros takes).</p>
       <div class="vm-grid">
         <div class="vm-col">
           <label class="t0" id="lblVmFonte">Voz de cada variante</label>
-          <div class="seg sm" id="vmFonte" role="group" aria-labelledby="lblVmFonte"><button data-v="arq" aria-pressed="false">Mesma voz do áudio enviado</button><button data-v="tts" aria-pressed="true">Vozes do ElevenLabs lendo o roteiro</button><button data-v="vc" aria-pressed="false">Trocar a voz da narração</button></div>
+          <div class="seg sm" id="vmFonte" role="group" aria-labelledby="lblVmFonte"><button data-v="arq" aria-pressed="false">Áudios enviados ou importados</button><button data-v="gem" aria-pressed="false">Vozes do Gemini lendo o roteiro</button><button data-v="tts" aria-pressed="true">Vozes do ElevenLabs lendo o roteiro</button><button data-v="vc" aria-pressed="false">Trocar a voz da narração</button></div>
           <p class="note" id="vmFonteNota"></p>
           <details class="mt4" id="vmRotBox"><summary>Roteiro que cada voz lê</summary>
             <textarea id="vmRoteiro" class="short" aria-label="Roteiro que cada voz lê"></textarea>
             <div class="row mt4"><button class="btn sm" id="vmRotRestaurar" type="button">Usar o texto da legenda deste criativo</button><span class="mute sm" id="vmRotInfo"></span></div></details>
           <div id="vmVozesBox">
-          <label class="mt10" for="vmBusca">Vozes do ElevenLabs <span class="mute sm" id="vmSexoNota">(só femininas: o produto é feminino)</span></label>
+          <label class="mt10" for="vmBusca"><span id="vmVozesTit">Vozes do ElevenLabs</span> <span class="mute sm" id="vmSexoNota">(só femininas: o produto é feminino)</span></label>
           <div class="row"><input type="text" id="vmBusca" placeholder="Buscar voz" class="f1" aria-label="Buscar voz" autocomplete="off"><div class="seg" id="vmSexo" role="group" aria-label="Filtrar vozes" hidden><button data-v="T" aria-pressed="false">Todas</button><button data-v="female" aria-pressed="true">Femininas</button><button data-v="male" aria-pressed="false">Masculinas</button></div></div>
-          <div class="vm-vozes" id="vmVozes" role="group" aria-label="Vozes do ElevenLabs"><p class="mute sm">As vozes da sua conta do ElevenLabs aparecem aqui.</p></div>
+          <div class="vm-vozes" id="vmVozes" role="group" aria-labelledby="vmVozesTit"><p class="mute sm">As vozes da sua conta do ElevenLabs aparecem aqui.</p></div>
           <div class="row wrap gap6"><button class="btn sm" id="vmCarregar" type="button">Carregar as vozes da conta</button><button class="btn sm" id="vmTodas" type="button" hidden>Marcar todas as vozes do público</button><button class="btn sm ghost" id="vmNenhuma" type="button" hidden>Desmarcar todas</button></div>
-          <label class="inl sm"><input type="checkbox" id="vmOutrasLinguas"> Incluir vozes que não são do português (falam com sotaque)</label>
+          <label class="inl sm" id="vmOutrasBox"><input type="checkbox" id="vmOutrasLinguas"> Incluir vozes que não são do português (falam com sotaque)</label>
+          <label class="inl sm"><input type="checkbox" id="vmVozNova" checked> <span id="vmVozNovaTxt">Gerar todas as vozes de novo a cada leva (leituras novas)</span></label>
           </div>
-          <div id="vmArqBox" hidden><label class="mt10" id="lblVmArq">Áudios desta leva</label><div class="vm-vozes" id="vmArqs" role="group" aria-labelledby="lblVmArq"></div></div>
+          <div id="vmArqBox" hidden><label class="mt10" id="lblVmArq">Áudios desta leva</label><div class="vm-vozes" id="vmArqs" role="group" aria-labelledby="lblVmArq"></div>
+            <label class="drop slim mt6" id="vmDropAud"><input type="file" id="vmAud" accept="audio/*,.mp3,.wav,.m4a,.aac,.ogg" multiple><b id="vmAudTxt">Importar áudios (gravados ou baixados do AI Studio): cada um é transcrito e ganha os criativos dele</b></label></div>
           <div class="vm-qtd" id="vmQtd" hidden></div>
         </div>
         <div class="vm-col">
@@ -562,7 +564,7 @@
             <div class="f1" id="vmTotBox" hidden><label for="vmTotN">Total de vídeos</label><input type="number" id="vmTotN" min="1" max="300" value="24" inputmode="numeric"></div>
             <div class="f1"><label for="vmMeta">Sobreposição máxima entre versões</label><select id="vmMeta"><option value="0.2">20%</option><option value="0.3" selected>30%</option><option value="0.45">45%</option><option value="0.6">60%</option></select></div></div>
           <label class="inl mt8"><input type="checkbox" id="vmCasa" checked> Metade da leva no estilo dos seus criativos: legenda do .mov ou C1 · Itálico, selos na cor do público com preto (magenta e preto no feminino, verde e preto no masculino). A outra metade varia de verdade: legenda, formato dos selos, ritmo e enquadramento.</label>
-          <label class="inl mt8"><input type="checkbox" id="vmRevTakes" checked> O Claude revisa os takes de cada criativo antes de gravar (olha as opções de cada trecho e troca as que não combinam com a fala)</label>
+          <label class="inl mt8"><input type="checkbox" id="vmRevTakes" checked> <span id="vmRevTxt">O Claude revisa os takes de cada criativo antes de gravar (olha as opções de cada trecho e troca as que não combinam com a fala)</span></label>
           <p class="note" id="vmEst"></p>
           <details class="mt8"><summary>Travar o que não deve mudar</summary><div class="vm-travas" id="vmTravas"></div></details>
           <div class="mt8"><label class="t0">Músicas das variações</label>
@@ -574,6 +576,7 @@
       <div class="row mt10 wrap">
         <button class="btn" id="vmPasta" type="button">Escolher a pasta de saída</button>
         <label class="chk" id="vmCadaBox" title="Sem pasta escolhida: cada vídeo desce para Downloads na hora e sai da memória do navegador"><input type="checkbox" id="vmCada" checked> Baixar cada vídeo assim que fica pronto</label>
+        <label class="chk" id="vmContBox" hidden><input type="checkbox" id="vmCont" checked> <span id="vmContTxt">Continuar a numeração</span></label>
         <button class="btn" id="vmSimular" type="button" disabled>Conferir o material</button>
         <button class="btn pri" id="vmIr" type="button" disabled>Gerar</button>
         <button class="btn" id="vmPausa" type="button" hidden aria-pressed="false">Pausar</button>
@@ -694,7 +697,7 @@
       <div class="row" hidden><div class="f1"><label for="pausaMin">Pausa mínima (ms)</label><input type="number" id="pausaMin" value="150" min="80" max="1000" step="10"></div><div class="f1"><label for="respiro">Respiro (ms)</label><input type="number" id="respiro" value="80" min="0" max="400" step="10"></div></div>
       <label for="atropeloFr">Atropelamento entre as frases: <b id="atropeloVal">60 ms</b></label>
       <input type="range" id="atropeloFr" min="0" max="150" step="10" value="60">
-      <p class="note">Com “Tirar as pausas” ligado: onde há respiração entre uma frase e outra, ela sai e a frase seguinte entra por cima do fim da anterior. 0 = encostadas, sem sobrepor.</p>
+      <p class="note">Com “Tirar todos os silêncios” ligado: a pausa entre uma frase e outra sai inteira e a frase seguinte entra este tanto por cima do fim da anterior (a anterior some suave, para a 1ª sílaba da seguinte não sumir). 0 = encostadas, sem sobrepor.</p>
       <label for="velocidade">Velocidade: <b id="velVal">1,00×</b> <span class="mute">(sem mudar o tom)</span></label>
       <input type="range" id="velocidade" min="0.85" max="1.45" step="0.01" value="1">
       <div class="row mt8"><button class="btn sm" id="btnReprocess" disabled>Aplicar</button></div>
@@ -764,7 +767,7 @@
 </div>
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="anuncio" class="sr" aria-live="polite"></div>
-<script src="js/web.js?v=90"></script>
-<script type="module" src="js/main.js?v=90"></script>
+<script src="js/web.js?v=91"></script>
+<script type="module" src="js/main.js?v=91"></script>
 </body>
 </html>
