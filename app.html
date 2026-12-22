@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="css/hud.css?v=86">
 <link rel="stylesheet" href="css/casa.css?v=86">
 <link rel="stylesheet" href="css/v77.css?v=86">
-<link rel="stylesheet" href="css/pulso.css?v=86">
+<link rel="stylesheet" href="css/pulso.css?v=87">
 <script>{let t=null;try{t=localStorage.getItem('estudio-tema')}catch{}document.documentElement.dataset.theme=t==='light'?'light':'dark'}</script>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -53,9 +53,10 @@
 <div class="shell">
 <nav class="rail" id="steps" aria-label="Etapas do criativo">
   <div class="rail-top">
-  <button class="hm-btn" data-go="home" id="btnHome"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11l8-7 8 7v8a1 1 0 01-1 1h-4v-6h-6v6H5a1 1 0 01-1-1z"/></svg><span>Início</span></button>
-  <button class="vg-btn" data-go="sv" id="btnVisao"><span aria-hidden="true">◎</span> Visão geral <small>o que é falado e mostrado</small></button>
+  <button class="hm-btn" data-go="home" id="btnHome"><span class="n" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 01-1 1h-4v-6h-6v6H5a1 1 0 01-1-1z"/></svg></span><span class="t">Início</span></button>
+  <button class="vg-btn" data-go="sv" id="btnVisao"><span class="n" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><path d="M3.5 9.5h17M9.5 9.5v10"/></svg></span><span class="t">Visão geral</span></button>
   </div>
+  <p class="rail-h" aria-hidden="true">Etapas do criativo</p>
   <ol class="steplist">
     <li><button class="step" data-s="s1" aria-current="step" aria-describedby="sum-s1"><span class="n" aria-hidden="true"><svg><use href="#i-mic"/></svg><b>1</b></span><span class="txt"><span class="lbl">Narração</span><span class="lbl-s">Voz</span><span class="sum" id="sum-s1">Envie o áudio</span></span><span class="st" aria-hidden="true"></span></button></li>
     <li><button class="step" data-s="s2" aria-describedby="sum-s2"><span class="n" aria-hidden="true"><svg><use href="#i-cap"/></svg><b>2</b></span><span class="txt"><span class="lbl">Legenda</span><span class="lbl-s">Legenda</span><span class="sum" id="sum-s2">Precisa da narração</span></span><span class="st" aria-hidden="true"></span></button></li>
@@ -761,7 +762,7 @@
 </div>
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="anuncio" class="sr" aria-live="polite"></div>
-<script src="js/web.js?v=86"></script>
-<script type="module" src="js/main.js?v=86"></script>
+<script src="js/web.js?v=87"></script>
+<script type="module" src="js/main.js?v=87"></script>
 </body>
 </html>
