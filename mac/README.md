@@ -1,7 +1,8 @@
 # Estúdio de Criativos para Mac
 
-O app abre o estúdio numa janela própria (mesmo site, mesmas chaves) e sobe no seu Mac o servidor do **VoxCPM2**
-(código aberto, Apache-2.0) para clonar a sua voz sem servidor externo e sem créditos.
+O app abre o estúdio numa janela própria (mesmo site, mesmas chaves) e já traz a **IA local**: o Ollama (MIT) com o
+modelo de visão Qwen3-VL 8B, que analisa os takes e confere cada take pela fala do narrador no próprio Mac, sem
+chave e sem crédito. Também sobe o servidor do **VoxCPM2** (Apache-2.0) para clonar a sua voz sem servidor externo.
 
 ## Instalar o app (uma vez)
 
@@ -17,8 +18,19 @@ xattr -cr "/Applications/Estudio de Criativos.app" && codesign --force --deep --
 Quando aparecer `PRONTO`, abra o app pela pasta Aplicativos ou pelo Launchpad. O nome não tem acento de propósito:
 o Electron acha os processos auxiliares pelo nome do app, e com acento ele fechava logo ao abrir.
 
-Para gerar o app a partir do código (precisa do Node.js LTS): `cd mac && npm install && npm run dist`
+Para gerar o app a partir do código (precisa do Node.js LTS): `cd mac && npm install && npm run ollama && npm run dist`
+(`npm run ollama` baixa o Ollama para Mac e deixa só a parte do Apple Silicon em `vendor/ollama`)
 (sai em `dist/`; no Mac, `npm run dist` gera o .dmg). Para testar sem gerar: `npm start`.
+
+## IA local (versão 1.4)
+
+- O Ollama vem dentro do app e liga sozinho quando o app abre (e desliga quando você fecha o app).
+- Na primeira vez, o app baixa o modelo de análise (Qwen3-VL 8B, cerca de 6 GB, fica em ~/.ollama/models).
+  O progresso aparece no topo do estúdio e no menu Estudio de Criativos › IA local. Depois não baixa mais.
+- Quando o modelo fica pronto, o estúdio passa a usar a IA local para analisar o que cada take mostra e para
+  conferir, take por take, qual opção mostra exatamente o que o narrador fala. Se você escolher outra IA em
+  "Qual IA" (etapa Vídeos e takes), a sua escolha vale.
+- Se você já tem o Ollama instalado e aberto, o app usa o seu (e baixa o modelo nele, se faltar).
 
 ## O que o app faz de diferente do site no Chrome
 

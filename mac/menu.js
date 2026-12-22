@@ -1,11 +1,16 @@
 const { Menu, shell, app } = require('electron');
-module.exports = function montarMenu({ recarregar, abrirSite, abrirLocal, estadoVox, ligarVox }) {
+module.exports = function montarMenu({ recarregar, abrirSite, abrirLocal, estadoVox, ligarVox, estadoIA = () => 'IA local', ligarIA = () => {}, abrirRegistroIA = () => {} }) {
   const tpl = [
     { label: app.name, submenu: [
       { role: 'about', label: 'Sobre o Estúdio de Criativos' }, { type: 'separator' },
       { label: 'Abrir o site do estúdio', click: abrirSite },
       { label: 'Abrir a versão local (sem internet; só o que não precisa de chave)', click: abrirLocal },
       { type: 'separator' },
+      { label: 'IA local (análise dos takes)', submenu: [
+        { label: estadoIA(), enabled: false, id: 'iaEstado' },
+        { label: 'Ligar de novo / baixar o modelo', click: ligarIA },
+        { label: 'Abrir o registro da IA local', click: abrirRegistroIA },
+      ] },
       { label: 'VoxCPM (clonar a voz)', submenu: [
         { label: estadoVox(), enabled: false, id: 'voxEstado' },
         { label: 'Ligar o servidor VoxCPM agora', click: ligarVox },

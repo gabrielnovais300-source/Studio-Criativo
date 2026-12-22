@@ -1,15 +1,16 @@
 {
   "name": "estudio-de-criativos",
   "productName": "Estúdio de Criativos",
-  "version": "1.3.0",
-  "description": "Estúdio de Criativos para Mac: o estúdio numa janela própria, com o VoxCPM rodando no seu Mac para clonar a voz.",
+  "version": "1.4.0",
+  "description": "Estúdio de Criativos para Mac: o estúdio numa janela própria, com a IA local (Ollama + Qwen3-VL) para analisar os takes e o VoxCPM rodando no seu Mac para clonar a voz.",
   "main": "main.js",
   "license": "UNLICENSED",
   "private": true,
   "scripts": {
     "start": "electron .",
     "dist": "electron-builder --mac",
-    "dist:zip": "electron-builder --mac zip"
+    "dist:zip": "electron-builder --mac zip",
+    "ollama": "bash baixar_ollama.sh"
   },
   "devDependencies": {
     "electron": "^45.7.0",
@@ -25,6 +26,7 @@
       "main.js",
       "preload.js",
       "menu.js",
+      "ia.js",
       "voxcpm_server.py",
       "instalar_voxcpm.sh",
       "icon.png"
@@ -59,6 +61,15 @@
     "asarUnpack": [
       "voxcpm_server.py",
       "instalar_voxcpm.sh"
+    ],
+    "extraResources": [
+      {
+        "from": "vendor/ollama",
+        "to": "ollama",
+        "filter": [
+          "**/*"
+        ]
+      }
     ]
   },
   "repository": {

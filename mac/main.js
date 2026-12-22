@@ -6,6 +6,7 @@ const path = require('path');
 const fs = require('fs');
 const http = require('http');
 const montarMenu = require('./menu.js');
+const { criarIA } = require('./ia.js');
 
 const SITE = process.env.ESTUDIO_URL || 'https://studio-criativo-zeta.vercel.app/app';
 
@@ -78,7 +79,18 @@ async function ligarVox() {
     atualizarMenu();
   });
 }
-function atualizarMenu() { montarMenu({ recarregar, abrirSite, abrirLocal, estadoVox: () => voxEstado, ligarVox }); }
+// ---- IA local (Ollama dentro do app): análise dos takes e conferência de cada take pela fala, sem chave ----
+// O site do estúdio fala com ela pela ponte do preload (sem CORS e sem pedir acesso à rede local).
+const ORIGENS = 'https://studio-criativo-zeta.vercel.app,https://*.vercel.app,app://*,file://*';
+const ia = criarIA({
+  bin: path.join(process.resourcesPath || __dirname, 'ollama', 'ollama'), dados: path.join(app.getPath('userData'), 'ia-local'), origens: ORIGENS,
+  avisar: (st) => { atualizarMenu(); if (win && !win.isDestroyed()) win.webContents.send('ollama-estado', st); },
+});
+ipcMain.handle('ollama:estado', () => ia.estado());
+ipcMain.handle('ollama:pedir', (_e, { caminho, corpo, timeout } = {}) => ia.pedirDaPagina(String(caminho || ''), corpo ?? null, timeout));
+function abrirRegistroIA() { const f = path.join(app.getPath('userData'), 'ia-local', 'ollama.log'); if (fs.existsSync(f)) shell.openPath(f); else dialog.showMessageBox({ message: 'Ainda não há registro da IA local.' }); }
+function ligarIA() { const st = ia.estado(); (st.fase === 'erro' || st.fase === 'parado' ? ia.iniciar() : ia.garantirModelo()).catch(() => {}); }
+function atualizarMenu() { montarMenu({ recarregar, abrirSite, abrirLocal, estadoVox: () => voxEstado, ligarVox, estadoIA: () => ia.estado().msg, ligarIA, abrirRegistroIA }); }
 
 // o que o estúdio baixa (o .zip com todos os criativos, vídeos soltos) vai direto para a pasta Downloads, sem a janela
 // "Salvar como" — a leva inteira sai sozinha, mesmo com ninguém na frente do Mac. Nome repetido ganha (2), (3)…
@@ -99,9 +111,10 @@ function baixarSozinho(sessao) {
 app.whenReady().then(async () => {
   const { session } = require('electron'); baixarSozinho(session.defaultSession);
   atualizarMenu(); janela();
+  ia.iniciar().catch(() => {}); // sobe o Ollama do app e, na 1ª vez, baixa o modelo de análise
   if (await voxVivo()) { voxEstado = 'VoxCPM: ligado (127.0.0.1:8765)'; atualizarMenu(); }
   else ligarVox().catch(() => {});
 });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('activate', () => { if (!win) janela(); });
-app.on('before-quit', () => { if (vox) { try { vox.kill(); } catch {} } });
+app.on('before-quit', () => { if (vox) { try { vox.kill(); } catch {} } ia.parar(); });
