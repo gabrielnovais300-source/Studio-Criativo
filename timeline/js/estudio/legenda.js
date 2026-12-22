@@ -6,8 +6,8 @@ import { mediaEvents } from '../engine/media.js';
 
 let L = null, preencher = null, fontes = false;
 try {
-  L = await import('../../../js/ponte-legenda.js?v=85');
-  ({ preencher } = await import('../../../js/textos.js?v=85'));
+  L = await import('../../../js/ponte-legenda.js?v=86');
+  ({ preencher } = await import('../../../js/textos.js?v=86'));
 } catch (e) { console.warn('[estúdio] estilos de legenda do estúdio indisponíveis', e); }
 
 // as letras do estúdio (Montserrat e Poppins dos modelos): depois de carregadas, a legenda é redesenhada
