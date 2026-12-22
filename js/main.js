@@ -61,6 +61,7 @@ const hist = ui.criarHistorico({
 });
 function go(s, focus = false) {
   curStep = s; ui.mostrar(s, { focar: focus });
+  for (const [id, v] of [['btnHome', 'home'], ['btnVisao', 'sv']]) { const b = $(id); if (!b) continue; if (s === v) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }
   if (s === 's6') try { acabamentoMudou(); } catch {}
   if (s === 's2' && S.narration && !(S.words && S.words.length) && !S.blocks.length && !alignBusy && !pipeRunning && S.legModo !== 'colar') {
     if ($('cortarSil').checked && mt.takes.length) status('stAlign', 'Você marcou "Recortar os silêncios": na Narração, confira o recorte e clique em "Usar e transcrever".', '');
