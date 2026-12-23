@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#0B0B0F">
 <link rel="apple-touch-icon" href="icones/icone-192.png">
 <link rel="stylesheet" href="css/app.css?v=86">
-<link rel="stylesheet" href="css/hud.css?v=86">
+<link rel="stylesheet" href="css/hud.css?v=93">
 <link rel="stylesheet" href="css/casa.css?v=86">
 <link rel="stylesheet" href="css/v77.css?v=86">
 <link rel="stylesheet" href="css/pulso.css?v=87">
@@ -203,18 +203,17 @@
       <div class="brinde" id="brindeBox">
         <div class="brinde-t"><b>Este produto tem brinde?</b><div class="seg sm" id="temBrinde" role="group" aria-label="Este produto tem brinde?"><button data-v="nao" aria-pressed="true">Não</button><button data-v="sim" aria-pressed="false">Sim</button></div><span class="mute sm" id="brindeResumo">Sem brinde: todos os takes são do produto.</span></div>
         <div id="brindeSim" hidden>
-          <div class="row wrap">
-            <label class="f1 mw300">Nome do brinde <input id="brindeNome" placeholder="ex.: relógio tático e óculos de sol" autocomplete="off"></label>
+          <p class="mute sm m0 mt6">Um cartão por brinde, cada um com o vídeo dele: o take de cada brinde entra exatamente na palavra em que a fala cita aquele brinde, em todos os vídeos gerados (C1, C2… e as variações).</p>
+          <div class="brinde-itens" id="brindeItens"></div>
+          <button class="btn sm mt8" id="brindeMais" type="button">Adicionar outro brinde</button>
+          <div class="row wrap mt10">
             <div class="f1">Onde o brinde entra <div class="seg sm" id="brindeOnde" role="group"><button data-v="auto" aria-pressed="true">Automático</button><button data-v="manual" aria-pressed="false">Eu escolho os takes</button></div></div>
           </div>
           <label class="brinde-frase mt8">O brinde entra quando a fala disser <span class="mute">· opcional</span>
             <input id="brindeFrase" list="brindeFrasesSug" placeholder="ex.: e ainda leva um relógio tático" autocomplete="off">
-            <small class="mute">O take do brinde começa exatamente na 1ª palavra desta frase. Com vários roteiros, separe uma frase de cada com ";": vale a que aparecer em cada áudio. Se não aparecer, fica o automático.</small></label>
+            <small class="mute">Só para quando a fala não diz o nome do brinde. O take do brinde começa exatamente na 1ª palavra desta frase. Com vários roteiros, separe uma frase de cada com ";".</small></label>
           <datalist id="brindeFrasesSug"></datalist>
-          <label class="drop slim mt8" id="dropBrinde"><input type="file" id="brindeFiles" accept="video/*,.mp4,.mov,.webm,.m4v" multiple>
-            <b id="brindeDropTxt">Solte os vídeos do brinde aqui ou clique para escolher</b><small>Ficam num grupo à parte: só entram quando a fala cita o brinde ou, se a fala não cita, perto do fim, antes do CTA. Nunca no meio das falas do produto.</small></label>
           <div class="prog"><i id="pBrinde"></i></div><div class="status" id="stBrinde" role="status"></div>
-          <div class="brinde-takes" id="brindeTakes" hidden></div>
           <p class="note m0" id="brindeNota"></p>
         </div>
       </div>
@@ -767,7 +766,7 @@
 </div>
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="anuncio" class="sr" aria-live="polite"></div>
-<script src="js/web.js?v=92"></script>
-<script type="module" src="js/main.js?v=92"></script>
+<script src="js/web.js?v=93"></script>
+<script type="module" src="js/main.js?v=93"></script>
 </body>
 </html>
