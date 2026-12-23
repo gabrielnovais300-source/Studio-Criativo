@@ -129,9 +129,28 @@ export function dividirPorItens(blocks) {
   return out;
 }
 
+// v93: com ritmo fixo (perfis das variações), a frase que cita brindes pelo nome também é cortada na palavra de cada
+// um: "E você ainda leva um | relógio tático e | óculos de sol de brinde." (o pedaço do brinde começa NA palavra)
+function dividirPorBrindes(blocks) {
+  if (!BRINDE.tem || !BRINDE.itens.length) return blocks;
+  const out = [];
+  blocks.forEach((b, i) => {
+    const ws = (b.words || []).filter(w => w && w.start != null && w.ok !== false && w.w);
+    const base = { ...b, orig: b.orig ?? i };
+    if (ws.length < 2 || ws.length !== (b.words || []).length || !itemDaFala(b.text)) { out.push(base); return; }
+    const ini = [0]; let atual = null;
+    ws.forEach((w, j) => { const it = itemDaFala(w.w); if (!it) return; if (it.id !== atual && j > 0) ini.push(j); atual = it.id; });
+    if (ini.length < 2) { out.push(base); return; }
+    const partes = ini.map((c, k) => ws.slice(c, k + 1 < ini.length ? ini[k + 1] : ws.length));
+    partes.forEach((ps, k) => out.push({ ...base, text: ps.map(w => w.w).join(' '), words: ps, start: k ? +ps[0].start : b.start, end: k + 1 < partes.length ? +partes[k + 1][0].start : b.end, pedaco: k + 1 }));
+  });
+  return out;
+}
 export function segmentSlots(blocks, audioDur, ritmoKey = 'mov', videos = null, opts = {}) {
   if (ritmoKey === 'auto') { const r = segmentarPorPalavra(blocks, audioDur, { ...opts, videos }); if (r) return r; ritmoKey = 'mov'; }
-  blocks = dividirPorItens(blocks);
+  blocks = dividirPorItens(dividirPorBrindes(blocks));
+  // pedaço que começa com um brinde da lista: sempre começa um take novo (nunca fica no meio de outro)
+  const brP = blocks.map(b => { const it = BRINDE.tem && BRINDE.itens.length ? itemDaFala(b.text) : null; return it ? it.id : null; });
   const R = RITMOS[ritmoKey] || RITMOS.mov;
   const n = blocks.length;
   const S = blocks.map(b => b.start).concat([audioDur]);
@@ -159,7 +178,7 @@ export function segmentSlots(blocks, audioDur, ritmoKey = 'mov', videos = null, 
   };
   if (ritmoKey === 'bloco') {
     const slots = []; let i = 0;
-    while (i < n) { let j = i; while (j + 1 < n && S[j + 1] - S[i] < R.min) j++; slots.push([i, j]); i = j + 1; }
+    while (i < n) { let j = i; while (j + 1 < n && S[j + 1] - S[i] < R.min && !brP[j + 1]) j++; slots.push([i, j]); i = j + 1; }
     return slots.map(([i, j], k) => makeSlot(k, i, j, blocks, S, cats, H));
   }
   const best = new Array(n + 1).fill(Infinity), prev = new Array(n + 1).fill(-1);
@@ -184,6 +203,7 @@ export function segmentSlots(blocks, audioDur, ritmoKey = 'mov', videos = null, 
       const dItem = durMaxItem(i, j);
       if (D > dItem + 0.02) c += 6 + (D - dItem) * 12;
       for (let m = i + 1; m <= j; m++) {
+        if (brP[m]) c += 1000; // o brinde começa o take dele, na palavra
         const novo = cats[m].filter(x => STRONG_CUT.has(x) && !cats[m - 1].includes(x));
         if (novo.length) c += 1.5;
         if (m === ctaIdx) c += 6;
@@ -303,6 +323,9 @@ export function segmentarPorPalavra(blocks, audioDur, { produto = '', videos = n
   const brW = BRINDE.tem ? W.map((x, i) => (BRINDE.re && BRINDE.re.test(sa(x.w))) || itemW[i].some(t => t.startsWith('brinde:')) || (Wt[i] === 'gratis' ? !/^(frete|entrega)$/.test(Wt[i - 1] || '') : BRINDE_FORTE.test(Wt[i])) || (Wt[i] === 'presente' && Wt[i - 1] === 'de')) : null;
   // a frase escolhida: o corte cai exatamente na 1ª palavra dela
   let fr = null; if (BRINDE.tem) for (const P of BRINDE.frases || []) { fr = acharFrase(Wt, P); if (fr) break; }
+  // v93: qual brinde da lista cada palavra cita; o take de cada um não passa do maior take que existe dele
+  const brI = BRINDE.tem && BRINDE.itens.length ? W.map(x => { const it = itemDaFala(x.w); return it ? it.id : null; }) : null;
+  const durBr = new Map(); if (brI && videos) for (const v of videos) for (const sh of v.shots || []) if (sh.pool === 'brinde') { const id = itemDoTake(sh); if (id) durBr.set(id, Math.max(durBr.get(id) || 0, sh.end - sh.start)); }
   const kF = fr ? fr[0] : -1;
   const shotsAll = videos ? videos.flatMap(v => v.shots || []).filter(sh => !(sh.problemas || []).includes('pessoa_oposta')) : [];
   const cacheDur = new Map();
@@ -336,6 +359,11 @@ export function segmentarPorPalavra(blocks, audioDur, { produto = '', videos = n
     if (its.size >= 2) { const ks = [...its.values()].sort((x, y) => x - y); for (let q = 1; q < ks.length; q++) c += W[ks[q]].s - W[ks[q - 1]].s < 0.9 ? 0.5 : 2.5; }
     if (its.size) { const k0 = Math.min(...its.values()); const atraso = W[k0].s - a.t; if (atraso > 0.8) c += 2 * (atraso - 0.8); } // o take do item entra com a palavra
     if (kF > 0 && wa < kF && kF < wb) c += 1000; // nenhum take atravessa o começo da frase do brinde
+    if (brI) { // v93: cada brinde citado com o seu take, que começa na palavra dele (no máximo o artigo antes)
+      let k0 = -1; const vis = new Set(); for (let k = wa; k < wb; k++) if (brI[k]) { if (k0 < 0) k0 = k; vis.add(brI[k]); }
+      if (vis.size >= 2) c += 1000;
+      if (k0 >= 0) { const at = W[k0].s - a.t; if (at > 0.45) c += 30 + 40 * (at - 0.45); const dB = durBr.get(brI[k0]); if (dB && D > Math.max(dB, minimo) + 0.02) c += 6 + (D - dB) * 10; }
+    }
     if (brW && kF < 0) { let kb = -1; for (let k = wa; k < wb; k++) if (brW[k]) { kb = k; break; } if (kb >= 0) { const at = W[kb].s - a.t; if (at > 0.45) c += 6 + 12 * (at - 0.45); for (let k = kb; k < wb - 1; k++) if (/[.!?…]$/.test(W[k].w)) { c += 5; break; } } } // o brinde não segue na frase seguinte ("…para completar. | Mas corre")
     // o take do item cabe no trecho que mostra o item — mas nunca abaixo do ritmo das referências (um close curto
     // não acelera o vídeo: entra outra imagem que caiba)
@@ -985,23 +1013,48 @@ export function reservarItens(slots, shots, locked) {
 // cita o brinde (o nome que a pessoa digitou, ou "de brinde/grátis/ganha/leva junto" com um brinde conhecido); se a
 // fala nunca cita, o brinde entra sozinho perto do fim, antes do CTA (último quinto do vídeo, nunca na 1ª metade),
 // ou nos trechos que a pessoa marcou à mão. Takes do brinde nunca entram nas falas do produto.
-export const BRINDE = { tem: false, nome: '', re: null, modo: 'auto', marcados: new Set(), desmarcados: new Set(), usar: null, frac: null, frase: '', frases: [] };
+export const BRINDE = { tem: false, nome: '', re: null, modo: 'auto', marcados: new Set(), desmarcados: new Set(), usar: null, frac: null, frase: '', frases: [], itens: [], semVideo: [] };
+// v84: de cada brinde do nome ("relógio tático e óculos de sol") vale só o substantivo, a 1ª palavra ("relógio",
+// "óculos"): "tático" e "sol" casavam com a fala do produto ("nylon tático", "proteção do sol") e o brinde entrava ali
+const PARAR_BR = /^(com|para|das|dos|que|uma|uns|umas|mais|por|sem|seu|sua|seus|suas|the|and|kit|brinde|brindes|gratis|presente|mini|super|novo|nova)$/;
+const SEP_BR = /\s*(?:,|\+|&|\/|;|\be\b|\bmais\b)\s*/;
+// "relógio tático" → relogio(s), tatic…; palavras curtas ("sol", "boné") só inteiras, para "sol" não casar com "soltinho"
+const raizBr = w => w.length >= 6 ? w.replace(/s$/, '') + '\\w*' : w.replace(/s$/, '') + 's?';
+export function chaveDoNome(nome) {
+  const pal = sa(nome || '').split(/[^a-z0-9]+/).filter(w => w.length >= 3 && !PARAR_BR.test(w));
+  return pal.find(w => w.length >= 4) || pal[0] || '';
+}
+// v93: um brinde da lista → o que a fala diz quando cita ELE (o substantivo do nome e, se for um brinde conhecido,
+// as outras formas: "relógio"/"relógios"/"smartwatch", "óculos", "boné"/"bonés")
+export function reDoBrinde(nome) {
+  const s = sa(nome || ''), w = chaveDoNome(nome);
+  const fontes = Object.values(BRINDES).filter(B => B.re.test(s) && (!w || B.re.test(w))).map(B => B.re.source);
+  if (w) fontes.push('\\b(' + raizBr(w) + ')\\b');
+  return fontes.length ? new RegExp(fontes.join('|')) : null;
+}
 export function setBrinde(cfg = {}) {
   Object.assign(BRINDE, cfg);
   // v84: "o brinde entra quando a fala disser…" (opcional). Várias frases separadas por ";" (uma por roteiro): vale a
   // primeira que aparece na fala do áudio aberto
   BRINDE.frases = String(BRINDE.frase || '').split(/[;\n|]+/).map(tokensDe).filter(p => p.length);
-  const nome = sa(BRINDE.nome || '');
-  // v84: de cada brinde do nome ("relógio tático e óculos de sol") vale só o substantivo, a 1ª palavra ("relógio",
-  // "óculos"): "tático" e "sol" casavam com a fala do produto ("nylon tático", "proteção do sol") e o brinde entrava ali
-  const PARAR = /^(com|para|das|dos|que|uma|uns|umas|mais|por|sem|seu|sua|seus|suas|the|and|kit|brinde|brindes|gratis|presente|mini|super|novo|nova)$/;
-  const ws = [...new Set(nome.split(/\s*(?:,|\+|&|\/|;|\be\b|\bmais\b)\s*/).map(item => {
-    const pal = item.split(/[^a-z0-9]+/).filter(w => w.length >= 3 && !PARAR.test(w));
-    return pal.find(w => w.length >= 4) || pal[0];
-  }).filter(Boolean))];
-  // "relógio tático" → relogio(s), tatic…; palavras curtas ("sol", "boné") só inteiras, para "sol" não casar com "soltinho"
-  const raiz = w => w.length >= 6 ? w.replace(/s$/, '') + '\\w*' : w.replace(/s$/, '') + 's?';
-  BRINDE.re = ws.length ? new RegExp('\\b(' + ws.map(raiz).join('|') + ')\\b') : null;
+  // v93: vários brindes, cada um com o nome e os vídeos dele
+  BRINDE.itens = (cfg.itens || []).map(i => ({ id: i.id, nome: String(i.nome || '').trim(), re: reDoBrinde(i.nome) })).filter(i => i.nome && i.re);
+  if (BRINDE.itens.length) { BRINDE.re = new RegExp(BRINDE.itens.map(i => i.re.source).join('|')); return; }
+  const ws = [...new Set(sa(BRINDE.nome || '').split(SEP_BR).map(chaveDoNome).filter(Boolean))];
+  BRINDE.re = ws.length ? new RegExp('\\b(' + ws.map(raizBr).join('|') + ')\\b') : null;
+}
+// o brinde da lista que a fala cita primeiro (pelo nome); null se não cita nenhum
+export function itemDaFala(texto) {
+  if (!BRINDE.itens.length) return null;
+  const f = sa(texto || ''); let best = null;
+  for (const it of BRINDE.itens) { const m = it.re.exec(f); if (m && (!best || m.index < best.i)) best = { it, i: m.index }; }
+  return best ? best.it : null;
+}
+// de que brinde é este take: o do vídeo em que ele veio (ou, nos vídeos antigos sem dono, o nome na descrição)
+export function itemDoTake(sh) {
+  if (!sh) return null;
+  if (sh.brindeItem) return sh.brindeItem;
+  const it = itemDaFala([...(sh.objetos || []), sh.desc || ''].join(' ')); return it ? it.id : null;
 }
 export const ehBrinde = sh => !!(sh && sh.pool === 'brinde');
 // ---- v84: frase do roteiro onde o brinde entra ----
@@ -1041,7 +1094,7 @@ export function falaDoBrinde(slot) {
 export function trechosDoBrinde(slots, nTakesBrinde, dur) {
   // a frase que a pessoa escolheu foi achada na fala: o brinde entra só ali (e nos trechos marcados à mão)
   const daFrase = slots.filter(sl => sl.brindeFrase && !BRINDE.desmarcados.has(sl.k)).map(sl => sl.k);
-  if (daFrase.length) return new Set([...daFrase, ...[...BRINDE.marcados].filter(k => slots[k])]);
+  if (daFrase.length) return new Set([...daFrase, ...[...BRINDE.marcados].filter(k => slots[k]), ...slots.filter(sl => sl.brindeItem && !BRINDE.desmarcados.has(sl.k)).map(sl => sl.k)]);
   const out = new Set(slots.filter(sl => falaDoBrinde(sl)).map(sl => sl.k));
   if (out.size || !nTakesBrinde || !slots.length) return out;
   if (BRINDE.frac && BRINDE.frac.length) { // mesma posição do 1º criativo da série
@@ -1091,12 +1144,32 @@ function partirBrindes(slots, shots) {
   }
   if (mudou) slots.forEach((s2, i) => { s2.k = i; });
 }
+function partirPorBrindes(slots) {
+  let mudou = false;
+  for (let k = slots.length - 1; k >= 0; k--) {
+    const sl = slots[k], f = sa(sl.fala || ''), pos = [];
+    for (const it of BRINDE.itens) { const m = it.re.exec(f); if (m) pos.push({ i: m.index, it }); }
+    if (pos.length < 2) continue;
+    pos.sort((a, b) => a.i - b.i);
+    const cortes = pos.slice(1).map(x => +(sl.t0 + sl.dur * x.i / Math.max(1, f.length)).toFixed(3)).filter(t => t > sl.t0 + 0.3 && t < sl.t1 - 0.3);
+    if (!cortes.length) continue;
+    const ts = [sl.t0, ...cortes, sl.t1], txt = [0, ...pos.slice(1).map(x => x.i), f.length];
+    const novos = ts.slice(0, -1).map((t0, q) => ({ ...sl, t0, t1: ts[q + 1], dur: +(ts[q + 1] - t0).toFixed(3), fala: String(sl.fala).slice(txt[q], txt[q + 1]).trim() || sl.fala, ...(q ? { continua: true, interno: true } : {}) }));
+    slots.splice(k, 1, ...novos); mudou = true;
+  }
+  if (mudou) slots.forEach((s2, i) => { s2.k = i; });
+}
 export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, excluir = {}, semBuraco = true } = {}) {
   const todos = videos.flatMap(v => v.shots.map(s => ({ ...s, videoId: v.id, videoName: v.name })));
   // grupo do brinde à parte: só entra nos trechos do brinde; os trechos do produto só veem os takes do produto
-  const shotsBr = todos.filter(sh => ehBrinde(sh) && (!BRINDE.usar || BRINDE.usar.has(sh.id)));
+  const shotsBr = BRINDE.tem ? todos.filter(sh => ehBrinde(sh) && (!BRINDE.usar || BRINDE.usar.has(sh.id))) : []; // brinde desligado: os vídeos dele não entram
   const shots = todos.filter(sh => !ehBrinde(sh));
   const durTot = slots.length ? slots[slots.length - 1].t1 : 0;
+  // v93: o trecho que cita um brinde da lista pelo nome sabe qual é (o take vem do vídeo DELE). Sem o tempo de cada
+  // palavra (legenda editada à mão), a frase que cita dois brindes é dividida pela posição de cada nome no texto
+  if (BRINDE.tem && BRINDE.itens.length > 1 && !Object.keys(locked).length) partirPorBrindes(slots);
+  for (const sl of slots) { const it = BRINDE.tem ? itemDaFala(sl.fala) : null; if (it) sl.brindeItem = it.id; else delete sl.brindeItem; }
+  BRINDE.semVideo = [];
   const brindeK = shotsBr.length ? trechosDoBrinde(slots, shotsBr.length, durTot) : new Set();
   const byId = new Map(todos.map(s => [s.id, s])); const F = prepararFluxo(shots);
   if (!Object.keys(locked).length) partirBrindes(slots, shots);
@@ -1116,7 +1189,7 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
   // trechos travados (escolha manual ou da IA já validada)
   for (const [k, l] of Object.entries(locked)) {
     const shot = shots.find(s => s.id === l.shotId); if (!shot || !slots[k]) continue;
-    const extra = {}; for (const f of ['confClaude', 'travado', 'rejeitados', 'motivoRegras', 'preenchido', 'repetido', 'deOutro', 'brinde']) if (l[f] !== undefined) extra[f] = l[f];
+    const extra = {}; for (const f of ['confClaude', 'travado', 'rejeitados', 'motivoRegras', 'preenchido', 'repetido', 'deOutro', 'brinde', 'brindeItem']) if (l[f] !== undefined) extra[f] = l[f];
     // o take travado fica dentro do trecho limpo; se ele é mais curto que a fala, segura o último quadro (aviso, não erro)
     const D = slots[k].dur; let x = +l.in;
     if (shot.end - shot.start < D - 1e-3) { x = shot.start; extra.preenchido = extra.preenchido || 'curto'; }
@@ -1129,23 +1202,33 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
     return { k: s.k, p: pedidoDe(falaVisual(s)).q ? -3 : s.k === 0 ? -2 : s.k === slots.length - 1 ? -1 : (p < 0 ? 99 : p) };
   }).sort((a, b) => a.p - b.p || a.k - b.k);
   // trechos do brinde: o melhor take do grupo do brinde (o que ainda não entrou; cabe inteiro de preferência)
+  const itensUsados = new Set();
   for (const k of [...brindeK].sort((a, b) => a - b)) {
     if (plan[k] || !slots[k]) continue;
     const slot = slots[k]; let best = null;
+    // v93: a fala cita o brinde X pelo nome → só takes do vídeo de X (vídeos antigos sem dono, se não houver);
+    // sem nenhum vídeo de X, o trecho fica com o produto e o aviso diz qual brinde falta
+    let pool = shotsBr;
+    if (slot.brindeItem) {
+      const deste = shotsBr.filter(sh => itemDoTake(sh) === slot.brindeItem);
+      pool = deste.length ? deste : shotsBr.filter(sh => !itemDoTake(sh));
+      if (!pool.length) { if (!BRINDE.semVideo.includes(slot.brindeItem)) BRINDE.semVideo.push(slot.brindeItem); continue; }
+    }
     for (const reuso of [false, true]) {
-      for (const sh of shotsBr) {
+      for (const sh of pool) {
         if (!reuso && usedShots.has(sh.id)) continue;
         if ((excluir[k] || []).includes(sh.id)) continue;
         const wins = freeWindows(sh, used, slot.dur, margem); const cabe = wins.length > 0;
         const x = cabe ? wins[0] : sh.start;
-        const sc = (cabe ? 10 : 0) + (sh.sharp || 0) / 10 + (sh.end - sh.start) * 0.2 - (reuso ? 5 : 0);
+        const sc = (cabe ? 10 : 0) + (sh.sharp || 0) / 10 + (sh.end - sh.start) * 0.2 - (reuso ? 5 : 0) + (!slot.brindeItem && itemDoTake(sh) && !itensUsados.has(itemDoTake(sh)) ? 3 : 0); // sem nome na fala: um brinde diferente em cada trecho
         if (!best || sc > best.sc) best = { sh, x, sc, cabe };
       }
       if (best) break;
     }
     if (!best) continue;
-    const cita = falaDoBrinde(slot);
-    take(k, best.sh, best.x, 'regras', cita ? `A fala cita o brinde${BRINDE.nome ? ' (' + BRINDE.nome + ')' : ''}: take do vídeo do brinde.` : `Brinde${BRINDE.nome ? ' (' + BRINDE.nome + ')' : ''} perto do fim, antes da urgência/CTA (a fala não cita o brinde; dá para mudar na Sincronia).`, { brinde: true, ...(best.cabe ? {} : { preenchido: 'curto' }) });
+    const cita = falaDoBrinde(slot), idB = slot.brindeItem || itemDoTake(best.sh), itB = BRINDE.itens.find(i => i.id === idB), nomeB = itB ? itB.nome : BRINDE.nome;
+    if (idB) itensUsados.add(idB);
+    take(k, best.sh, best.x, 'regras', slot.brindeItem ? `A fala cita ${nomeB}: take do vídeo de ${nomeB}, começando na palavra.` : cita ? `A fala cita o brinde${nomeB ? ' (' + nomeB + ')' : ''}: take do vídeo do brinde.` : `Brinde${nomeB ? ' (' + nomeB + ')' : ''} perto do fim, antes da urgência/CTA (a fala não cita o brinde; dá para mudar na Sincronia).`, { brinde: true, ...(idB ? { brindeItem: idB } : {}), ...(best.cabe ? {} : { preenchido: 'curto' }) });
   }
   for (const { k } of prio) {
     if (plan[k]) continue;
@@ -1536,6 +1619,7 @@ export function enrichPlan(plan, slots, videos, { margem = 0.25, so = null } = {
     for (const sh of shots) {
       if ((p.rejeitados || []).includes(sh.id)) continue;
       if (ehBrinde(sh) !== !!p.brinde) continue; // brinde só troca por brinde; produto só por produto
+      if (p.brindeItem && itemDoTake(sh) !== p.brindeItem) continue; // e o relógio só pelo relógio
       if (sh.id !== p.shotId && usedAll.has(sh.id)) continue; // alternativa nunca é um take que já está no vídeo
       const wins = sh.id === p.shotId ? [p.in] : freeWindows(sh, used, slot.dur, margem);
       if (!wins.length) continue;

@@ -54,7 +54,8 @@ export function ajustesDoPerfil(perfil, travas = {}) {
 // ---------- composição ----------
 // trechos de vídeo cru usados por um plano: [{ v, a, b, shot }]
 export function trechos(plan) {
-  return (plan || []).filter(p => p && !p.faltou && p.videoId).map(p => ({ v: p.videoId, a: +p.in, b: +(p.out ?? p.in), shot: p.shotId }));
+  // v93: o take do brinde não conta: cada brinde tem poucos takes e entra em todos os vídeos na palavra dele
+  return (plan || []).filter(p => p && !p.faltou && p.videoId && !p.brinde).map(p => ({ v: p.videoId, a: +p.in, b: +(p.out ?? p.in), shot: p.shotId }));
 }
 const somaDur = (T) => T.reduce((s, x) => s + Math.max(0, x.b - x.a), 0);
 // quanto do criativo A está também no B (em fração do menor dos dois)
