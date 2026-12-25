@@ -2,10 +2,10 @@
 // Cada take toca o trecho escolhido do vídeo cru, recortado pra 9:16; por cima, legenda e selos
 // opcionais no estilo dos criativos; por baixo, narração (+ música opcional, mais baixa).
 import { Muxer, ArrayBufferTarget } from '../vendor/mp4-muxer.mjs';
-import { openVideo, seek } from './video.js?v=88';
-import { matchTokens } from './text.js?v=86';
+import { openVideo, seek } from './video.js?v=95';
+import { matchTokens } from './text.js?v=95';
 import { textosNoTrecho, semTexto, cobrirLetreiros } from './textos.js?v=88';
-import { drawCaptionMov, stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov, MOV_POS } from './mov.js?v=86';
+import { drawCaptionMov, stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov, MOV_POS } from './mov.js?v=95';
 import { CORES, paletaDe, legendaNova, ehLegendaNova, legendaPorPalavra, selosNovos, movimentoDoSelo, FONTES_NOVAS, precoNum, partesDoPreco } from './presets.js?v=86';
 
 export const W = 1080, H = 1920;

@@ -1,9 +1,9 @@
 // Claude dentro do app (capacidade "sample"): olha as miniaturas dos planos e descreve cada um;
 // depois monta o plano de takes (grupos de 5 blocos, vídeo + segundos exatos), com justificativa por take.
 // Tudo que vem do Claude é validado no código (sem repetição, dentro do trecho limpo, duração certa).
-import { TAGS, PROBLEMAS, PARTES, freeWindows, literalScore, exigencia, anguloDoTake, falaVisual } from './planner.js?v=93';
-import { contactSheet, thumbAt, quadroNitido, soltarQuadros, adiantarQuadros } from './video.js?v=88';
-import { CATEGORIAS } from './text.js?v=86';
+import { TAGS, PROBLEMAS, PARTES, freeWindows, literalScore, exigencia, anguloDoTake, falaVisual } from './planner.js?v=95';
+import { contactSheet, thumbAt, quadroNitido, soltarQuadros, adiantarQuadros } from './video.js?v=95';
+import { CATEGORIAS } from './text.js?v=95';
 const IA = () => (globalThis.__nomeIA ? globalThis.__nomeIA() : 'O Claude'), ia = () => IA().replace(/^A /, 'a ').replace(/^O /, 'o '), aoIA = () => (IA().startsWith('O ') ? 'ao ' : 'à ') + IA().slice(2), proIA = () => (IA().startsWith('O ') ? 'pro ' : 'para a ') + IA().slice(2);
 
 let _sample;
@@ -67,25 +67,26 @@ export async function tagShots(videos, { publico = 'M', produto = '', onStep = (
         imgs.push(await contactSheet(cells, { cols: 4, fw: 144, fh: 256 }));
       }
       const ids = group.flat().map(s => s.id);
-      const prompt = `Você é editor de criativos de anúncio (Meta Ads) de moda. As imagens são folhas de contato de trechos de vídeos crus do Douyin. Cada célula tem um rótulo amarelo (ID do trecho) e 2 quadros desse trecho (início e meio).
-Produto anunciado: ${produto || 'peça de roupa'}. Público do anúncio: ${publico === 'H' ? 'homens' : 'mulheres'}.
+      const prompt = `Você é editor de criativos de anúncio (Meta Ads) de produtos (roupa, calçado, roupa íntima, acessório ou outro). As imagens são folhas de contato de trechos de vídeos crus do Douyin. Cada célula tem um rótulo amarelo (ID do trecho) e 2 quadros desse trecho (início e meio).
+Produto anunciado: ${produto || 'o produto que mais aparece nos vídeos'}. Público do anúncio: ${publico === 'H' ? 'homens' : 'mulheres'}.
 
 Para CADA ID abaixo, descreva o que aparece, olhando só a imagem:
 ${ids.join(', ')}
 
-Seja literal e preciso: conte as peças do produto que aparecem, diga as cores e quais partes da peça estão em destaque.
+Seja literal e preciso: conte as peças do produto que aparecem (calçado: conte os PARES), diga as cores e quais partes do produto estão em destaque.
+Na desc, diga QUAL PARTE do produto aparece e O QUE acontece, com as palavras que um vendedor usaria na narração: ex. "close na sola de borracha tratorada da bota", "mão apertando a palmilha macia do tênis", "mãos puxando o elástico do cós da cueca", "bota no pé andando na chuva", "close no visor do relógio aceso". Essa descrição é usada para casar cada take com a fala, então nomeie a parte e o material quando der para ver.
 Responda APENAS um array JSON, um objeto por ID, neste formato:
-[{"id":"V1-S3","desc":"até 14 palavras, em português, dizendo exatamente o que se vê","tags":["..."],"qtd":1,"cores":["preto","bege"],"partes":["bolso"],"objetos":[],"cor":"cor principal da peça","genero":"mulher|homem|nenhum","problemas":["..."],"nota":1-5,"caixa":[0.18,0.22,0.84,0.71],"quadro":0}]
+[{"id":"V1-S3","desc":"até 14 palavras, em português, dizendo exatamente o que se vê","tags":["..."],"qtd":1,"cores":["preto","bege"],"partes":["bolso"],"objetos":[],"cor":"cor principal do produto","genero":"mulher|homem|nenhum","problemas":["..."],"nota":1-5,"caixa":[0.18,0.22,0.84,0.71],"quadro":0}]
 
-qtd = quantas peças do produto aparecem juntas (ex.: 3 calças lado a lado = 3; uma pessoa vestindo uma calça = 1). Se o trecho mostra só um brinde/acessório e NÃO a peça anunciada, qtd = 0.
-Se o trecho mostra uma DEMONSTRAÇÃO, diga na desc: vapor/fumaça saindo do tecido, água ou gotas no tecido, escova/lixa passando no tecido, peças penduradas lado a lado (e conte em qtd: 6 bermudas penduradas = 6).
-objetos = brindes e acessórios que aparecem em destaque além da peça anunciada, em português e curtos (ex.: ["relógio tático"], ["óculos de sol"], ["boné"], ["carteira"], ["garrafa"]); [] se não houver.
+qtd = quantas unidades do produto aparecem juntas (ex.: 3 calças lado a lado = 3; uma pessoa vestindo uma calça = 1; calçado conta em PARES: 2 pares de botas = 2, uma pessoa calçando um par = 1). Se o trecho mostra só um brinde/acessório e NÃO o produto anunciado, qtd = 0.
+Se o trecho mostra uma DEMONSTRAÇÃO, diga na desc: vapor/fumaça saindo do tecido, água ou gotas no tecido/produto, escova/lixa passando no tecido, mãos dobrando ou torcendo o calçado, produto batendo/caindo, peças penduradas lado a lado (e conte em qtd: 6 bermudas penduradas = 6).
+objetos = brindes e acessórios que aparecem em destaque além do produto anunciado, em português e curtos (ex.: ["relógio tático"], ["óculos de sol"], ["boné"], ["carteira"], ["garrafa"]); [] se não houver.
 partes possíveis (só as que estão em destaque, em close ou sendo mostradas pela mão): ${Object.keys(PARTES).join(', ')}.
 
 tags possíveis (use só estas, quantas couberem): ${Object.keys(TAGS).join(', ')}.
 problemas possíveis: ${Object.keys(PROBLEMAS).join(', ')} (texto_na_tela = letreiro/legenda/texto chinês queimado no vídeo; pessoa_oposta = pessoa que não é do público do anúncio).
-nota = força visual para anúncio (5 = plano bonito, nítido, peça bem visível e com vida; 1 = fraco).
-caixa = onde está a PEÇA anunciada no 2º quadro da célula (o do meio), como frações da largura e da altura desse quadro: [esquerda, topo, direita, base], de 0 a 1. Ex.: shorts vestido no meio da tela = [0.2,0.25,0.8,0.65]. Se a peça não aparece, use null.
+nota = força visual para anúncio (5 = plano bonito, nítido, produto bem visível e com vida; 1 = fraco).
+caixa = onde está o PRODUTO anunciado no 2º quadro da célula (o do meio), como frações da largura e da altura desse quadro: [esquerda, topo, direita, base], de 0 a 1. Ex.: shorts vestido no meio da tela = [0.2,0.25,0.8,0.65]. Se o produto não aparece, use null.
 quadro = em qual dos 2 quadros aparece o que você contou em qtd e partes: 1 = só no primeiro, 2 = só no segundo, 0 = nos dois.`;
       // um lote que falha (tempo, sobrecarga, resposta fora do formato) tenta de novo uma vez; se ainda falhar, os
       // outros lotes seguem — só desiste de tudo se NENHUM lote der certo
@@ -136,7 +137,7 @@ export async function planWithClaude(slots, blocks, videos, { publico = 'M', pro
   const linhas = slots.map(s => { const ex = exigencia(falaVisual(s)); const pede = ex.itens.map(i => i.rotulo).join(' + '); return `T${s.k + 1} | ${s.t0.toFixed(2)}–${s.t1.toFixed(2)}s (${s.dur.toFixed(2)}s) | blocos ${s.b0 + 1}${s.b1 > s.b0 ? '–' + (s.b1 + 1) : ''} | "${s.fala}"${pede ? ` | precisa mostrar: ${pede}` : ''}`; }).join('\n');
   const guia = Object.values(CATEGORIAS).map(c => `- ${c.nome}: ${c.mostrar}`).join('\n');
   onStep(`${IA()} está montando o plano de takes (pode levar 1–2 minutos)…`);
-  const prompt = `Você é o editor de criativos de anúncio mais exigente do Brasil. Monte o plano de takes de um criativo vertical (9:16) de ${produto || 'moda'} para ${publico === 'H' ? 'homens' : 'mulheres'}${publicoIdade ? ' (' + publicoIdade + ')' : ''}. Os vídeos são considerados SEM áudio: a escolha é só visual.
+  const prompt = `Você é o editor de criativos de anúncio mais exigente do Brasil. Monte o plano de takes de um criativo vertical (9:16) de ${produto || 'produto'} para ${publico === 'H' ? 'homens' : 'mulheres'}${publicoIdade ? ' (' + publicoIdade + ')' : ''}. Os vídeos são considerados SEM áudio: a escolha é só visual.
 
 TAKES (já cortados no início de blocos do SRT — não mude tempos):
 ${linhas}
@@ -147,8 +148,8 @@ ${JSON.stringify(catalog)}
 PADRÃO DOS CRIATIVOS CAMPEÕES DESTE ANUNCIANTE (o que mostrar quando a narradora fala):
 ${guia}
 Regras:
-1. O take mostra LITERALMENTE o que a narração fala naquele momento. Se a fala cita uma quantidade ("3 calças", "kit de 6"), use um trecho com essa quantidade de peças (campo qtd). Se cita uma cor, use a peça dessa cor. Se cita uma parte (bolso, cós, cordão, fenda, botão, tecido…), use o close dessa parte (campo partes). Se cita uma ação (andar, agachar, esticar, girar), use essa ação. Só quando não existir trecho assim, use o mais próximo e diga isso no motivo. Lista de itens ("nylon, algodão e lycra", "regata, cropped, tênis") = um take DIFERENTE para cada item, mesmo que seja rápido; material, textura e detalhe (bolso, cós, fenda) sempre em ângulo mais FECHADO (close no tecido/detalhe, mão tocando), nunca corpo inteiro; calçado citado (tênis, rasteirinha) = look com os pés na tela. O ritmo dos cortes é o mesmo para qualquer público (masculino ou feminino): o dos criativos de referência.
-2. Abertura (T1): o plano mais forte, nítido, com a peça vestida e vida/movimento — prende o público desde o 1º segundo.
+1. O take mostra LITERALMENTE o que a narração fala naquele momento. Se a fala cita uma quantidade ("3 calças", "kit de 6"), use um trecho com essa quantidade de peças (campo qtd). Se cita uma cor, use a peça dessa cor. Se cita uma parte (bolso, cós, cordão, fenda, botão, tecido…; num calçado: sola, cano, bico, salto, palmilha, cadarço; numa roupa íntima: elástico, frente, alça, bojo; num acessório: visor, lente, pulseira, fecho), use o close dessa parte (campos partes e desc). Se cita uma ação (andar, agachar, esticar, girar), use essa ação. Só quando não existir trecho assim, use o mais próximo e diga isso no motivo. Lista de itens ("nylon, algodão e lycra", "regata, cropped, tênis") = um take DIFERENTE para cada item, mesmo que seja rápido; material, textura e detalhe (bolso, cós, fenda) sempre em ângulo mais FECHADO (close no tecido/detalhe, mão tocando), nunca corpo inteiro; calçado citado como look de uma roupa (tênis, rasteirinha) = look com os pés na tela; se o PRODUTO é o calçado, "essa bota/esse tênis" = o calçado no pé ou na mão, e cada parte citada é o close dela. O ritmo dos cortes é o mesmo para qualquer público (masculino ou feminino): o dos criativos de referência.
+2. Abertura (T1): o plano mais forte, nítido, com o produto em uso (vestido, no pé, no pulso…) e vida/movimento — prende o público desde o 1º segundo.
 3. CTA (último take): produto de frente, melhor cor, plano estável.
 4. NUNCA repita trecho: a mesma janela de tempo de um vídeo não pode aparecer duas vezes (deixe 0,25 s de folga entre janelas do mesmo plano).
 5. Evite dois takes seguidos do mesmo vídeo e da mesma cor. O padrão do criativo de referência do anunciante é o "corte casado": o take seguinte mantém o MESMO ângulo e a mesma posição da pessoa do take anterior e só troca a COR da peça (o shorts muda de cor no mesmo lugar, o movimento continua). Use isso sempre que houver takes assim; troque de ângulo quando a fala pede outra coisa (close, costas, várias peças).
@@ -200,16 +201,16 @@ export async function escolherVendo(slots, plan, videos, { publico = 'M', produt
       linhas.push('');
       linhas.splice(linhas.length - 1 - ks.length, 0, `— IMAGEM ${gi + 1}: takes ${ks.map(k => 'T' + (k + 1)).join(', ')} (uma linha por take, colunas A, B, C, D)`);
     }
-    const prompt = `Você é o editor de criativos de anúncio (Meta Ads) mais exigente do Brasil, editando um vídeo vertical de ${produto || 'moda'} para ${publico === 'H' ? 'homens' : 'mulheres'}. Os vídeos não têm áudio; a narração é a fala de cada take.
+    const prompt = `Você é o editor de criativos de anúncio (Meta Ads) mais exigente do Brasil, editando um vídeo vertical de ${produto || 'produto'} para ${publico === 'H' ? 'homens' : 'mulheres'}. Os vídeos não têm áudio; a narração é a fala de cada take.
 Nas imagens, cada LINHA é um take e cada COLUNA uma opção (A = escolha atual, B/C/D = alternativas). Cada célula tem o rótulo amarelo (ex.: T7B) e 2 quadros da janela exata que entra no vídeo (começo e meio).
 
 ${linhas.join('\n')}
 Escolha a melhor opção para CADA take, olhando as imagens:
 0. O MAIS IMPORTANTE É O SENTIDO: a imagem precisa fazer sentido total com o que a narradora fala naquele take. Quando a linha diz "A IMAGEM PRECISA MOSTRAR", escolha a opção cuja IMAGEM (não a descrição) mostra exatamente isso nos 2 quadros — vale mais que beleza, corte casado, variedade ou o tempo exato do corte (o take certo que entra uma fração antes ou depois da palavra é melhor que um take bonito que mostra outra coisa). Cada material citado é um take diferente, cada um mostrando o tecido de perto. Ex.: fala "nylon" → close no tecido/mão tocando ou esticando o tecido, nunca mão no bolso; fala "bolsos" → o bolso na tela; "compre 3, leve 6" → várias peças juntas, nunca 1 peça só.
-1. O take mostra LITERALMENTE o que a fala diz naquele momento: quantidade de peças ("3 calças" = 3 peças juntas), cor citada, parte citada (bolso, cós, cordão, tecido…) e ação (andar, agachar, esticar). Lista de itens ("nylon, algodão e lycra", "regata, cropped, tênis") = um take DIFERENTE para cada item, mesmo que seja rápido; material, textura e detalhe (bolso, cós, fenda) sempre em ângulo mais FECHADO (close no tecido/detalhe, mão tocando), nunca corpo inteiro; calçado citado (tênis, rasteirinha) = look com os pés na tela. O ritmo dos cortes é o mesmo para qualquer público (masculino ou feminino): o dos criativos de referência.
-1b. Como nos criativos de referência do anunciante: "X peças/kit" → as peças juntas (penduradas lado a lado, na mão ou empilhadas) ou, se não houver, uma sequência de cores diferentes; material citado → close com a mão puxando/esticando o tecido; "regulação térmica", "fresquinha", "dias quentes" → vapor/fumaça saindo do tecido SE existir esse take; se não, um take normal da peça vestida de frente ou na mão (é assim em 33 de 35 takes dos criativos), nunca o mesmo gesto já usado nos materiais; "valoriza", "modela a silhueta", "caimento" → a peça vestida de frente (2 de cada 3), de lado ou de costas; "não amassa" → mão amassando o tecido; "não laceia" → cós sendo esticado; "antiodor" → mãos esticando a barra/tecido de perto; "resistente", "não desfia" → escova ou puxão no tecido; brinde citado (relógio, óculos…) → o próprio objeto; "conforto" → corpo inteiro andando ou agachando. Cada gesto aparece uma vez só no vídeo.
-1c. Abertura e fechamento como nos criativos: T1 é a peça vestida de frente ou as peças juntas na mão, nunca um detalhe de perto; os dois últimos takes são a peça de frente, parada, em duas cores diferentes. Closes podem vir em sequência na lista de materiais e provas; depois de um close não venha com plano aberto de longe.
-2. O primeiro take do vídeo (T1) prende no 1º segundo: o plano mais forte, nítido, peça vestida e com movimento.
+1. O take mostra LITERALMENTE o que a fala diz naquele momento: quantidade de peças ("3 calças" = 3 peças juntas, "2 pares" = 2 pares), cor citada, parte citada (bolso, cós, cordão, tecido…; num calçado: sola, cano, bico, salto, palmilha, cadarço; numa cueca: elástico, frente anatômica, perna; num acessório: visor, pulseira, fecho) e ação (andar, agachar, esticar, dobrar). Lista de itens ("nylon, algodão e lycra", "regata, cropped, tênis") = um take DIFERENTE para cada item, mesmo que seja rápido; material, textura e detalhe (bolso, cós, fenda) sempre em ângulo mais FECHADO (close no tecido/detalhe, mão tocando), nunca corpo inteiro; calçado citado como look de uma roupa (tênis, rasteirinha) = look com os pés na tela; se o PRODUTO é o calçado, "essa bota/esse tênis" = o calçado no pé ou na mão, e cada parte citada é o close dela. O ritmo dos cortes é o mesmo para qualquer público (masculino ou feminino): o dos criativos de referência.
+1b. Como nos criativos de referência do anunciante: "X peças/kit" → as peças juntas (penduradas lado a lado, na mão ou empilhadas) ou, se não houver, uma sequência de cores diferentes; material citado → close com a mão puxando/esticando o tecido; "regulação térmica", "fresquinha", "dias quentes" → vapor/fumaça saindo do tecido SE existir esse take; se não, um take normal da peça vestida de frente ou na mão (é assim em 33 de 35 takes dos criativos), nunca o mesmo gesto já usado nos materiais; "valoriza", "modela a silhueta", "caimento" → a peça vestida de frente (2 de cada 3), de lado ou de costas; "não amassa" → mão amassando o tecido; "não laceia" → cós sendo esticado; "antiodor" → mãos esticando a barra/tecido de perto; "resistente", "não desfia" → escova ou puxão no tecido; brinde citado (relógio, óculos…) → o próprio objeto; "conforto" → corpo inteiro andando ou agachando. Produto que não é de tecido (calçado, relógio, óculos, bolsa): "resistente", "aguenta impacto", "não quebra" → o produto batendo, caindo, sendo pisado ou dobrado; "flexível", "dobra" → mãos dobrando/torcendo; "à prova d'água" → água no produto; "antiderrapante", "não escorrega" → a sola de perto ou o pé firme no chão molhado. Cada gesto aparece uma vez só no vídeo.
+1c. Abertura e fechamento como nos criativos: T1 é o produto em uso de frente (vestido, no pé, no pulso) ou as unidades juntas na mão, nunca um detalhe de perto; os dois últimos takes são o produto de frente, parado, em duas cores diferentes. Closes podem vir em sequência na lista de materiais e provas; depois de um close não venha com plano aberto de longe.
+2. O primeiro take do vídeo (T1) prende no 1º segundo: o plano mais forte, nítido, produto em uso e com movimento.
 3. O último take (chamada "Clique em Saiba Mais") mostra o produto de frente, estável e bonito.
 4. Corte casado (o padrão do criativo de referência do anunciante): compare com a linha de cima (take anterior). Quando a fala não pede outra coisa, prefira a opção com o MESMO ângulo e a mesma posição da pessoa, mas com a peça de OUTRA COR — o shorts troca de cor no mesmo lugar e o movimento continua. Nunca dois takes seguidos iguais (mesmo vídeo, mesma cor e mesma pose).
 5. Fuja de texto na tela, pessoa do outro público, imagem borrada, escura ou parada.
@@ -272,11 +273,11 @@ async function escolherVendoLocal(slots, plan, videos, { publico = 'M', produto 
       const ex = exigencia(falaVisual(sl)), pede = ex.itens.map(i => i.rotulo).join(' + ');
       const antes = k > 0 && plan[k - 1] && !plan[k - 1].faltou && sv.get(plan[k - 1].shotId) ? sv.get(plan[k - 1].shotId).s : null;
       const letras = LET.slice(0, n).split('');
-      const prompt = `Anúncio em vídeo vertical de ${produto || 'moda'} para ${quem}. Neste trecho (${sl.dur.toFixed(1)} s) a narradora diz: "${sl.fala}".
-${pede ? `A imagem PRECISA mostrar: ${pede}${ex.angulo ? ` (${ex.angulo})` : ''}.` : 'Escolha a imagem que melhor acompanha essa fala.'}${k === 0 ? ' É o primeiro take do vídeo: precisa prender o olhar (peça vestida, nítida, com movimento).' : ''}${antes && antes.desc ? `\nO take anterior mostra: ${String(antes.desc).slice(0, 120)}. Não repita a mesma imagem.` : ''}
+      const prompt = `Anúncio em vídeo vertical de ${produto || 'produto'} para ${quem}. Neste trecho (${sl.dur.toFixed(1)} s) a narradora diz: "${sl.fala}".
+${pede ? `A imagem PRECISA mostrar: ${pede}${ex.angulo ? ` (${ex.angulo})` : ''}.` : 'Escolha a imagem que melhor acompanha essa fala.'}${k === 0 ? ' É o primeiro take do vídeo: precisa prender o olhar (o produto em uso — vestido ou no pé —, nítido, com movimento).' : ''}${antes && antes.desc ? `\nO take anterior mostra: ${String(antes.desc).slice(0, 120)}. Não repita a mesma imagem.` : ''}
 A imagem tem ${n} opções com a letra em amarelo (${letras.join(', ')}). Cada opção mostra 2 quadros do trecho que entra no vídeo.
-1) Para cada opção, diga em até 10 palavras o que aparece: quantas peças, cor, que parte da roupa aparece de perto, o que a pessoa faz.
-2) Escolha a opção que mostra EXATAMENTE o que a fala diz: a quantidade de peças, a cor citada, a parte citada (bolso, cós, cordão, tecido, costura, fenda) e a ação. O sentido da fala vale mais que a beleza.
+1) Para cada opção, diga em até 10 palavras o que aparece: quantas peças (ou pares), cor, que parte do produto aparece de perto, o que a pessoa faz.
+2) Escolha a opção que mostra EXATAMENTE o que a fala diz: a quantidade, a cor citada, a parte citada (roupa: bolso, cós, cordão, tecido, costura, fenda; calçado: sola, cano, bico, salto, palmilha, cadarço; íntima: elástico, frente, alça; acessório: visor, pulseira, fecho…) e a ação. O sentido da fala vale mais que a beleza.
 3) Fuja de imagem borrada, escura, parada ou com pessoa do outro público. A é a escolha atual: troque só se outra mostrar melhor.
 Responda só com JSON neste formato: {${letras.map(l => `"${l}":"o que aparece"`).join(',')},"escolha":"letra","confianca":0-100,"motivo":"até 15 palavras"}`;
       let ans = null;
@@ -323,7 +324,7 @@ export function acceptClaudePlan(ans, slots, videos, margem = 0.25) {
 // alinhado à fala palavra por palavra, então uma troca errada aparece como "confiança baixa" no bloco.
 export async function fixTranscript(text, { produto = '', publico = 'M', signal } = {}) {
   const sample = await getSample(); if (!sample) throw { code: 'not_granted' };
-  const prompt = `Abaixo está a transcrição automática de uma narração de anúncio em português do Brasil (criativo de moda para ${publico === 'H' ? 'homens' : 'mulheres'}${produto ? `, produto: ${produto}` : ''}).
+  const prompt = `Abaixo está a transcrição automática de uma narração de anúncio em português do Brasil (criativo de anúncio para ${publico === 'H' ? 'homens' : 'mulheres'}${produto ? `, produto: ${produto}` : ''}).
 O reconhecimento de voz troca palavras por outras de som parecido (ex.: "laikra" em vez de "lycra", "cybermais" em vez de "Saiba Mais", "garanda" em vez de "garanta").
 Corrija SOMENTE as palavras ouvidas errado, a pontuação e as maiúsculas. Use o nome do produto quando ele aparecer deformado.
 Não resuma, não reescreva frases certas, não troque sinônimos, não mude a ordem, não acrescente nem tire nada que foi falado. Números falados podem ficar em algarismos; preço no formato 94,90.
@@ -406,7 +407,7 @@ que acabe!`;
 const normW = t => String(t).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/[^a-z0-9%]+/g, ' ').trim();
 export async function legendaComClaude(text, { produto = '', publico = 'M', revisar = true, signal } = {}) {
   const sample = await getSample(); if (!sample) throw { code: 'not_granted' };
-  const prompt = `Você vai preparar a LEGENDA de um anúncio em vídeo (português do Brasil, moda ${publico === 'H' ? 'masculina' : 'feminina'}${produto ? `, produto: ${produto}` : ''}) a partir do texto da narração abaixo.
+  const prompt = `Você vai preparar a LEGENDA de um anúncio em vídeo (português do Brasil, público ${publico === 'H' ? 'masculino' : 'feminino'}${produto ? `, produto: ${produto}` : ''}) a partir do texto da narração abaixo.
 ${revisar ? `1) O texto veio do reconhecimento de voz, que troca palavras por outras de som parecido (ex.: "laikra" → "lycra", "cybermais" → "Saiba Mais", "garanda" → "garanta"). Corrija SÓ as palavras ouvidas errado. Não troque palavras certas, não resuma, não mude a ordem, não acrescente nem tire nada que foi falado.` : `1) Não mude nenhuma palavra: só divida e pontue.`}
 2) Divida em blocos curtos no MESMO estilo do exemplo: 1 a 3 palavras por bloco (no máximo ~16 letras), seguindo o ritmo da fala; cada frase termina com "!" (ou "?" se for pergunta); o bloco começa com "E", "Que", "Mas", "Porque", "Com"… em vez de terminar com eles; nunca termine bloco em artigo ou preposição solta (exceto quando a próxima parte é o preço ou o desconto, como "Por apenas" e "Com" no exemplo).
 3) Não parta: o preço falado, "X% DE DESCONTO", "Clique em Saiba Mais", "Leve 6 Shorts". Preço e desconto em MAIÚSCULAS, como no exemplo.
