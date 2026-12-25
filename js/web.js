@@ -73,7 +73,7 @@
   // quando o Claude e as reservas do site não respondem, ou sempre, se a pessoa escolher "IA local" no estúdio.
   const OLLAMA = 'http://127.0.0.1:11434', LOCAL_K = 'estudio-ia-local', LOCAL_ATE = 'estudio-local-ate';
   const FAMILIAS = ['qwen3-vl', 'qwen2.5vl', 'qwen3.5', 'gemma3', 'llama4', 'llama3.2-vision', 'minicpm-v', 'llava'];
-  const SISTEMA_LOCAL = 'Você está substituindo o Claude nesta tarefa do Estúdio de Criativos (anúncios de moda em vídeo vertical). Siga TODAS as regras do pedido ao pé da letra, na ordem de prioridade em que aparecem; elas vêm dos criativos de referência do anunciante. Olhe a imagem com atenção antes de responder: cada célula tem um rótulo amarelo (ex.: T7B ou V1-S3) e é esse rótulo que identifica a opção. Use exatamente os IDs, rótulos e valores permitidos que o pedido lista; não invente campos nem valores. Responda em português do Brasil.';
+  const SISTEMA_LOCAL = 'Você está substituindo o Claude nesta tarefa do Estúdio de Criativos (anúncios de produtos — roupa, calçado, roupa íntima, acessório — em vídeo vertical). Siga TODAS as regras do pedido ao pé da letra, na ordem de prioridade em que aparecem; elas vêm dos criativos de referência do anunciante. Olhe a imagem com atenção antes de responder: cada célula tem um rótulo amarelo (ex.: T7B ou V1-S3) e é esse rótulo que identifica a opção. Use exatamente os IDs, rótulos e valores permitidos que o pedido lista; não invente campos nem valores. Responda em português do Brasil.';
   let ollama = { t: 0, modelo: '' };
   // no app do Mac o Ollama vem dentro do app: a página fala com ele pela ponte do app (sem CORS, sem liberar nada)
   const ponteApp = () => (window.__estudioApp && window.__estudioApp.ollama) || null;

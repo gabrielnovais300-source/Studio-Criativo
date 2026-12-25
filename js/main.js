@@ -1,29 +1,29 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=86';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=86';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=95';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=95';
 import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=91';
 import { Montagem, ligarFora } from './podcast-ui.js?v=91';
 import * as PM from './podcast.js?v=91';
 import { toMono, resample } from './audio.js?v=91';
-import * as asr from './asr.js?v=92';
+import * as asr from './asr.js?v=95';
 import * as ui from './ui.js?v=86';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=88';
+import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=95';
 import { marcarTextos, tratarTexto } from './textos.js?v=88';
-import { exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, chaveDoNome, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=93';
-import { analisarNoNavegador, pecaDaFala, soltarVisao } from './visao.js?v=92';
-import { analisarComQwen, responderNavegador, temWebGPU, soltarQwen } from './qwen.js?v=92';
-import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=93';
+import { setProduto, PRODUTO, exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, chaveDoNome, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=95';
+import { analisarNoNavegador, pecaDaFala, soltarVisao } from './visao.js?v=95';
+import { analisarComQwen, responderNavegador, temWebGPU, soltarQwen } from './qwen.js?v=95';
+import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=95';
 import * as el from './eleven.js?v=86';
 import * as gem from './gemini.js?v=86';
 import * as vox from './voxcpm.js?v=91';
 import { promptRoteiros, lerRoteiros } from './roteiros.js?v=86';
-import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=88';
+import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=95';
 import * as PR from './presets.js?v=86';
-import { valorPorMenos } from './mov.js?v=86';
-import { Preview } from './preview.js?v=86';
-import { renderTimeline, setPlayhead } from './timeline.js?v=91';
+import { valorPorMenos } from './mov.js?v=95';
+import { Preview } from './preview.js?v=95';
+import { renderTimeline, setPlayhead } from './timeline.js?v=95';
 import { makeZip, emPartes } from './zip.js?v=86';
-import { montarProjeto } from './ponte.js?v=88';
+import { montarProjeto } from './ponte.js?v=95';
 import * as VM from './variacoes.js?v=93';
 
 const $ = (id) => document.getElementById(id);
@@ -208,11 +208,13 @@ function load() {
   return o;
 }
 document.addEventListener('input', e => { if (e.target.matches('input,textarea,select')) save(); });
+const NOME_PERFIL = { calcado: 'calçado', intima: 'roupa íntima', roupa: 'roupa', acessorio: 'acessório' };
 function updateProj() {
   const p = $('produto').value.trim() || (S.narrOrigem && !/^\d+ arquivos$|^montagem/.test(S.narrOrigem) ? S.narrOrigem.replace(/\.[a-z0-9]+$/i, '') : 'Novo criativo');
-  $('projLine').innerHTML = `<b>${esc(p)}</b>`;
+  const tem = S.transcript || $('produto').value.trim();
+  $('projLine').innerHTML = `<b>${esc(p)}</b>${tem ? ` <span class="t2" title="O que cada fala pede na imagem segue o tipo do produto">${esc(NOME_PERFIL[PRODUTO.perfil] || '')}</span>` : ''}`;
 }
-$('produto').addEventListener('input', updateProj);
+$('produto').addEventListener('input', () => { updateProj(); try { produtoAtual(); } catch {} });
 
 // ---------- downloads ----------
 let _dl;
@@ -795,7 +797,7 @@ function replanejarPorBrinde(cortes = false) {
     L = travadosPara(S.slots, antes, plano); for (const k of Object.keys(L)) if (L[k].brinde) delete L[k];
     for (const [k, l] of Object.entries(L)) if (S.slots[k] && S.slots[k].brindeFrase) delete L[k]; // o trecho da frase fica com o brinde
   } else S.plan.forEach((p, k) => { if (p && !p.faltou && (p.travado || p.fonte === 'manual') && !p.brinde) L[k] = { shotId: p.shotId, in: p.in, fonte: p.fonte, motivo: p.motivo, travado: p.travado }; });
-  S.plan = planDeterministic(S.slots, S.videos, { locked: L });
+  S.plan = planDet(S.slots, S.videos, { locked: L });
   const nB = S.plan.filter(p => p && p.brinde).length;
   afterPlan(nB ? `Brinde em ${nB} trecho${nB > 1 ? 's' : ''} (marcados em roxo na Sincronia).` : S.brinde.tem && vidsBrinde().length ? 'Nenhum trecho ficou com o brinde.' : 'Seleção refeita.');
   const t = brindeOndeTxt(); if (t) status('stBrinde', t, /não aparece/.test(t) ? 'warn' : 'ok');
@@ -1730,7 +1732,7 @@ async function visaoNow() {
     finally {
       visaoBusy = null; $('btnTag').disabled = !S.videos.length;
       // v86: com a análise pronta, o encaixe usa o que cada take mostra (se já havia um encaixe feito antes dela, refaz)
-      try { if (S.plan.length && !VMS.rodando && !S.visaoFalhou && !S.prontos.length) { const L = travadosPara(S.slots); S.plan = planDeterministic(S.slots, S.videos, { locked: L }); afterPlan('Takes analisados: refiz o encaixe com o que cada take mostra.'); } } catch (e) { console.warn('reencaixe', e); }
+      try { if (S.plan.length && !VMS.rodando && !S.visaoFalhou && !S.prontos.length) { const L = travadosPara(S.slots); S.plan = planDet(S.slots, S.videos, { locked: L }); afterPlan('Takes analisados: refiz o encaixe com o que cada take mostra.'); } } catch (e) { console.warn('reencaixe', e); }
       setTimeout(encaixarAuto, 200);
     }
   })();
@@ -1757,7 +1759,15 @@ function blocosDeCorte() {
     return { ...b, start: +Math.min(Math.max(b.start, w0.start - 0.09), w0.start + fr * 0.5).toFixed(3) };
   });
 }
-const ensureSlots = () => { S.slots = segmentSlots(blocosDeCorte(), S.narration.duration, $('ritmo').value || 'auto', S.videos, { produto: $('produto').value }); };
+// v94: o tipo do produto (calçado, roupa íntima, roupa, acessório) muda o que cada palavra da fala pede na imagem
+function nomeDoProdutoP() { const p = (($('produto') && $('produto').value) || '').trim(); return p || (S.narrOrigem && !/^\d+ arquivos$|^montagem/.test(S.narrOrigem) ? S.narrOrigem.replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ') : ''); }
+function produtoAtual() {
+  const antes = PRODUTO.perfil, r = setProduto(nomeDoProdutoP(), S.transcript || (S.blocks || []).map(b => b.text).join(' '));
+  if (antes !== r.perfil) try { updateProj(); } catch {}
+  return r;
+}
+function planDet(...a) { produtoAtual(); return planDeterministic(...a); }
+const ensureSlots = () => { produtoAtual(); S.slots = segmentSlots(blocosDeCorte(), S.narration.duration, $('ritmo').value || 'auto', S.videos, { produto: $('produto').value }); };
 // takes travados pelo usuário continuam na nova seleção quando o trecho da fala é o mesmo
 function travadosPara(slots, antes = S.slots, plano = S.plan) {
   const L = {};
@@ -1814,7 +1824,7 @@ function planRules(marcar = true) {
   aplicarPublicoAuto();
   if (marcar) hist.marcar('Seleção pelas regras');
   const antes = S.slots, plano = S.plan; ensureSlots();
-  S.plan = planDeterministic(S.slots, S.videos, { locked: travadosPara(S.slots, antes, plano) });
+  S.plan = planDet(S.slots, S.videos, { locked: travadosPara(S.slots, antes, plano) });
   const porClaude = S.videos.some(v => v.shots.some(x => x.claude));
   afterPlan(!porClaude && semAnaliseVisual() ? resumoItens(false) : `Seleção pelas regras sobre ${porClaude ? 'a descrição que o Claude fez de cada take' : 'a análise de cada take no navegador'}: ${resumoItens(porClaude)}`);
 }
@@ -1825,7 +1835,7 @@ async function planClaude() { // só texto (quando a conta não deixa mandar ima
   try {
     const ans = await planWithClaude(S.slots, S.blocks, S.videos, { publico: S.publico, produto: $('produto').value, onStep: m => status('stPlan', m) });
     const { locked, rejeitados } = acceptClaudePlan(ans, S.slots, S.videos);
-    S.plan = planDeterministic(S.slots, S.videos, { locked: { ...locked, ...travadosPara(S.slots, antes, plano) } }); prog('pPlan', 1);
+    S.plan = planDet(S.slots, S.videos, { locked: { ...locked, ...travadosPara(S.slots, antes, plano) } }); prog('pPlan', 1);
     afterPlan(`Seleção com o Claude: ${Object.keys(locked).length} de ${S.slots.length} takes escolhidos por ele${rejeitados.length ? `, ${rejeitados.length} corrigidos pelas regras (repetição, trecho curto ou imagem que não mostrava o que a fala cita)` : ''}.`);
   } catch (e) { stepState('s4', 'err'); status('stPlan', errorText(e), 'err'); prog('pPlan', 0); throw e; }
   finally { $('btnPlan').disabled = false; ui.ocupado($('btnPlan'), false); refreshButtons(); }
@@ -1839,7 +1849,7 @@ async function planVendo() {
   const antes = S.slots, plano = S.plan; ensureSlots(); $('btnPlan').disabled = true; ui.ocupado($('btnPlan'), true); prog('pPlan', 0.06); stepState('s4', 'work');
   try {
     const L0 = travadosPara(S.slots, antes, plano);
-    S.plan = planDeterministic(S.slots, S.videos, { locked: L0 }); enrichPlan(S.plan, S.slots, S.videos);
+    S.plan = planDet(S.slots, S.videos, { locked: L0 }); enrichPlan(S.plan, S.slots, S.videos);
     renderBoard(); prog('pPlan', 0.15);
     const res = await escolherVendo(S.slots, S.plan, S.videos, { publico: S.publico, produto: $('produto').value, onStep: m => status('stPlan', m), onParcial: r => prog('pPlan', 0.15 + 0.8 * Object.keys(r).length / Math.max(1, S.slots.length)) });
     const L = { ...L0 }; const usado = {};
@@ -1854,7 +1864,7 @@ async function planVendo() {
       const p0 = S.plan[k], mesmo = p0 && p0.shotId === r.shotId && Math.abs(p0.in - r.in) < 0.05;
       L[k] = { shotId: r.shotId, in: r.in, fonte: 'Claude', motivo: r.motivo || 'Escolha do Claude olhando as opções', confClaude: r.confClaude, motivoRegras: p0 && p0.motivo, brinde: p0 && p0.brinde, ...(mesmo ? { preenchido: p0.preenchido, repetido: p0.repetido, deOutro: p0.deOutro } : {}) };
     }
-    S.plan = planDeterministic(S.slots, S.videos, { locked: L }); prog('pPlan', 1);
+    S.plan = planDet(S.slots, S.videos, { locked: L }); prog('pPlan', 1);
     marcarRevisados();
     const semOpcao = !Object.keys(res).length && !S.plan.some(p => p && (p.alts || []).length);
     afterPlan(semOpcao ? `O Claude não tinha outra opção de take para comparar: todo o vídeo bruto já está em uso neste criativo. Envie mais vídeos brutos para ele ter escolha.`
@@ -1906,7 +1916,7 @@ async function revisarTakesClaude({ stId = 'stPlan', excluir = {}, onStep = null
     L[k] = r ? { shotId: cur[k].shotId, in: cur[k].in, fonte: 'Claude', motivo: r.motivo || 'Revisado pelo Claude', confClaude: r.confClaude, motivoRegras: p.motivo, travado: p.travado, brinde: p.brinde, ...(mesmo ? { preenchido: p.preenchido, repetido: p.repetido, deOutro: p.deOutro } : {}) }
       : { shotId: p.shotId, in: p.in, fonte: p.fonte, motivo: p.motivo, travado: p.travado, confClaude: p.confClaude, rejeitados: p.rejeitados, preenchido: p.preenchido, repetido: p.repetido, deOutro: p.deOutro, brinde: p.brinde };
   });
-  S.plan = planDeterministic(S.slots, S.videos, { locked: L, excluir });
+  S.plan = planDet(S.slots, S.videos, { locked: L, excluir });
   S.plan.forEach((p, k) => { if (p && !p.faltou && (pend.has(k) || esc[k])) revisados.add(sigRev(k, p)); });
   const vistos = Object.keys(res).filter(k => pend.has(+k)).length;
   afterPlan(`${quemIA()} revisou ${vistos} take${vistos === 1 ? '' : 's'} antes de gravar e trocou ${trocas}${trocas ? ' por um que mostra melhor o que a fala diz' : ''}; nenhum trecho se repete.${res.lotesFalharam ? ` (${res.lotesFalharam} lote${res.lotesFalharam > 1 ? 's' : ''} de imagens não voltou: esses takes ficaram com a escolha das regras.)` : ''}`);
@@ -1946,7 +1956,7 @@ function taparBuracos() {
   if (!buracos.length) return 0;
   const L = lockedFromPlan(new Set(buracos));
   for (const k of Object.keys(L)) if (!shotById(L[k].shotId)) delete L[k];
-  S.plan = planDeterministic(S.slots, S.videos, { locked: L });
+  S.plan = planDet(S.slots, S.videos, { locked: L });
   return buracos.length;
 }
 function afterPlan(msg, foco = null) {
@@ -2262,7 +2272,7 @@ function trocarTake(k, shotId, inHint, motivo = 'Escolhido à mão') {
   hist.marcar(j >= 0 ? `Mover ${shotId} do take ${j + 1} para o take ${k + 1}` : `Trocar o take ${k + 1}`);
   const L = lockedFromPlan(new Set([k, ...fora]));
   L[k] = { shotId, in: +(+x).toFixed(3), fonte: 'manual', motivo: j >= 0 ? `${motivo} (veio do take ${j + 1})` : motivo, motivoRegras: S.plan[k] && (S.plan[k].motivoRegras || S.plan[k].motivo) };
-  S.plan = planDeterministic(S.slots, S.videos, { locked: L });
+  S.plan = planDet(S.slots, S.videos, { locked: L });
   const kNovo = S.plan.findIndex(q => q && q.fonte === 'manual' && q.shotId === shotId);
   S.selK = kNovo >= 0 ? kNovo : k;
   let msg = `Take ${S.selK + 1}: entrou ${shotId}.`;
@@ -2283,7 +2293,7 @@ function rejeitar(k) {
   const p = S.plan[k]; if (!p || p.faltou) return; hist.marcar(`Tirar ${p.shotId} do take ${k + 1}`);
   const rej = [...new Set([...(p.rejeitados || []), p.shotId])];
   const L = lockedFromPlan(new Set([k]));
-  S.plan = planDeterministic(S.slots, S.videos, { locked: L, excluir: { [k]: rej } }); S.selK = k;
+  S.plan = planDet(S.slots, S.videos, { locked: L, excluir: { [k]: rej } }); S.selK = k;
   afterPlan(`Take ${k + 1}: ${p.shotId} não entra mais aqui; usei o próximo melhor.`);
 }
 $('selBoard').addEventListener('click', e => {
@@ -2337,7 +2347,7 @@ $('btnSyncFix').addEventListener('click', () => {
   const L = mesmo ? lockedFromPlan() : travadosPara(S.slots, antes, plano);
   // trecho que não cabe mais (o take ficou mais longo) volta para as regras
   for (const [k, l] of Object.entries(L)) { const sv = shotById(l.shotId); if (!sv || l.in + S.slots[k].dur > sv.s.end + 1e-3) delete L[k]; }
-  S.plan = planDeterministic(S.slots, S.videos, { locked: L });
+  S.plan = planDet(S.slots, S.videos, { locked: L });
   afterPlan('Cortes recolocados no começo da fala de cada bloco.');
 });
 $('fps').addEventListener('change', () => { if (S.plan.length) { computeSync(); renderSync(); drawTimeline(); renderQA(); } });
@@ -2527,7 +2537,7 @@ function trocarEntre(a, b) {
   const L = lockedFromPlan(fora);
   L[b] = { shotId: A.shotId, in: +perto(wA, A.in).toFixed(3), fonte: 'manual', motivo: `Arrastado do take ${a + 1}`, motivoRegras: A.motivoRegras || A.motivo };
   L[a] = { shotId: B.shotId, in: +perto(wB, B.in).toFixed(3), fonte: 'manual', motivo: `Arrastado do take ${b + 1}`, motivoRegras: B.motivoRegras || B.motivo };
-  S.plan = planDeterministic(S.slots, S.videos, { locked: L }); S.selK = b;
+  S.plan = planDet(S.slots, S.videos, { locked: L }); S.selK = b;
   const msg = `Takes ${a + 1} e ${b + 1} trocaram de lugar (${A.shotId} ↔ ${B.shotId}).`;
   afterPlan(msg, [a, b]); ui.anunciar(msg); toast(msg, 'ok');
 }
@@ -2609,7 +2619,7 @@ $('reuseFile').addEventListener('change', async () => {
       const x = Math.min(Math.max(pp.in, sh.start), sh.end - sl.dur); if (x < sh.start - 1e-3) return;
       L[k] = { shotId: sh.id, in: +x.toFixed(3), fonte: `igual à ${pj.versaoCriativo || 'outra versão'}`, motivo: pp.motivo || '' }; n++;
     });
-    S.plan = planDeterministic(S.slots, S.videos, { locked: L });
+    S.plan = planDet(S.slots, S.videos, { locked: L });
     afterPlan(`${n} takes reaproveitados da ${pj.versaoCriativo || 'outra versão'} (mesma fala); o resto saiu pelas regras.`);
   } catch (e) { status('stPlan', 'Projeto inválido: ' + e.message, 'err'); }
 });
@@ -2941,7 +2951,7 @@ function consertarParaGravar() {
   if (S.plan.length < S.slots.length) for (let k = S.plan.length; k < S.slots.length; k++) ruins.add(k);
   if (!ruins.size) return 0;
   const L = lockedFromPlan(ruins);
-  S.plan = planDeterministic(S.slots, S.videos.filter(v => v.file && !v.quebrado), { locked: L });
+  S.plan = planDet(S.slots, S.videos.filter(v => v.file && !v.quebrado), { locked: L });
   return ruins.size;
 }
 async function renderNow() {
@@ -3856,7 +3866,7 @@ function vmPlanejar(grupo, extra, excluir, meta = 0.3) {
   aplicarPublicoAuto(); ensureSlots();
   const ev = vmUniao(grupo); ev.shots.push(...extra);
   evitarTrechos(ev.porVideo, ev.shots);
-  let plano = planDeterministic(S.slots, S.videos, { excluir, semBuraco: false });
+  let plano = planDet(S.slots, S.videos, { excluir, semBuraco: false });
   // faltou imagem nova para algum take: só esse take pode reusar trecho de outra versão, e a reutilização é
   // espalhada: cada versão anterior cede trechos só até a meta (ex.: 30% do criativo), a mais antiga primeiro.
   // O resto do criativo fica como no primeiro passo.
@@ -3867,7 +3877,7 @@ function vmPlanejar(grupo, extra, excluir, meta = 0.3) {
     const faltam = plano.map((p, k) => (!p || p.faltou ? k : -1)).filter(k => k >= 0); if (!faltam.length) return;
     const o = proprios(), f = vmUniao(fechados); for (const [v, L] of Object.entries(f.porVideo)) (o[v] = o[v] || []).push(...L);
     evitarTrechos(o, ev.shots);
-    const p2 = planDeterministic(S.slots, S.videos, { excluir: exc, semBuraco: false });
+    const p2 = planDet(S.slots, S.videos, { excluir: exc, semBuraco: false });
     for (const k of faltam) {
       const c = p2[k]; if (!c || c.faltou) continue;
       const custo = grupo.map(g => comum(c, g));
@@ -3881,7 +3891,7 @@ function vmPlanejar(grupo, extra, excluir, meta = 0.3) {
   if (plano.some(p => !p || p.faltou)) { // ainda sem imagem: nunca fica buraco (repete o que menos se repete)
     evitarTrechos(ev.porVideo, ev.shots);
     const L = {}; plano.forEach((p, k) => { if (p && !p.faltou) L[k] = { shotId: p.shotId, in: p.in, fonte: p.fonte, motivo: p.motivo, travado: p.travado, confClaude: p.confClaude, rejeitados: p.rejeitados, preenchido: p.preenchido, repetido: p.repetido, deOutro: p.deOutro, brinde: p.brinde }; });
-    plano = planDeterministic(S.slots, S.videos, { locked: L, excluir });
+    plano = planDet(S.slots, S.videos, { locked: L, excluir });
   }
   evitarTrechos(null, null);
   S.plan = plano;
@@ -4516,7 +4526,7 @@ async function encaixarComoReferencia(foto, ganchos) {
     L[k] = { shotId: p.shotId, in: p.in, fonte: p.fonte, motivo: p.motivo, travado: p.travado, confClaude: p.confClaude, motivoRegras: p.motivoRegras };
   });
   if (!n && !refaz) return 0;
-  S.plan = planDeterministic(S.slots, S.videos, { locked: L, excluir });
+  S.plan = planDet(S.slots, S.videos, { locked: L, excluir });
   afterPlan(`${S.versao}: ${n} takes iguais aos do C1 onde a fala se repete; o gancho e o resto com takes próprios.`);
   return n;
 }
