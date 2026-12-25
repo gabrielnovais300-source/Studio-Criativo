@@ -1,6 +1,6 @@
 // Lado da página: conversa com o worker de transcrição.
 import { resample, speechRegions } from './audio.js?v=91';
-import { alignBlocks } from './align.js?v=86';
+import { alignBlocks } from './align.js?v=95';
 import { usandoGpu, revezar } from './vez.js?v=86';
 
 let worker = null, seq = 0;

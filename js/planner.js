@@ -3,17 +3,20 @@
 // Regras tiradas dos criativos de referência (ver "Padrão"): take ~1–1,6 s, corte em início de palavra,
 // o take que ilustra uma palavra-chave entra no começo do bloco que a contém (0–0,35 s antes dela),
 // gancho com o plano mais forte, CTA com o produto de frente.
-import { categoriasDaFala } from './text.js?v=86';
+import { categoriasDaFala, BOTAO_CTA } from './text.js?v=95';
 
 export const TAGS = {
-  corpo_inteiro: 'corpo inteiro', meio_corpo: 'meio corpo', close_tecido: 'close no tecido', mao_no_tecido: 'mão no tecido',
-  esticando: 'puxando/esticando', amassando: 'amassando/torcendo o tecido', cintura_cos: 'cintura/cós/cordão', costas: 'de costas', lateral: 'de lado', detalhe: 'detalhe (bolso, fenda, botão)',
+  corpo_inteiro: 'corpo inteiro', meio_corpo: 'meio corpo', close_tecido: 'close no tecido/material', mao_no_tecido: 'mão no tecido/material',
+  esticando: 'puxando/esticando', amassando: 'amassando/torcendo/dobrando o produto', cintura_cos: 'cintura/cós/cordão', costas: 'de costas', lateral: 'de lado', detalhe: 'detalhe de perto (bolso, fenda, botão, sola, lente, visor…)',
   andando: 'andando', movimento: 'movimento/ação', kit_varias: 'várias peças/cores', dobrado_pilha: 'dobrado/pilha', segurando_peca: 'segurando a peça',
-  cabide: 'no cabide', brinde: 'brinde/acessório', calcado: 'calçado/look', externo: 'externo/sol', forro: 'forro/interno',
+  cabide: 'no cabide', brinde: 'brinde/acessório', calcado: 'calçado no pé/look', externo: 'externo/sol', forro: 'forro/interno',
 };
 export const PARTES = {
   cos: 'cós/elástico', cordao: 'cordão', bolso: 'bolso', fenda: 'fenda', botao: 'botão', costura: 'costura', ziper: 'zíper',
   barra: 'barra', microfuros: 'microfuros/furinhos', forro: 'forro/interno', etiqueta: 'etiqueta', tecido: 'textura do tecido',
+  // v94: calçado (bota, tênis, sapato…) e roupa íntima (cueca, calcinha, sutiã)
+  sola: 'sola/solado', cano: 'cano', bico: 'bico/biqueira', salto: 'salto', palmilha: 'palmilha/interno', cadarco: 'cadarço',
+  frente: 'frente/bolsa anatômica', alca: 'alça', bojo: 'bojo',
 };
 export const PROBLEMAS = {
   texto_na_tela: 'texto na tela', marca_dagua: "marca d'água", borrado: 'borrado', escuro: 'escuro', transicao: 'transição', pessoa_oposta: 'pessoa do outro público',
@@ -61,6 +64,8 @@ export const RITMOS = {
 // próprio herda o detalhe do anterior quando a frase não terminou (sem vírgula/ponto). Só detalhe, material,
 // textura e caimento herdam (quantidade, cor e look valem só onde são ditos).
 const HERDA = new Set(['parte', 'material', 'textura', 'caimento', 'prova', 'brinde']);
+// a frase muda de assunto ("não laceia e | combina com | qualquer look", "… | mas corre"): não herda o item de antes
+const IDEIA_NOVA = /\b(combina\w*|looks?|corre|promocao|oferta|clique|clica|garant\w*)\b/;
 const PALAVRA_ITEM = { textura: 'tecido', caimento: 'caimento' };
 export function itensHerdados(blocks) {
   const out = []; let ant = [], passos = 0, tempo = 0;
@@ -76,7 +81,7 @@ export function itensHerdados(blocks) {
     const ponte = !own.length && prox.length && !/[.,!?;:…]$/.test(txt) && /^(e|ou|mas|que|com|pra|para|do|da|de)\b/.test(sa(txt));
     // nos seus criativos um detalhe fica ~1–1,6 s na tela: depois disso a frase segue com a peça vestida
     // ("e uma fendinha | lateral | que deixa tudo mais charmoso" → fenda, fenda, look)
-    const herd = !own.length && !ponte && i > 0 && passos < 2 && tempo < 1.2 && !/[.,!?;:…]$/.test(prev) ? ant.filter(x => HERDA.has(x.tipo)) : [];
+    const herd = !own.length && !ponte && !IDEIA_NOVA.test(sa(txt)) && i > 0 && passos < 2 && tempo < 1.2 && !/[.,!?;:…]$/.test(prev) ? ant.filter(x => HERDA.has(x.tipo)) : [];
     out.push({ own, herd });
     if (own.length) { ant = own; passos = 0; tempo = durB(b); } else if (herd.length) { passos++; tempo += durB(b); } else { ant = []; passos = 0; tempo = 0; }
   });
@@ -87,6 +92,9 @@ const textoHerdado = herd => herd.map(i => PALAVRA_ITEM[i.tipo] || i.chave).join
 // Um bloco de legenda com DOIS itens ("algodão e lycra", "bolso e fenda", "preto e caramelo") vira dois
 // trechos de corte, cada um começando na palavra do seu item (pelo tempo das palavras). A legenda não muda:
 // só o corte, para cada material/parte/cor ganhar o seu take.
+// "a lente é | polarizada", "quando você | agacha", "que ela | não": a palavra fica com a que ela puxa
+const LIGA_ACENTO = /^(é|são|tá|está|estão|você|vocês|ele|ela|eles|elas|pode|podem|vai|vão|fica|ficam)$/;
+const LIGA = new Set(['quando', 'enquanto', 'porque', 'pois', 'onde', 'se', 'ate', 'mesmo', 'nao', 'nem', 'sem', 'muito', 'muita', 'super', 'bem', 'mais', 'tao', 'o', 'a', 'os', 'as', 'um', 'uma', 'uns', 'umas', 'de', 'do', 'da', 'dos', 'das', 'com', 'pra', 'para', 'no', 'na', 'nos', 'nas', 'pelo', 'pela', 'ao', 'que', 'seu', 'sua', 'essa', 'esse', 'esta', 'este']);
 const CONECTOR = new Set(['e', 'ou', 'com', 'de', 'em', 'a', 'o', 'as', 'os', 'no', 'na', 'nos', 'nas', 'do', 'da', 'um', 'uma', 'uns', 'umas', 'tambem', 'mais', 'tem', 'e']);
 // a frase do bloco (do último ponto até o próximo) fala de brinde/ganhar/levar junto?
 function ctxBrindeDe(blocks, i) {
@@ -291,6 +299,7 @@ export function fatorDaFala(cats, pos = 0) {
 // na oferta/urgência/cores da segunda metade, onde as referências cortam mais rápido
 export function minimoDaFala(cats, pos = 0) {
   if (cats.some(c => CAT_LENTA.has(c))) return 0.65;
+  if (cats.length && cats.every(c => c === 'cor')) return 0.3; // v94: "preta, | azul e | bege": cada cor um take rápido
   if (pos >= 0.5 && cats.some(c => CAT_RAPIDA.has(c))) return 0.4;
   return 0.5;
 }
@@ -316,7 +325,25 @@ export function segmentarPorPalavra(blocks, audioDur, { produto = '', videos = n
   cand.push({ t: dur, z: 0, i: W.length, fim: true });
   // itens citados (material, parte, cor, brinde…): cada um com o seu take, como nos criativos
   const ctxB = blocks.map((b, i) => ctxBrindeDe(blocks, i) ? ' brinde' : '');
-  const itemW = W.map(x => exigencia(x.w + ctxB[x.bi]).itens.filter(it => ITEM_TIPOS.has(it.tipo)).map(it => it.tipo + ':' + it.chave));
+  // v94: o item de cada palavra é lido com as palavras de antes ("clica no botão" é o CTA, não o botão da peça; "à prova
+  // d'água", "frente anatômica", "não escorrega" são um item só): marcado na 1ª palavra dele, e o corte não cai no meio
+  const chavesDe = (a, b) => new Set(exigencia(W.slice(a, b + 1).map(x => x.w).join(' ') + ctxB[W[b].bi]).itens.filter(it => ITEM_TIPOS.has(it.tipo)).map(it => it.tipo + ':' + it.chave));
+  const itemW = W.map(() => []);
+  const spans = [];
+  for (let i = 0; i < W.length; i++) {
+    const com = chavesDe(Math.max(0, i - 3), i), sem = i > 0 ? chavesDe(Math.max(0, i - 3), i - 1) : new Set();
+    for (const key of com) {
+      if (sem.has(key) || itemW[i].includes(key)) continue;
+      let j = i; while (j > Math.max(0, i - 3) && !chavesDe(j, i).has(key)) j--;
+      if (!chavesDe(j, i).has(key) || W[j].bi !== W[i].bi) continue;
+      if (!itemW[j].includes(key)) itemW[j].push(key);
+      if (j < i) spans.push([j, i]);
+    }
+  }
+  // v94: o que as descrições dos takes mostram também é item ("lente polarizada", "agachando", "armação de acetato",
+  // "estojo"…): a palavra que cita algo que um take mostra puxa o corte para ela, como um material ou uma parte
+  const shotsVoc = videos ? videos.flatMap(v => v.shots || []).filter(sh => !ehBrinde(sh)) : [];
+  if (shotsVoc.length) { setVocab(shotsVoc); if (VOC) W.forEach((x, i) => { if (itemW[i].length) return; for (const t of termosFala(x.w)) if (VOC.some(b => casaT(t, b))) { itemW[i].push('termo:' + t); break; } }); }
   // v84: palavras do brinde (o nome digitado, um brinde conhecido citado como brinde, "de brinde / de presente…"):
   // o take do brinde começa com a palavra (no máximo ~0,4 s antes, o artigo), nunca segundos antes dela
   const Wt = W.map(x => tokensDe(x.w)[0] || '');
@@ -339,6 +366,10 @@ export function segmentarPorPalavra(blocks, audioDur, { produto = '', videos = n
     if (best >= 4) { let m = 0; for (const sh of shotsAll) if (literalScore(sh, sl) >= Math.max(4, best - 2)) m = Math.max(m, sh.end - sh.start); r = m; }
     cacheDur.set(fala, r); return r;
   };
+  // um take mostra todos os itens destas palavras (cada um pela sua palavra, com a vizinha para dar o contexto)
+  const litW = new Map(), cacheUm = new Map();
+  const mostraW = (sh, k) => { const kk = sh.id + '|' + k; if (!litW.has(kk)) { const f = W.slice(Math.max(0, k - 1), k + 2).map(x => x.w).join(' ') + ctxB[W[k].bi]; litW.set(kk, literalScore(sh, { fala: f }) >= (exigencia(f).itens.length ? 3 : 2)); } return litW.get(kk); };
+  const umTakeMostra = ks => { if (!shotsAll.length) return true; const key = ks.join(','); if (!cacheUm.has(key)) cacheUm.set(key, shotsAll.some(sh => ks.every(k => mostraW(sh, k)))); return cacheUm.get(key); };
   const cacheCat = new Map();
   const catsDe = (wa, wb) => { const k = wa * 4096 + wb; if (!cacheCat.has(k)) cacheCat.set(k, categoriasDaFala(W.slice(wa, wb).map(x => x.w).join(' '))); return cacheCat.get(k); };
   const custo = (ci, cj) => {
@@ -351,14 +382,25 @@ export function segmentarPorPalavra(blocks, audioDur, { produto = '', videos = n
     const Tl = T * fatorDaFala(cats, pos);
     let c = lam * ((D - Tl) / Tl) ** 2 - (b.fim ? 0 : b.z);
     const its = new Map(); for (let k = wa; k < wb; k++) for (const x of itemW[k]) if (!its.has(x)) its.set(x, k);
-    const minimo = Math.max(0.35, T * minimoDaFala(cats, pos));
+    const soCor = its.size > 0 && [...its.keys()].every(x => x.startsWith('cor:')) && !cats.some(c => CAT_LENTA.has(c));
+    const minimo = Math.max(0.35, T * (soCor ? 0.3 : minimoDaFala(cats, pos))); // v94: "preta, | azul e | bege" — cada cor um take rápido
     if (D < minimo) c += 30 + (minimo - D) * 40;
     if (D > mx) c += 30 + (D - mx) * 10;
     // itens diferentes no mesmo take: nas referências "tecnologia anti-odor, regulação térmica e decote em V" é um take
     // só de ~1,4 s; a separação é só um empurrão, o ritmo manda
-    if (its.size >= 2) { const ks = [...its.values()].sort((x, y) => x - y); for (let q = 1; q < ks.length; q++) c += W[ks[q]].s - W[ks[q - 1]].s < 0.9 ? 0.5 : 2.5; }
+    if (its.size >= 2) {
+      // v94: um take que mostra tudo o que a fala cita ("a lente é polarizada": o close da lente) não precisa de corte;
+      // se nenhum take mostra todos os itens juntos, cada um pede a sua imagem
+      const um = umTakeMostra([...its.values()]);
+      const ks = [...its.values()].sort((x, y) => x - y); for (let q = 1; q < ks.length; q++) c += (W[ks[q]].s - W[ks[q - 1]].s < 0.9 ? 0.5 : 2.5) + (um ? 0 : 0.5);
+    }
+    // v94: cores em lista ("preto, azul e bege") são imagens diferentes (cada cor com a peça dela), como nas referências
+    { let nc = 0; for (const x of its.keys()) if (x.startsWith('cor:')) nc++; if (nc >= 2 && !umTakeMostra([...its].filter(([x]) => x.startsWith("cor:")).map(([, k]) => k))) c += 9 * (nc - 1); }
     if (its.size) { const k0 = Math.min(...its.values()); const atraso = W[k0].s - a.t; if (atraso > 0.8) c += 2 * (atraso - 0.8); } // o take do item entra com a palavra
+    // v94: o corte não separa uma palavra da que ela puxa ("que não | escorrega", "o cano | alto", "de | couro")
+    if (!b.fim && wb > wa && (LIGA.has(sa(W[wb - 1].w).replace(/[^a-z]/g, '')) || LIGA_ACENTO.test(String(W[wb - 1].w).toLowerCase())) && !(brI && brI[wb])) c += 1.5; // o brinde corta NA palavra dele
     if (kF > 0 && wa < kF && kF < wb) c += 1000; // nenhum take atravessa o começo da frase do brinde
+    for (const [j, i] of spans) if ((wa > j && wa <= i) || (wb > j && wb <= i)) c += 3; // "à prova | d'água" não
     if (brI) { // v93: cada brinde citado com o seu take, que começa na palavra dele (no máximo o artigo antes)
       let k0 = -1; const vis = new Set(); for (let k = wa; k < wb; k++) if (brI[k]) { if (k0 < 0) k0 = k; vis.add(brI[k]); }
       if (vis.size >= 2) c += 1000;
@@ -428,7 +470,9 @@ function makeSlot(k, i, j, blocks, S, cats, H) {
   const w0 = (blocks[i].words || []).find(w => w && w.start != null && w.ok !== false);
   // b0/b1 = blocos da LEGENDA (um bloco dividido por itens continua sendo um bloco só na legenda)
   const ctxB = ctxBrindeDe(blocks, i) || ctxBrindeDe(blocks, j);
-  return { k, b0: blocks[i].orig ?? i, b1: blocks[j].orig ?? j, t0: +S[i].toFixed(3), t1: +S[j + 1].toFixed(3), dur: +(S[j + 1] - S[i]).toFixed(3), fala, cats: c, catsInicio: cats[i], ...(w0 ? { tFala: w0.start } : {}), ...(herda ? { herda } : {}), ...(ctxB ? { ctxBrinde: true } : {}) };
+  // onde começa cada palavra do trecho (se for preciso dividi-lo depois, o corte cai no começo de uma)
+  const ws = []; for (let m = i; m <= j; m++) for (const w of blocks[m].words || []) if (w && w.start != null && w.ok !== false && +w.start > S[i] + 0.05) ws.push(+(+w.start).toFixed(3));
+  return { k, ...(ws.length ? { ws } : {}), b0: blocks[i].orig ?? i, b1: blocks[j].orig ?? j, t0: +S[i].toFixed(3), t1: +S[j + 1].toFixed(3), dur: +(S[j + 1] - S[i]).toFixed(3), fala, cats: c, catsInicio: cats[i], ...(w0 ? { tFala: w0.start } : {}), ...(herda ? { herda } : {}), ...(ctxB ? { ctxBrinde: true } : {}) };
 }
 
 // ---------- 2) escolha dos trechos ----------
@@ -472,7 +516,7 @@ const fala0 = falaVisual;
 const NUM = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, doze: 12 };
 // "esse kit", "o combo", "todas as cores" sem número: várias peças juntas na tela
 const KIT_SEM_N = /\b(kits?|combos?|packs?|todas as cores|varias cores|varias pecas)\b/;
-const PECA = '(calcas?|shorts?|bermudas?|pecas?|camisetas?|camisas?|blusas?|regatas?|cuecas?|calcinhas?|meias?|pijamas?|vestidos?|saias?|conjuntos?|cores|modelos?|unidades)';
+const PECA = '(calcas?|shorts?|bermudas?|pecas?|camisetas?|camisas?|blusas?|regatas?|cuecas?|calcinhas?|meias?|pijamas?|vestidos?|saias?|conjuntos?|cores|modelos?|unidades|pares|botas?|tenis|sapatos?|sandalias?|chinelos?|leggings?|tops?|sutias?|bodys?|boxers?|jaquetas?|moletons?|polos?|macacoes?|itens|produtos?)';
 export function quantidadeDaFala(fala) {
   const f = sa(fala);
   const N = `(\\d{1,2}|${Object.keys(NUM).join('|')})`;
@@ -481,36 +525,90 @@ export function quantidadeDaFala(fala) {
   if (!m) return null; const v = /^\d+$/.test(m[1]) ? +m[1] : NUM[m[1]]; return v > 1 ? v : null;
 }
 const CORES = [['preto', /\bpret[oa]s?\b/], ['branco', /\bbranc[oa]s?\b/], ['azul', /\bazu(l|is)\b|\bjeans\b/], ['verde', /\bverdes?\b/], ['vermelho', /\bvermelh[oa]s?\b/], ['rosa', /\brosas?\b/], ['cinza', /\bcinzas?\b/], ['bege', /\bbeges?\b|\bnude\b|\bcaqui\b/], ['marrom', /\bmarro(m|ns)\b|\bcaramelo\b/], ['amarelo', /\bamarel[oa]s?\b/], ['laranja', /\blaranjas?\b/], ['vinho', /\bvinho\b|\bbordo\b/]];
-const PARTE_RE = { microfuros: /\b(microfuros?|furinhos?|furos)\b/, cos: /\b(cos|elastico|cintura|franzido)\b/, cordao: /\bcordao|cordinha\b/, bolso: /\bbolsos?\b/, fenda: /\bfend(a|inha)\b/, botao: /\bbot(ao|oes)\b/, costura: /\bcostura/, ziper: /\bziper\b/, barra: /\bbarra\b/, forro: /\bforr(o|ad)/, etiqueta: /\betiqueta\b/, tecido: /\b(tecido|malha|textura|toque)\b/ };
+const PARTE_RE = { microfuros: /\b(microfuros?|furinhos?|furadinh\w*|furos|respir(a|am|ando|avel|aveis|acao)|ventilad\w*|ventilac\w*|transpir\w*)\b/, cos: /\b(cos|elastico|cintura|franzido)\b/, cordao: /\bcordao|cordinha\b/, bolso: /\bbolsos?\b/, fenda: /\bfend(a|inha)\b/, botao: /\bbot(ao|oes)\b/, costura: /\bcostura/, ziper: /\bziper\b/, barra: /\bbarra\b/, forro: /\bforr(o|ad)/, etiqueta: /\betiqueta\b/, tecido: /\b(tecido|malha|textura|toque)\b/,
+  // v94: calçado e roupa íntima ("solado antiderrapante", "cano alto", "palmilha macia", "bolsa anatômica")
+  sola: /\b(solas?|solados?|tratorad\w*|antiderrapante\w*|escorreg\w*|deslizant\w*|aderencia|grip)\b/, cano: /\bcanos?\b/, bico: /\b(bicos?|biqueiras?)\b/,
+  salto: /\b(saltos?|saltinhos?)\b/, palmilha: /\b(palmilhas?|amortec\w*|acolchoad\w*)\b/, cadarco: /\b(cadarc(o|os|inho|inhos))\b/,
+  frente: /\b(bolsa|frente|parte da frente) anatomic\w*|\bsuporte (anatomico|frontal)\b/, alca: /\b(alcas?|alcinhas?)\b/, bojo: /\bbojos?\b/ };
 // ---------- o que a fala manda mostrar ----------
 // Padrão dos criativos de referência: cada item citado ganha o SEU take (3 calças → as 3; "nylon, algodão e lycra"
 // → um take para cada material, sempre num ângulo mais fechado); ritmo igual para qualquer público.
 const MATERIAIS = { nylon: /\bn(y|a|ai|ei)lon\b/, algodao: /\balgod(ao|oes)\b/, lycra: /\b(l[iy]?[ck]ra|laicra|laikra|laycra|likra|lycras|elastano|spandex)\b/, poliester: /\b(poli[eé]ster|polyester|poliest)\b/, poliamida: /\bpoliamida\b/,
-  viscose: /\b(viscose|biscose|viscolycra|viscolaycra)\b/, lyocell: /\b(lyocell|liocel+|lyocel|lioce|tencel)\b/, modal: /\bmodal\b/, linho: /\blinho\b/, crepe: /\bcrepe\b/, cetim: /\bcetim\b/, veludo: /\bveludo\b/, sarja: /\bsarja\b/, moletinho: /\bmoletinho\b/, canelado: /\bcanelad[oa]\b/, seda: /\bseda\b/, malha: /\bmalha\b/, jeans: /\b(jeans|denim)\b/, couro: /\bcouro\b/, tactel: /\btactel\b/, dryfit: /\bdry ?fit\b/, microfibra: /\bmicrofibra\b/, suplex: /\bsuplex\b/, moletom: /\bmolet(om|on)\b/, tricot: /\btric(o|ot)\b/ };
+  viscose: /\b(viscose|biscose|viscolycra|viscolaycra)\b/, lyocell: /\b(lyocell|liocel+|lyocel|lioce|tencel)\b/, modal: /\bmodal\b/, linho: /\blinho\b/, crepe: /\bcrepe\b/, cetim: /\bcetim\b/, veludo: /\bveludo\b/, sarja: /\bsarja\b/, moletinho: /\bmoletinho\b/, canelado: /\bcanelad[oa]\b/, seda: /\bseda\b/, malha: /\bmalha\b/, jeans: /\b(jeans|denim)\b/, couro: /\bcouro\b/, tactel: /\btactel\b/, dryfit: /\bdry ?fit\b/, microfibra: /\bmicrofibra\b/, suplex: /\bsuplex\b/, moletom: /\bmolet(om|on)\b/, tricot: /\btric(o|ot)\b/,
+  camurca: /\bcamurc\w*/, nobuck: /\bnob(uck|uk)\b/, borracha: /\bborrachas?\b/, eva: /\beva\b/ };
 const TEXTURA = /\b(tecido|textura|toque|macio|maciez|levinho|levissim|geladinh|fresquinh|respiravel|material|composicao)\b/;
 const SINTETICOS = new Set(['nylon', 'poliester', 'poliamida', 'tactel', 'dryfit', 'microfibra', 'suplex']);
 const NATURAIS = new Set(['algodao', 'linho', 'viscose', 'lyocell', 'modal', 'seda', 'malha', 'canelado', 'tricot', 'moletinho', 'moletom', 'sarja', 'jeans', 'crepe', 'cetim', 'veludo']);
 const LOOK = { regata: /\bregatas?\b/, cropped: /\bcroppeds?\b/, camiseta: /\bcamisetas?\b/, blusa: /\bblusas?\b/, camisa: /\bcamisas?\b/, jaqueta: /\bjaquetas?\b/,
   tenis: /\btenis\b/, rasteirinha: /\brast[ei]{1,2}rinhas?\b/, sandalia: /\bsandalias?\b/, salto: /\bsaltos?\b/, bota: /\bbotas?\b/, chinelo: /\bchinelos?\b/, sapato: /\bsapat(o|enis)s?\b/ };
 const CALCADOS = new Set(['tenis', 'rasteirinha', 'sandalia', 'salto', 'bota', 'chinelo', 'sapato']);
-const NOME_PARTE = { microfuros: 'nos microfuros', cos: 'no cós/elástico', cordao: 'no cordão', bolso: 'no bolso', fenda: 'na fenda', botao: 'no botão', costura: 'na costura', ziper: 'no zíper', barra: 'na barra', forro: 'no forro', etiqueta: 'na etiqueta', tecido: 'no tecido' };
-const NOME_MAT = { algodao: 'algodão', poliester: 'poliéster', dryfit: 'dry fit', tricot: 'tricô' };
+const NOME_PARTE = { microfuros: 'nos microfuros', cos: 'no cós/elástico', cordao: 'no cordão', bolso: 'no bolso', fenda: 'na fenda', botao: 'no botão', costura: 'na costura', ziper: 'no zíper', barra: 'na barra', forro: 'no forro', etiqueta: 'na etiqueta', tecido: 'no tecido',
+  sola: 'na sola', cano: 'no cano', bico: 'no bico', salto: 'no salto', palmilha: 'na palmilha', cadarco: 'no cadarço', frente: 'na frente anatômica', alca: 'na alça', bojo: 'no bojo' };
+const NOME_MAT = { algodao: 'algodão', poliester: 'poliéster', dryfit: 'dry fit', tricot: 'tricô', camurca: 'camurça' };
 const NOME_LOOK = { tenis: 'tênis', sandalia: 'sandália', sapato: 'sapato/sapatênis' };
 const _exCache = new Map();
+// v94: o tipo do produto anunciado (pelo nome que você digita; sem nome, pela fala). Muda o que cada palavra pede:
+// num anúncio de bota, "salto" é o salto da bota (close), e "bota" é o próprio produto, não um acessório do look.
+const FAMILIAS = {
+  calcado: { re: /\b(botas?|botinhas?|botinas?|coturnos?|tenis|sapat(o|enis)s?|sandalias?|chinelos?|slides?|rasteir\w*|mocassi\w*|scarpins?|tamancos?|papetes?|galochas?|mules?|crocs|calcados?)\b/, look: ['tenis', 'rasteirinha', 'sandalia', 'bota', 'chinelo', 'sapato'], brinde: ['chinelo'] },
+  intima: { re: /\b(cuecas?|boxers?|calcinhas?|sutias?|lingeries?|samba ?cancao|tangas?|bodys?|meias?)\b/, look: [], brinde: ['meia'] },
+  roupa: { re: /\b(bermudas?|shorts?|calcas?|leggings?|camisetas?|camisas?|blusas?|regatas?|croppeds?|vestidos?|saias?|jaquetas?|moletons?|conjuntos?|macacoes?|polos?|pijamas?|tops?)\b/, look: [], brinde: [] },
+  acessorio: { re: /\b(relogios?|oculos|bolsas?|carteiras?|cintos?|bones?|mochilas?|pochetes?|colares?|pulseiras?|brincos?|aneis|anel|chapeus?)\b/, look: [], brinde: [] },
+};
+export const PRODUTO = { nome: '', perfil: 'roupa', familia: new Set() };
+export function setProduto(nome = '', texto = '') {
+  const n = sa(nome), t = sa(texto);
+  let perfil = Object.keys(FAMILIAS).find(k => FAMILIAS[k].re.test(n));
+  if (!perfil && t) {
+    // sem nome: vale a palavra que a fala trata como O produto ("essa bota", "a cueca"), não a do look
+    // ("combina com tênis", "e chinelo") nem a do brinde ("ganha um relógio")
+    let best = 0;
+    for (const [k, F] of Object.entries(FAMILIAS)) {
+      let m = 0; const re = new RegExp(F.re.source, 'g'); let r;
+      while ((r = re.exec(t))) {
+        const antes = t.slice(Math.max(0, r.index - 24), r.index);
+        if (/\b(com|e|ou|ate|tipo|ganha\w*|brinde|leva|mais|um|uma) $/.test(antes) || /\b(brinde|ganh\w*|gratis|de presente)\b/.test(t.slice(r.index, r.index + 40))) continue;
+        m += /\b(ess[ae]s?|dess[ae]s?|ness[ae]s?|nossa?s?|minha?s?|meus?|sua?s?|seus?)( \w+)? $/.test(antes) ? 3 : 1;
+      }
+      if (m > best) { best = m; perfil = k; }
+    }
+  }
+  perfil = perfil || 'roupa';
+  const fam = new Set();
+  // as palavras do próprio produto que também são look/brinde ("bota", "chinelo", "relógio"…) deixam de ser look/brinde
+  const fonte = n || t;
+  for (const [k, re] of Object.entries(LOOK)) if (re.test(fonte) && FAMILIAS.calcado.look.includes(k) && perfil === 'calcado') fam.add(k);
+  // brinde que é o próprio produto: só quando o produto é dessa família (bermuda com relógio de brinde: o relógio continua brinde)
+  if (n) for (const [k, B] of Object.entries(BRINDES)) if (B.re.test(n) && (perfil === 'acessorio' || (FAMILIAS[perfil].brinde || []).includes(k))) {
+    const m = n.match(B.re); const dep = m ? n.slice(m.index, m.index + 40) : '';
+    if (!/\b(brinde|gratis|de presente)\b/.test(dep) && !/\b(brinde|ganh\w*|gratis)\b/.test(n.slice(0, m ? m.index : 0).slice(-20))) fam.add(k);
+  }
+  // termos do produto (não ajudam a escolher o take: todo take mostra o produto): os do nome + as palavras da família
+  // que a fala usa para o produto ("cueca", "boxer", "bota", "coturno"), mesmo sem nome digitado
+  const termos = new Set(termosDe(nome));
+  const reF = new RegExp(FAMILIAS[perfil].re.source, 'g'); let mf;
+  while ((mf = reF.exec(t))) for (const w of termosDe(mf[0])) termos.add(w);
+  const mudou = PRODUTO.nome !== nome || PRODUTO.perfil !== perfil || [...fam].join() !== [...PRODUTO.familia].join() || [...termos].join() !== [...(PRODUTO.termos || [])].join();
+  Object.assign(PRODUTO, { nome, perfil, familia: fam, termos });
+  if (mudou) { _exCache.clear(); _pedCache.clear(); _tfCache.clear(); }
+  return PRODUTO;
+}
 export function exigencia(fala) {
   const key = String(fala || ''); const c = _exCache.get(key); if (c) return c;
   const r = exigencia0(key); if (_exCache.size > 4000) _exCache.clear(); _exCache.set(key, r); return r;
 }
 function exigencia0(fala) {
-  const f = sa(fala), itens = [];
+  const f = sa(fala).replace(BOTAO_CTA, ' clique '), itens = []; // v94: "clica no botão" é o CTA, não o botão da peça
   const q = quantidadeDaFala(f); if (q) itens.push({ tipo: 'qtd', chave: 'qtd' + q, rotulo: `as ${q} peças juntas` });
   else if (KIT_SEM_N.test(f)) itens.push({ tipo: 'qtd', chave: 'qtdN', rotulo: 'as peças do kit juntas' });
   // "bolsa de couro", "cinto de couro": o couro é do BRINDE (o take mostra o brinde, não um close de tecido)
   const couroDoBrinde = /\b(bolsas?|cintos?|carteiras?|pulseiras?|relogios?|mochilas?|necessaires?) (em|de) couro\b/.test(f);
   for (const [k, re] of Object.entries(MATERIAIS)) if (re.test(f) && !(k === 'couro' && couroDoBrinde)) itens.push({ tipo: 'material', chave: k, rotulo: `close no tecido · ${NOME_MAT[k] || k}` });
-  for (const [k, re] of Object.entries(PARTE_RE)) if (k !== 'tecido' && re.test(f)) itens.push({ tipo: 'parte', chave: k, rotulo: `close ${NOME_PARTE[k]}` });
+  const calc = PRODUTO.perfil === 'calcado';
+  for (const [k, re] of Object.entries(PARTE_RE)) if (k !== 'tecido' && re.test(f) && !(k === 'salto' && !calc && LOOK.salto.test(f))) itens.push({ tipo: 'parte', chave: k, rotulo: `close ${NOME_PARTE[k]}` });
   for (const [c, re] of CORES) if (re.test(f)) itens.push({ tipo: 'cor', chave: c, rotulo: `peça ${c}` });
-  for (const [k, re] of Object.entries(LOOK)) if (re.test(f)) itens.push({ tipo: 'look', chave: k, rotulo: CALCADOS.has(k) ? `look com ${NOME_LOOK[k] || k} (pés na tela)` : `look com ${k}` });
+  // o próprio produto não é "look" (anúncio de bota: "essa bota…" mostra a bota, não um look com bota)
+  for (const [k, re] of Object.entries(LOOK)) if (re.test(f) && !PRODUTO.familia.has(k) && !(calc && k === 'salto')) itens.push({ tipo: 'look', chave: k, rotulo: CALCADOS.has(k) ? `look com ${NOME_LOOK[k] || k} (pés na tela)` : `look com ${k}` });
   const textura = TEXTURA.test(f);
   // textura/toque e caimento também são "itens": cada um ganha o seu take ("toque macio" | "e caimento soltinho")
   if (textura && !itens.some(i => i.tipo === 'material')) itens.push({ tipo: 'textura', chave: 'textura', rotulo: 'close no tecido · mão tocando' });
@@ -519,8 +617,14 @@ function exigencia0(fala) {
   if (TAMANHO.test(f)) itens.push({ tipo: 'tamanho', chave: 'tamanho', rotulo: 'corpo inteiro · peça vestida' });
   // prova na tela (o "teste do puxão" dos seus criativos): estica/não rasga/não laceia = mãos puxando o tecido
   // ou o cós; não amassa = mão amassando e alisando. Cada prova é um item com o seu take.
-  if (PROVA_ESTICA.test(f)) itens.push({ tipo: 'prova', chave: 'estica', rotulo: 'mãos puxando/esticando o tecido' });
+  // v94: "aguenta impacto, pode bater que não quebra" (relógio, bota, óculos…) é o produto batendo/caindo, não tecido
+  // esticado; "resistente" num produto que não é de tecido também
+  const impacto = PROVA_IMPACTO.test(f), esticaDeVerdade = /\b(estica\w*|estic[ao]|elasticidade|lace\w*|rasga\w*|deforma\w*|cede)\b/.test(f);
+  const semTecido = PRODUTO.perfil === 'acessorio' || PRODUTO.perfil === 'calcado';
+  if (impacto || (semTecido && !esticaDeVerdade && PROVA_ESTICA.test(f))) itens.push({ tipo: 'prova', chave: 'impacto', rotulo: 'o produto batendo/caindo/sendo pisado (resistência)' });
+  if (PROVA_ESTICA.test(f) && (esticaDeVerdade || (!impacto && !semTecido))) itens.push({ tipo: 'prova', chave: 'estica', rotulo: 'mãos puxando/esticando o tecido' });
   if (PROVA_AMASSA.test(f)) itens.push({ tipo: 'prova', chave: 'amassa', rotulo: 'mão amassando/alisando o tecido' });
+  if (PROVA_FLEX.test(f)) itens.push({ tipo: 'prova', chave: 'flexivel', rotulo: 'mãos dobrando/torcendo o produto' });
   if (PROVA_ODOR.test(f)) { // "tecido antiodor" é UM take só (o tecido de perto com as mãos), não dois
     const ti = itens.findIndex(i => i.tipo === 'textura'); if (ti >= 0) itens.splice(ti, 1);
     itens.push({ tipo: 'prova', chave: 'odor', rotulo: 'antiodor: close no tecido · mãos esticando a barra' });
@@ -528,7 +632,8 @@ function exigencia0(fala) {
   if (TERMICO.test(f)) itens.push({ tipo: 'termico', chave: 'termico', rotulo: 'regulação térmica: a demonstração (vapor saindo do tecido) ou a peça vestida em movimento' });
   if (AGUA.test(f)) itens.push({ tipo: 'agua', chave: 'agua', rotulo: 'água/gotas no tecido' });
   const ctxB = CTX_BRINDE.test(f);
-  for (const [k, B] of Object.entries(BRINDES)) if (B.re.test(f) && (!B.ctx || ctxB)) itens.push({ tipo: 'brinde', chave: k, rotulo: `o brinde na tela: ${B.nome}` });
+  // produto que é acessório (relógio, bolsa…): "pulseira", "alça", "carteira" são parte dele; brinde só quando a frase diz brinde
+  for (const [k, B] of Object.entries(BRINDES)) if (B.re.test(f) && (!(B.ctx || PRODUTO.perfil === 'acessorio') || ctxB) && !PRODUTO.familia.has(k)) itens.push({ tipo: 'brinde', chave: k, rotulo: `o brinde na tela: ${B.nome}` });
   const close = itens.some(i => i.tipo === 'material' || i.tipo === 'parte' || i.tipo === 'brinde') || textura;
   const angulo = close ? 'close' : itens.some(i => (i.tipo === 'look' && CALCADOS.has(i.chave)) || i.tipo === 'tamanho') ? 'aberto' : itens.some(i => i.tipo === 'qtd') ? 'médio' : null;
   return { itens, close, textura, angulo };
@@ -543,7 +648,7 @@ export const BRINDES = {
   chapeu: { re: /\bchapeus?\b|\bbucket\b/, nome: 'chapéu' },
   carteira: { re: /\bcarteiras?\b|\bporta[ -]?(cartao|cartoes|moedas?|documentos?)\b/, nome: 'carteira' },
   cinto: { re: /\bcintos?\b/, nome: 'cinto' },
-  bolsa: { re: /\bbolsas?\b|\bbolsinhas?\b/, nome: 'bolsa' },
+  bolsa: { re: /\bbolsas?\b(?! anatomic)|\bbolsinhas?\b/, nome: 'bolsa' },
   mochila: { re: /\bmochilas?\b/, nome: 'mochila' },
   pochete: { re: /\bpochetes?\b/, nome: 'pochete' },
   necessaire: { re: /\bnecessaires?\b/, nome: 'nécessaire' },
@@ -584,7 +689,10 @@ export function soBrinde(shot) {
   if (shot.claude || !shot.vis) return (shot.qtd === 0) && (shot.objetos || []).some(o => Object.values(BRINDES).some(B => B.re.test(sa(o))));
   return !!shot.soBrinde;
 }
-const CAIMENTO = /\b(caimento|soltinh[oa]s?|solt[oa]s?|nao marca|valoriza\w*|modela\w*|bumbum|silhueta|veste bem)\b/;
+const CAIMENTO = /\b(caimento|soltinh[oa]s?|solt[oa]s?|nao marca|nao (enrola|sobe|embola)\w*|valoriza\w*|modela\w*|bumbum|silhueta|veste bem|calca bem|fica bem no pe)\b/;
+// v94: calçado flexível ("dobra", "maleável"): as mãos dobrando/torcendo o calçado
+const PROVA_IMPACTO = /\b(impactos?|inquebrave\w*|(nao|sem) (quebra\w*|trinca\w*|risca\w*|arranha\w*)|quebr(a|ar|ou)\b|pode (bater|derrubar|cair|pisar|jogar)|quedas?|pancadas?|tombos?|aguenta (queda|pancada|impacto|tranco|porrada|tombo)\w*)/;
+const PROVA_FLEX = /\b(flexive\w*|flexibilidade|malea?ve\w*|dobra(vel|veis)?|dobrando|molinh[oa]s?)\b/;
 // "não aperta / sem apertar": nos seus criativos = peça vestida de lado/costas com as mãos no quadril/cintura
 const APERTA = /\b(nao|sem) apert\w*/;
 const PROVA_ESTICA = /\b(estica\w*|estic[ao]|elasticidade|(nao|sem) (rasga\w*|lace\w*|deforma\w*|cede)|rasga\w*|lacei\w*|resistentes?|resistencia|aguenta\w*)\b/;
@@ -595,7 +703,7 @@ const PROVA_ODOR = /\b(anti ?-?odor\w*|antibacterian\w*|anti ?-?bacteri\w*|(sem|
 // senão, a peça vestida em movimento — e nunca o mesmo take/movimento já usado nos materiais
 const TERMICO = /\b(termic[oa]s?|temperatura|respira\w*|ventila\w*|nao esquenta|estufa|calor|quentes?|fresc[oa]s?|fresquinh[oa]s?)\b/;
 // IMPERMEÁVEL: gotas/água no tecido
-const AGUA = /\b(impermeave\w*|repele\w* (a )?agua|nao molha|a prova d ?agua|seca rapid\w*|secagem)\b/;
+const AGUA = /\b(impermeave\w*|repele\w* (a )?agua|nao molha|(a )?prova d\W?\s?agua|a prova de agua|seca rapid\w*|secagem)\b/;
 // demonstrações na tela: o take mostra isso? (descrição do Claude ou detector do navegador)
 const DEMO_RE = { vapor: /\b(fumaca|vapor|fumacinha|ventilador|vento|ar quente)\b/, agua: /\b(agua|gotas?|molhad\w*|borrif\w*)\b/, escova: /\b(escova\w*|lixa\w*|raspa\w*)\b/ };
 export function mostraDemo(shot, chave) {
@@ -605,6 +713,8 @@ export function mostraDemo(shot, chave) {
 }
 const TAMANHO = /\b(pp|p ao|ao g\d?|g[1-4]|gg|xg|xgg|tamanhos?|numeracao|plus size|do 3[4-8] ao)\b/;
 const ehClose = sh => { const t = sh.tags || []; return t.includes('close_tecido') || t.includes('mao_no_tecido') || t.includes('detalhe') || (sh.partes || []).includes('tecido'); };
+// o corpo em ação: joelho levantado, agachando, pulando, correndo (o teste de resistência em uso)
+const emAcao = sh => /\b(joelhos?|agach\w*|pul(a|ando)|corr(e|endo)|chut\w*|along\w*|exercici\w*|treinando)\b|\b(levant\w*|ergu\w*) a perna|perna (levantada|erguida)/.test(sa(sh.desc || ''));
 const ehAberto = sh => { const t = sh.tags || []; return t.includes('corpo_inteiro') || t.includes('andando'); };
 export function anguloDoTake(sh) { const t = sh.tags || []; return ehClose(sh) ? 'close' : ehAberto(sh) ? 'aberto' : t.includes('meio_corpo') || t.includes('segurando_peca') || t.includes('kit_varias') || t.includes('dobrado_pilha') ? 'médio' : '—'; }
 // O quanto o take mostra o TECIDO em si (material/textura). Close de bolso ou cordão mostra a parte, não o
@@ -637,7 +747,7 @@ function mostraCaimento(sh) {
 const _pedCache = new Map();
 export function pedidoDe(texto) {
   let r = _pedCache.get(texto); if (r) return r;
-  const f = sa(texto);
+  const f = sa(texto).replace(BOTAO_CTA, ' clique ');
   r = { q: quantidadeDaFala(f) || (KIT_SEM_N.test(f) ? 2 : null), cores: CORES.filter(([, re]) => re.test(f)).map(([c]) => c),
     partes: Object.entries(PARTE_RE).filter(([p, re]) => p !== 'tecido' && re.test(f)).map(([p]) => p), ex: exigencia(texto) };
   if (_pedCache.size > 4000) _pedCache.clear(); _pedCache.set(texto, r); return r;
@@ -667,7 +777,7 @@ function literalLocal(shot, P) {
   if (ex.itens.some(i => i.tipo === 'prova' && i.chave === 'estica') && mostraDemo(shot, 'escova')) s += 5;
   // brinde: acima do limiar = mostra; perto do limiar (quase) ainda vale se nenhum outro take mostrar
   for (const it of ex.itens) if (it.tipo === 'brinde') s += mostraBrinde(shot, it.chave) ? 6 + Math.min(2, Math.max(0, zc(z['b_' + it.chave]))) : shot.brinde && shot.brinde[it.chave] ? 1.5 : -2;
-  for (const it of ex.itens) if (it.tipo === 'prova') s += it.chave === 'estica' ? 1.8 * zc(z.esticando) + 0.4 * zc(z.mao_no_tecido) - 0.6 * Math.max(0, zc(z.corpo_inteiro))
+  for (const it of ex.itens) if (it.tipo === 'prova') s += it.chave === 'impacto' ? 0 : it.chave === 'estica' ? 1.8 * zc(z.esticando) + 0.4 * zc(z.mao_no_tecido) - 0.6 * Math.max(0, zc(z.corpo_inteiro))
     : 1.2 * Math.max(zc(z.mao_no_tecido), 0.8 * zc(z.close_tecido)) + 0.5 * zc(z.esticando) - 0.6 * Math.max(0, zc(z.corpo_inteiro));
   for (const it of ex.itens) if (it.tipo === 'look') s += CALCADOS.has(it.chave) ? 1.4 * Math.max(zc(z.calcado), 0.8 * zc(z.corpo_inteiro)) - 0.8 * Math.max(0, zc(z.segurando_peca) - 0.5) : 1.0 * Math.max(zc(z.corpo_inteiro), 0.6 * zc(z.meio_corpo));
   return s;
@@ -722,19 +832,60 @@ function ajustarMomentos(plan, slots, byId, { margem = 0.25 } = {}) {
     if (Math.abs(x - p.in) > 1e-3 && literalNoTrecho(shot, slot, x) > atual + 0.5) plan[k] = { ...p, in: x, out: +(x + slot.dur).toFixed(3) };
   }
 }
+// ---------- v94: o que a fala diz × o que a IA descreveu no take (qualquer produto) ----------
+// "solado de borracha" casa com o take descrito como "close na sola de borracha da bota"; "palmilha macia" com
+// "mão apertando a palmilha". Ficam de fora as palavras de venda, as do próprio produto (todo take mostra o
+// produto) e as cores (que têm a regra delas).
+const PARAR_T = new Set(('para pela pelo pelas pelos como mais menos muito muita muitos muitas super esse essa esses essas isso este esta isto aqui agora hoje ainda tambem porque quando onde voce voces seus suas nosso nossa minha todo toda todos todas tudo nada cada outro outra outros outras mesmo mesma entao assim tipo cara gente olha olhe veja vem vai fica ficar ficam pode podem temos tenho estar estao foi era sera vale valer ganha ganhe ganhar leva leve levar levando compre comprar compra garanta garantir aproveite aproveita clica clique clicar link botao abaixo acima site loja promocao desconto oferta preco precos reais apenas somente frete gratis entrega envio estoque unidade unidades ultima ultimas acaba acabando corre corra rapido rapida qualidade perfeito perfeita lindo linda lindos lindas incrivel maravilhoso maravilhosa melhor melhores novo nova novos novas produto produtos modelo modelos peca pecas item itens kits cores vezes coisa coisas forma jeito parte partes lado lados usar usando brinde brindes presente agora sempre nunca dela dele delas deles mesmo pessoa pessoas homem homens mulher mulheres close detalhe imagem video mostrando segurando vestindo vestido mao maos frente fundo cena quadro trecho voce sua seu ' +
+  'preto preta branco branca azul verde vermelho vermelha rosa cinza bege nude caqui marrom caramelo amarelo amarela laranja vinho bordo').split(' '));
+// plural fora; gerúndio e particípio viram o verbo ("batendo" → "bater", "dobrada" → "dobrar"), nas duas pontas
+// e o diminutivo vira a palavra ("perninha" → "perna", "fendinha" → "fenda", "bolsinho" → "bolso")
+const raizT = w => { w = w.replace(/(oes|aes)$/, 'ao').replace(/s$/, ''); if (w.length >= 7) { const d = w.replace(/z?inh([oa])$/, '$1'); if (d.length >= 4) w = d; } return w.length >= 6 ? w.replace(/([aei])ndo$/, '$1r').replace(/ad[oa]$/, 'ar') : w; };
+// "leve 3" / "leve já" é a oferta (fora); "super leve", "levinho" é o produto (vira "levez", que casa com a descrição)
+const normT = txt => sa(txt).replace(/\bleve(m)?\s+(?=(\d|um\b|uma\b|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|o\b|a\b|os\b|as\b|mais\b|ja\b|agora|junto|seu\b|sua\b|tambem|de brinde|gratis|pra casa))/g, ' ').replace(/\b(leves?|levinh[oa]s?|levissim[oa]s?)\b/g, 'levez');
+function termosDe(txt) { return [...new Set(normT(txt).split(/[^a-z0-9]+/).filter(w => w.length >= 4 && !/^\d+$/.test(w)).map(raizT).filter(w => w.length >= 4 && !PARAR_T.has(w)))]; }
+// mesma raiz: uma começa com a outra ("sola"/"solado", "costura"/"costurado") ou 5+ letras iguais no começo cobrindo
+// 3/4 da menor ("reforçada"/"reforçado"); "barra"/"barriga" e "pulso"/"pulseira" não casam
+const casaT = (a, b) => { if (a === b) return true; let i = 0; const n = Math.min(a.length, b.length); while (i < n && a[i] === b[i]) i++; return (i === n && n >= 4) || (i >= 5 && i >= 0.75 * n); };
+const _tfCache = new Map(), _ttCache = new Map();
+function termosFala(texto) { let r = _tfCache.get(texto); if (!r) { r = termosDe(texto).filter(w => ![...(PRODUTO.termos || [])].some(p => casaT(p, w))); if (_tfCache.size > 4000) _tfCache.clear(); _tfCache.set(texto, r); } return r; }
+function termosTake(sh) {
+  const k = `${sh.id}|${sh.desc || ''}|${(sh.objetos || []).join(',')}|${(sh.partes || []).join(',')}`; let r = _ttCache.get(k);
+  if (!r) { r = termosDe([sh.desc || '', ...(sh.objetos || []), ...(sh.partes || []).map(p => PARTES[p] || p)].join(' ')); if (_ttCache.size > 8000) _ttCache.clear(); _ttCache.set(k, r); }
+  return r;
+}
+let VOC = null; // os termos de todos os takes do projeto (para saber se a fala cita algo que algum take mostra)
+export function setVocab(shots) { const v = new Set(); for (const sh of shots || []) if (sh.desc) for (const t of termosTake(sh)) v.add(t); VOC = v.size ? [...v] : null; }
+// a fala cita algo que algum take do projeto mostra (pela descrição): conta como item da fala
+export function temTermoVisivel(slot) { if (!VOC) return false; const TF = termosFala(falaVisual(slot)); return TF.some(a => VOC.some(b => casaT(a, b))); }
+export function casaDescricao(shot, slot) {
+  if (!shot || !shot.desc) return { m: 0, termos: [], citaVisivel: false };
+  const TF = termosFala(falaVisual(slot)); if (!TF.length) return { m: 0, termos: [], citaVisivel: false };
+  const TT = termosTake(shot), termos = TF.filter(a => TT.some(b => casaT(a, b)));
+  return { m: termos.length, termos, citaVisivel: !termos.length && !!VOC && TF.some(a => VOC.some(b => casaT(a, b))) };
+}
+// OFERTA/URGÊNCIA ("mas corre, a promoção acaba nesse domingo", "levar 3 pagando só 2"): em 8 dos 10 criativos medidos
+// em dezembro o kit volta para a tela aqui; e fora de kit, preço e oferta ele quase não aparece (1 de 46 takes)
+const PROMO = /\b(mas corre|corre (amiga|irmao|mulher|gente|que|porque|a promocao)|promoc\w*|promo|oferta|pagando|(acaba|termina|so ate|ate) (n?esse |n?este |no |hoje|amanha)?(domingo|sabado|segunda|terca|quarta|quinta|sexta|hoje|amanha))\b/;
+const CTA_FALA = /\b(clique|clica|saiba mais|garant\w+ (ja )?(o|a|os|as) s(eu|ua)s?|antes que acabe)\b/;
+export const ehPromo = slot => { const f = sa(slot.fala || ''); return !slot.continua && PROMO.test(f) && !CTA_FALA.test(f); };
+export const mostraKit = shot => { const t = shot.tags || []; return !soBrinde(shot) && (shot.qtd || 1) >= 2 && (t.includes('kit_varias') || t.includes('segurando_peca') || t.includes('dobrado_pilha')); };
+const KIT_OK = new Set(['kit', 'preco', 'urgencia', 'gancho', 'cta', 'cor']);
 export function literalScore(shot, slot) {
   const P = pedidoDe(falaVisual(slot));
+  const D = casaDescricao(shot, slot);
+  const sDesc = D.m ? Math.min(3, D.m) * 2.2 : D.citaVisivel ? -1.2 : 0;
   // take só do brinde não mostra nada do produto (tecido, bolso, kit…)
   if (soBrinde(shot) && !P.ex.itens.some(i => i.tipo === 'brinde')) return -4;
   if (shot.vis && !shot.claude) {
-    const base = literalLocal(shot, P);
+    const base = literalLocal(shot, P) + sDesc;
     // take longo: vale o MOMENTO em que o item aparece (um pouco menos que o take inteiro, para o take comprido
     // não ganhar só por ter mais quadros)
     if (!shot.mom || !(P.q || P.partes.length || P.ex.itens.length || P.ex.textura)) return base;
     let melhor = -Infinity; for (const mo of shot.mom) melhor = Math.max(melhor, literalLocal({ ...shot, vis: { ...shot.vis, ...mo.z } }, P));
     return Math.max(base, 0.9 * melhor);
   }
-  let s = 0;
+  let s = sDesc;
   const t = shot.tags || [], pt = shot.partes || [];
   const q = P.q;
   // quantidade: "3 calças" / "compre 3, leve 6" = as peças juntas na tela; 1 peça só não mostra a oferta
@@ -750,9 +901,10 @@ export function literalScore(shot, slot) {
     for (const c of P.cores) s += cores.includes(c) || (c === 'azul' && cores.includes('jeans')) ? 3 : -0.5;
   }
   // parte citada (bolso, cós, cordão, fenda…): o take TEM que mostrar essa parte; mostrar outra parte é erro
-  const partesFala = P.partes;
+  const partesFala = P.partes, dsa = sa(shot.desc || '');
   if (partesFala.length) {
-    const tem = partesFala.filter(p => pt.includes(p)).length;
+    // v94: a parte vale também pela descrição ("close no solado", "mão na alça"), não só pela lista de partes
+    const tem = partesFala.filter(p => pt.includes(p) || (dsa && PARTE_RE[p] && PARTE_RE[p].test(dsa))).length;
     if (tem) s += 5 + 1.5 * (tem - 1) + (t.includes('close_tecido') || t.includes('detalhe') || t.includes('mao_no_tecido') ? 1.5 : 0) - (ehAberto(shot) ? 2 : 0);
     else s += pt.some(p => p !== 'tecido') ? -2.5 : ehAberto(shot) ? -2 : -0.5;
   }
@@ -760,6 +912,8 @@ export function literalScore(shot, slot) {
   const ex = P.ex;
   const nMat = ex.itens.filter(i => i.tipo === 'material').length;
   if (nMat || ex.textura) s += 1.4 * mostraTecido(shot);
+  // v94: a descrição diz o material ("solado de borracha", "couro legítimo de perto"): é ele na tela, mesmo sem ser tecido
+  if (dsa) for (const it of ex.itens) if (it.tipo === 'material' && MATERIAIS[it.chave] && MATERIAIS[it.chave].test(dsa)) s += 4;
   // lycra/elastano = elasticidade: mãos esticando o tecido (ou puxando o cós) mostram o material melhor que qualquer close
   if (ex.itens.some(i => i.chave === 'lycra')) s += t.includes('esticando') ? 3.5 + (pt.includes('cos') || t.includes('cintura_cos') ? 0.5 : 0) : 0;
   // sintético (nylon, poliéster…): mãos esticando o tecido; natural (algodão, linho, viscose…): a textura de perto
@@ -774,10 +928,17 @@ export function literalScore(shot, slot) {
   for (const it of ex.itens) if (it.tipo === 'termico') s += mostraDemo(shot, 'vapor') ? 8 : t.includes('corpo_inteiro') || t.includes('meio_corpo') ? 2.5 : t.includes('segurando_peca') ? 1.5 : t.includes('close_tecido') ? 0 : 0.5;
   for (const it of ex.itens) if (it.tipo === 'agua') s += mostraDemo(shot, 'agua') ? 8 : t.includes('close_tecido') ? 1.5 : -0.5;
   // resistência com a escova/lixa passando no tecido (teste de resistência dos seus criativos)
-  if (ex.itens.some(i => i.tipo === 'prova' && i.chave === 'estica') && mostraDemo(shot, 'escova')) s += 6;
+  // (nos criativos "não rasga" é a mão puxando e "aguenta o tranco" é o corpo em ação, joelho levantado; a escova
+  // aparece em "poliamida de elite": vale para a resistência, mas atrás desses dois)
+  if (ex.itens.some(i => i.tipo === 'prova' && i.chave === 'estica')) {
+    if (mostraDemo(shot, 'escova')) s += 3;
+    if (/\b(tranco|aguenta\w*|resist\w*|rasg\w*)\b/.test(sa(slot.fala)) && emAcao(shot)) s += /\b(tranco|aguenta\w*)\b/.test(sa(slot.fala)) ? 9 : 6;
+  }
   for (const it of ex.itens) if (it.tipo === 'prova') {
     if (it.chave === 'estica') s += t.includes('esticando') ? 6 + (pt.includes('cos') || t.includes('cintura_cos') ? 0.5 : 0) : t.includes('mao_no_tecido') ? 1.5 : ehAberto(shot) ? -1.5 : -0.5;
     else if (it.chave === 'odor') s += t.includes('esticando') && !ehAberto(shot) ? 5 : t.includes('mao_no_tecido') ? 3 : t.includes('close_tecido') ? 1.5 : ehAberto(shot) ? -1.5 : -0.5;
+    else if (it.chave === 'flexivel') s += t.includes('amassando') || /\b(dobr|torc|flexion|entort)\w*/.test(sa(shot.desc)) ? 6 : t.includes('segurando_peca') ? 1 : -0.5;
+    else if (it.chave === 'impacto') s += /\b(sent(a|am|ando|ou|ar|ado|ada) (em )?cima|pis(a|ando|ou) (em )?cima|bat(e|em|endo|er|ida|ido|eu)|ca(i|iu|indo|ir|em)|caid[ao]s?|quedas?|derrub\w*|impact\w*|martel\w*|pis(a|am|ando|ado|ada|ar|ou)|pancad\w*|jog(a|am|ando|ado|ada|ar|ou)|arremess\w*|atira\w*)\b/.test(sa(shot.desc)) ? 6 : t.includes('amassando') || /\b(dobr|torc)\w*/.test(sa(shot.desc)) ? 1.5 : t.includes('segurando_peca') ? 0.5 : -0.5;
     else s += t.includes('amassando') ? 6 : Math.max(-1.5, 0.6 * mostraTecido(shot)); // sem take amassando: o tecido de perto, com a mão
   }
   for (const it of ex.itens) if (it.tipo === 'look') {
@@ -840,12 +1001,20 @@ export function custoLetreiro(sh) {
   return L.tipo === 'nenhum' ? 0.4 : L.tipo === 'corte' ? 0.3 : Math.min(2.5, 0.8 + 25 * (L.area || 0));
 }
 export function scoreParts(shot, slot, ctx) {
-  const w = needWeights(slot, ctx.isFirst, ctx.isLast); const tags = shot.tags || [];
+  const w = needWeights(slot, ctx.isFirst, ctx.isLast); const tags0 = shot.tags || [];
+  // v94: anúncio de calçado: o calçado no pé é a "peça vestida" (abre, fecha e mostra o caimento)
+  const tags = PRODUTO.perfil === 'calcado' && tags0.includes('calcado') && !tags0.includes('corpo_inteiro') ? [...tags0, 'corpo_inteiro'] : tags0;
   // fala que cita item (material, parte, cor, quantidade…): mostrar o item pesa mais que corte casado e variedade
-  const temItem = exigencia(falaVisual(slot)).itens.length > 0, lit = literalScore(shot, slot);
+  const temItem = exigencia(falaVisual(slot)).itens.length > 0 || temTermoVisivel(slot), lit = literalScore(shot, slot);
   let fala = lit * (temItem ? 1.3 : 1);
   // o take que MOSTRA o item citado sempre passa na frente de um escolhido por variedade ou corte bonito
   if (temItem) fala += lit >= 3 ? 2.5 : lit <= 0 ? -1 : 0;
+  // v94: o kit na oferta/urgência; numa fala que não é de kit, preço nem oferta, a peça vestida
+  if (mostraKit(shot)) {
+    if (ehPromo(slot)) fala += 3;
+    else if (temItem) { const its = exigencia(falaVisual(slot)).itens; if (lit < 3 && its.length && !its.some(i => i.tipo === 'qtd' || i.tipo === 'termico' || i.tipo === 'cor')) fala -= 1.5; }
+    else if (!temItem && !ctx.isFirst && !(slot.cats || []).some(c => KIT_OK.has(c))) fala -= 3;
+  }
   if (slot.continua && slot.brindeExtra && mostraBrinde(shot, slot.brindeExtra)) fala += 3;   // o resto da fala do brinde: outro take dele é bem-vindo
   else if (soBrinde(shot) && !exigencia(falaVisual(slot)).itens.some(i => i.tipo === 'brinde')) fala -= 6;
   for (const t of tags) fala += w[t] || 0;
@@ -989,20 +1158,22 @@ function atribuirMax(V) {
 // de o primeiro trecho levar o melhor take e o seguinte ficar sem nada, a divisão é feita de uma vez, para o
 // MAIOR número de falas mostrar o que dizem (e, entre empates, o take que mostra melhor).
 export function reservarItens(slots, shots, locked) {
-  const ks = slots.map((sl, k) => k).filter(k => !locked[k] && exigencia(falaVisual(slots[k])).itens.length);
+  const promo = k => ehPromo(slots[k]) && !exigencia(falaVisual(slots[k])).itens.length;
+  const ks = slots.map((sl, k) => k).filter(k => !locked[k] && (exigencia(falaVisual(slots[k])).itens.length || promo(k) || temTermoVisivel(slots[k])));
   const cols = shots.filter(sh => !(sh.problemas || []).includes('pessoa_oposta') && !sh.semDesc);
   if (!ks.length || !cols.length) return new Map();
   const V = ks.map(k => {
-    const sl = slots[k], peso = sl.herda ? 0.6 : 1;
+    if (promo(k)) return cols.map(sh => sh.end - sh.start < slots[k].dur - 0.01 ? -50 : mostraKit(sh) ? 5 + 0.4 * (1 - k / slots.length) : 0); // vale metade de um item dito
+    const sl = slots[k], peso = sl.herda ? 0.6 : 1, lim = exigencia(falaVisual(sl)).itens.length ? 3 : 2; // só pela descrição: 1 palavra em comum já vale
     return cols.map(sh => {
       if (sh.end - sh.start < sl.dur - 0.01) return -50; // não cabe
       const l = literalScore(sh, sl);
       // empate: a 1ª vez que a fala cita o item (o gancho "kit de 6") vale um pouco mais que as repetições
-      return peso * ((l >= 3 ? 10 : 0) + Math.max(-4, Math.min(l, 9))) + 0.4 * (1 - k / slots.length);
+      return peso * ((l >= lim ? 10 : 0) + Math.max(-4, Math.min(l, 9))) + 0.4 * (1 - k / slots.length);
     });
   });
   const r = atribuirMax(V), res = new Map();
-  r.forEach((j, i) => { if (j >= 0 && V[i][j] >= 10 * (slots[ks[i]].herda ? 0.6 : 1)) res.set(cols[j].id, ks[i]); });
+  r.forEach((j, i) => { if (j >= 0 && V[i][j] >= (promo(ks[i]) ? 5 : 10 * (slots[ks[i]].herda ? 0.6 : 1))) res.set(cols[j].id, ks[i]); });
   return res;
 }
 
@@ -1144,6 +1315,87 @@ function partirBrindes(slots, shots) {
   }
   if (mudou) slots.forEach((s2, i) => { s2.k = i; });
 }
+// v94: a fala cita um item (sola, cós, palmilha…) e o único take que mostra é mais curto que o trecho: o take do
+// item entra pelo tempo que ele tem, na palavra, e o resto da fala segue com outro take (em vez de entrar uma
+// imagem que não mostra o item). Mesma ideia do brinde com take curto.
+function partirItensCurtos(slots, shots) {
+  let mudou = false;
+  for (let k = slots.length - 1; k >= 0; k--) {
+    const sl = slots[k]; if (sl.brindeParte || sl.continua || sl.rajada || sl.brindeItem || sl.dur < 1) continue;
+    if (!(exigencia(falaVisual(sl)).itens.length || temTermoVisivel(sl))) continue;
+    const cands = shots.filter(sh => !(sh.problemas || []).includes('pessoa_oposta') && literalScore(sh, sl) >= 3);
+    if (!cands.length || cands.some(sh => sh.end - sh.start >= sl.dur - 0.01)) continue; // nenhum, ou um cabe inteiro
+    const dmax = Math.max(...cands.map(sh => sh.end - sh.start)) - 0.02;
+    if (dmax < 0.5 || sl.dur - dmax < 0.25) continue;
+    const t = +(sl.t0 + dmax).toFixed(3);
+    const a = { ...sl, t1: t, dur: +(t - sl.t0).toFixed(3) };
+    const b = { ...sl, t0: t, dur: +(sl.t1 - t).toFixed(3), continua: true, interno: true }; delete b.tFala; delete b.herda; delete b.ajuste;
+    slots.splice(k, 1, a, b); mudou = true;
+  }
+  if (mudou) slots.forEach((s2, i) => { s2.k = i; });
+}
+// v94: takes crus curtos (vídeos do Douyin já cortados): quando não há take novo que cubra a fala inteira, mas sobram
+// takes curtos, a fala vira dois takes (corte no começo de uma palavra) em vez de repetir um pedaço que já passou
+function partirPorFalta(slots, shots, ehBr) {
+  const base = []; const vistos = new Set();
+  for (const sh of [...shots].sort((a, b) => (b.end - b.start) - (a.end - a.start))) {
+    if ((sh.problemas || []).includes('pessoa_oposta') || sh.semDesc || (sh.parecidos || []).some(id => vistos.has(id))) continue;
+    vistos.add(sh.id); base.push(sh.end - sh.start);
+  }
+  if (!base.length) return;
+  let mudou = false;
+  for (let volta = 0; volta < 24; volta++) {
+    const livres = [...base].sort((a, b) => a - b), sem = [];
+    // cada fala leva o take mais curto que a cobre, da mais longa para a mais curta
+    for (const sl of slots.filter(x => !ehBr(x)).sort((a, b) => b.dur - a.dur)) { const i = livres.findIndex(d => d >= sl.dur - 0.01); if (i >= 0) livres.splice(i, 1); else sem.push(sl); }
+    if (!sem.length || livres.length < 2) break;
+    let feito = false;
+    for (const sl of sem) {
+      if (sl.dur < 1.05 || sl.rajada) continue;
+      const cand = (sl.ws || []).filter(t => t - sl.t0 >= 0.5 && sl.t1 - t >= 0.5).sort((a, b) => Math.abs(a - (sl.t0 + sl.t1) / 2) - Math.abs(b - (sl.t0 + sl.t1) / 2));
+      const t = cand.find(x => { const m = Math.max(x - sl.t0, sl.t1 - x), n = Math.min(x - sl.t0, sl.t1 - x); return livres.filter(d => d >= m - 0.01).length >= 1 && livres.filter(d => d >= n - 0.01).length >= 2; });
+      if (t === undefined) continue;
+      const k = slots.indexOf(sl), a = { ...sl, t1: t, dur: +(t - sl.t0).toFixed(3), ws: sl.ws.filter(x => x < t - 0.01) };
+      const b = { ...sl, t0: t, dur: +(sl.t1 - t).toFixed(3), ws: sl.ws.filter(x => x > t + 0.05), continua: true, interno: true }; delete b.tFala; delete b.herda; delete b.ajuste;
+      slots.splice(k, 1, a, b); mudou = feito = true; break;
+    }
+    if (!feito) break;
+  }
+  if (mudou) slots.forEach((s2, i) => { s2.k = i; });
+}
+// v94: duas falas vizinhas pedem o mesmo item ("tem bolso | com zíper", "e cós | com cordão", "de nylon | com
+// elastano") e só há um take que mostra: em vez de uma delas ficar com uma imagem que não mostra nada, as duas viram
+// um trecho só com esse take (sem corte no meio). E se um take liberado assim serve a outra fala que ficou sem nada,
+// ela passa a mostrar o que diz. Só quando falta take do item; nunca com escolha travada.
+function juntarItensVizinhos(slots, shots) {
+  const cols = shots.filter(sh => !(sh.problemas || []).includes('pessoa_oposta') && !sh.semDesc);
+  if (!cols.length) return;
+  const byId = new Map(cols.map(sh => [sh.id, sh]));
+  const pede = sl => sl && !sl.brindeItem && !sl.brindeParte && !sl.brindeExtra && !sl.rajada && !sl.continua && (exigencia(falaVisual(sl)).itens.length || temTermoVisivel(sl));
+  const serve = (sh, sl) => literalScore(sh, sl) >= (exigencia(falaVisual(sl)).itens.length ? 3 : 2);
+  const juntar = a => {
+    const A = slots[a], B = slots[a + 1];
+    slots.splice(a, 2, { ...A, t1: B.t1, dur: +(B.t1 - A.t0).toFixed(3), ...(B.b1 !== undefined ? { b1: B.b1 } : {}), fala: `${A.fala || ''} ${B.fala || ''}`.replace(/\s+/g, ' ').trim(), cats: [...new Set([...(A.cats || []), ...(B.cats || [])])], juntou: true });
+    slots.forEach((s2, i) => { s2.k = i; });
+  };
+  const cabe = (X, a, b) => { const D = slots[b].t1 - slots[a].t0; return D <= 4 && X.end - X.start >= D + 0.02; };
+  for (let volta = 0; volta < 6; volta++) {
+    const deK = new Map(); for (const [id, k] of reservarItens(slots, cols, {})) if (byId.has(id)) deK.set(k, byId.get(id));
+    const sem = slots.map((sl, k) => k).filter(k => pede(slots[k]) && !deK.has(k)); // falas do item que ficaram sem take
+    let feito = -1;
+    for (const u of sem) {
+      for (const v of [u - 1, u + 1]) { const X = deK.get(v); if (X && pede(slots[v]) && cabe(X, Math.min(u, v), Math.max(u, v)) && serve(X, slots[u])) { feito = Math.min(u, v); break; } }
+      if (feito >= 0) break;
+      for (const [v, X] of deK) {
+        for (const w of [v - 1, v + 1]) { const Y = deK.get(w); if (Y && w !== u && v !== u && serve(Y, slots[u]) && Y.end - Y.start >= slots[u].dur - 0.01 && cabe(X, Math.min(v, w), Math.max(v, w)) && serve(X, slots[w])) { feito = Math.min(v, w); break; } }
+        if (feito >= 0) break;
+      }
+      if (feito >= 0) break;
+    }
+    if (feito < 0) break;
+    juntar(feito);
+  }
+}
 function partirPorBrindes(slots) {
   let mudou = false;
   for (let k = slots.length - 1; k >= 0; k--) {
@@ -1164,15 +1416,18 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
   // grupo do brinde à parte: só entra nos trechos do brinde; os trechos do produto só veem os takes do produto
   const shotsBr = BRINDE.tem ? todos.filter(sh => ehBrinde(sh) && (!BRINDE.usar || BRINDE.usar.has(sh.id))) : []; // brinde desligado: os vídeos dele não entram
   const shots = todos.filter(sh => !ehBrinde(sh));
+  setVocab(shots); // v94: o que os takes deste projeto mostram (pela descrição da IA)
   const durTot = slots.length ? slots[slots.length - 1].t1 : 0;
   // v93: o trecho que cita um brinde da lista pelo nome sabe qual é (o take vem do vídeo DELE). Sem o tempo de cada
   // palavra (legenda editada à mão), a frase que cita dois brindes é dividida pela posição de cada nome no texto
   if (BRINDE.tem && BRINDE.itens.length > 1 && !Object.keys(locked).length) partirPorBrindes(slots);
   for (const sl of slots) { const it = BRINDE.tem ? itemDaFala(sl.fala) : null; if (it) sl.brindeItem = it.id; else delete sl.brindeItem; }
   BRINDE.semVideo = [];
-  const brindeK = shotsBr.length ? trechosDoBrinde(slots, shotsBr.length, durTot) : new Set();
   const byId = new Map(todos.map(s => [s.id, s])); const F = prepararFluxo(shots);
-  if (!Object.keys(locked).length) partirBrindes(slots, shots);
+  if (!Object.keys(locked).length) { partirBrindes(slots, shots); if (!BRINDE.marcados.size && !BRINDE.desmarcados.size) { partirItensCurtos(slots, shots); juntarItensVizinhos(slots, shots); partirPorFalta(slots, shots, sl => !!shotsBr.length && falaDoBrinde(sl)); } }
+  // os trechos do brinde só são contados DEPOIS de dividir/juntar os trechos (antes, o número deles ficava velho e o
+  // take do relógio podia cair em outra fala)
+  const brindeK = shotsBr.length ? trechosDoBrinde(slots, shotsBr.length, durTot) : new Set();
   const cortes = cortesDe(videos);
   const used = {}; const usedShots = new Set(); const plan = new Array(slots.length).fill(null); const videoUse = {};
   const usoK = new Map(); // take → trechos onde já entrou (outro trecho do mesmo take só longe e no máximo 2 vezes)
@@ -1199,7 +1454,9 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
   // ordem: fala que cita quantidade ("leve 6 shorts") primeiro, depois necessidades específicas, gancho e CTA
   const prio = slots.map(s => {
     const p = PRIORITY.findIndex(c => s.catsInicio.includes(c));
-    return { k: s.k, p: pedidoDe(falaVisual(s)).q ? -3 : s.k === 0 ? -2 : s.k === slots.length - 1 ? -1 : (p < 0 ? 99 : p) };
+    const soHerda = s.herda && !exigencia(s.fala || '').itens.length; // v94: quem DIZ o item escolhe antes de quem só o herda
+    const visivel = p < 0 && temTermoVisivel(s); // e quem cita algo que um take mostra escolhe antes da fala genérica
+    return { k: s.k, p: pedidoDe(falaVisual(s)).q ? -3 : s.k === 0 ? -2 : s.k === slots.length - 1 ? -1 : soHerda ? 150 : visivel ? 50 : (p < 0 ? 99 : p) };
   }).sort((a, b) => a.p - b.p || a.k - b.k);
   // trechos do brinde: o melhor take do grupo do brinde (o que ainda não entrou; cabe inteiro de preferência)
   const itensUsados = new Set();
@@ -1226,11 +1483,17 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
       if (best) break;
     }
     if (!best) continue;
+    // só há um take deste brinde e ele acabou de passar inteiro: a fala seguinte ("…pra completar") volta para o produto
+    if (!best.cabe && usedShots.has(best.sh.id) && plan[k - 1] && plan[k - 1].shotId === best.sh.id && !BRINDE.marcados.has(k)) continue;
     const cita = falaDoBrinde(slot), idB = slot.brindeItem || itemDoTake(best.sh), itB = BRINDE.itens.find(i => i.id === idB), nomeB = itB ? itB.nome : BRINDE.nome;
     if (idB) itensUsados.add(idB);
     take(k, best.sh, best.x, 'regras', slot.brindeItem ? `A fala cita ${nomeB}: take do vídeo de ${nomeB}, começando na palavra.` : cita ? `A fala cita o brinde${nomeB ? ' (' + nomeB + ')' : ''}: take do vídeo do brinde.` : `Brinde${nomeB ? ' (' + nomeB + ')' : ''} perto do fim, antes da urgência/CTA (a fala não cita o brinde; dá para mudar na Sincronia).`, { brinde: true, ...(idB ? { brindeItem: idB } : {}), ...(best.cabe ? {} : { preenchido: 'curto' }) });
   }
-  for (const { k } of prio) {
+  // v94: fala sem item que só acharia um take guardado para outra fala (que vai mostrar o item dele) espera: escolhe
+  // por último, quando essas falas já têm o take delas (e repete um take, se for o caso, em vez de tirar o take certo)
+  const fila = prio.map(p => p.k), adiou = new Set();
+  for (let qi = 0; qi < fila.length; qi++) {
+    const k = fila[qi];
     if (plan[k]) continue;
     const slot = slots[k];
     let best = null;
@@ -1238,22 +1501,31 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
     // 2ª, só se não sobrar nenhum: aceita outro trecho de um take já usado, marcado como repetido
     // item citado (as 6 peças, o tecido, o bolso…) e só um take mostra isso de verdade: pode usar OUTRO trecho
     // desse mesmo take (sem repetir imagem), em vez de pôr na tela algo que não é o que a fala diz
-    const itemK = exigencia(falaVisual(slot)).itens.length > 0;
+    const itemK = exigencia(falaVisual(slot)).itens.length > 0 || temTermoVisivel(slot);
     // outro trecho de um take já usado: só se NENHUM take ainda livre (e que não seja a mesma cena de um já usado)
     // mostra o item, longe (9+ trechos) do outro uso e no máximo 2 vezes — os seus criativos nunca repetem perto
     const temLivre = itemK && shots.some(sh => !usedShots.has(sh.id) && !(sh.problemas || []).includes('pessoa_oposta') && !(sh.parecidos || []).some(id => usedShots.has(id)) && sh.end - sh.start >= slot.dur - 0.01 && literalScore(sh, slot) >= 3 && !(reserva.has(sh.id) && reserva.get(sh.id) !== k && !plan[reserva.get(sh.id)]));
     const recentes = []; for (let j = k - 6; j <= k + 6; j++) if (j !== k && plan[j] && !plan[j].faltou) recentes.push({ d: Math.abs(j - k), p: plan[j], s: byId.get(plan[j].shotId) });
     // 1ª passada: take inédito e que NÃO é o mesmo movimento de um já usado (mesma tomada contínua ou cena quase
     // igual) — a não ser que seja o take que mostra o item que a fala cita; 2ª: aceita o mesmo movimento; 3ª: reuso
-    for (const [reuso, relaxa] of [[false, false], [false, true], [true, true]]) {
+    for (const [reuso, relaxa, semReserva] of [[false, false, false], [false, true, false], [true, true, false], [true, true, true]]) {
+      if (semReserva && !itemK && !adiou.has(k) && [...reserva.values()].some(rk => rk !== k && !plan[rk])) { adiou.add(k); fila.push(k); best = 'adiou'; break; }
       for (const shot of shots) {
         if (excluir[k] && excluir[k].includes(shot.id)) continue;
         // cada parte do roteiro com um take DIFERENTE: um take já usado (mesmo que outro pedaço dele) só volta na
         // última passada, quando nenhum take novo cabe nesta fala
-        const outroTrecho = false;
-        if (!reuso && usedShots.has(shot.id)) continue;
+        // v94: a fala cita um item e NENHUM take livre mostra isso: outro trecho (sem sobrepor) do take que mostra,
+        // longe (3+ trechos) do primeiro uso e no máximo 2 vezes, em vez de uma imagem que não é o que a fala diz
+        const usos = usoK.get(shot.id) || [];
+        const outroTrecho = !reuso && usedShots.has(shot.id) && itemK && !temLivre && usos.length < 2 && usos.every(j => Math.abs(j - k) >= 3) && literalScore(shot, slot) >= 3;
+        if (!reuso && usedShots.has(shot.id) && !outroTrecho) continue;
+        if (reuso && !semReserva && usos.some(j => Math.abs(j - k) < 3)) continue; // repetir, só longe do primeiro uso
+        if (reuso && usos.some(j => Math.abs(j - k) < 2) && shots.some(sh => sh.id !== shot.id && sh.end - sh.start >= slot.dur && !(usoK.get(sh.id) || []).some(j => Math.abs(j - k) < 2))) continue; // nunca colado, se houver outro
         const doItem = itemK && literalScore(shot, slot) >= 3;
         if (!relaxa && !doItem && (shot.parecidos || []).some(id => usedShots.has(id))) continue;
+        // v94: o take guardado para a fala que cita o item dele não vai para outra fala que não mostra nada dele
+        // (nem na repetição: antes repete outro take do que tira o take de uma fala que ainda vai mostrar o item dele)
+        { const rk0 = reserva.get(shot.id); if (!semReserva && rk0 !== undefined && rk0 !== k && !plan[rk0]) continue; }
         let wins = freeWindows(shot, used, slot.dur, margem);
         // 1ª passada: só janelas que não continuam o movimento de um trecho já usado (o take do item citado passa)
         if (!relaxa && !doItem) wins = wins.filter(x => !mesmoMovimento(shot.videoId, x, x + slot.dur, used, cortes));
@@ -1279,6 +1551,7 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
       }
       if (best) break;
     }
+    if (best === 'adiou') continue;
     if (!best) { plan[k] = { slot: k, faltou: true, motivo: 'Não sobrou trecho limpo longo o bastante — adicione mais vídeos ou escolha à mão.' }; continue; }
     const extra = excluir[k] ? { rejeitados: excluir[k].slice() } : {};
     if (best.reuso) extra.repetido = true;
@@ -1396,12 +1669,14 @@ function rajadaDeVariantes(plan, slots, shots, byId, { margem = 0.25, excluir = 
     const d = sl.dur / m;
     const usedShots = new Set(plan.filter((x, j) => x && !x.faltou && j !== k).map(x => x.shotId));
     const used = {}; plan.forEach((x, j) => { if (x && !x.faltou && j !== k) (used[x.videoId] = used[x.videoId] || []).push([x.in, x.out]); });
-    const esc = [sh0], cores = new Set([corDe(sh0)]), vids = new Set([sh0.videoId]);
+    // v94: a sequência é de PEÇAS (vestidas ou na mão); close de barra, cós ou tecido não mostra "o kit"
+    const pecaNaTela = sh => { const t = sh.tags || []; return !(t.includes('detalhe') || t.includes('close_tecido')) || ['corpo_inteiro', 'meio_corpo', 'kit_varias', 'segurando_peca', 'dobrado_pilha'].some(x => t.includes(x)); };
+    const esc = pecaNaTela(sh0) ? [sh0] : [], cores = new Set(esc.map(corDe)), vids = new Set(esc.map(x => x.videoId));
     // variante nunca é o mesmo movimento de um take já usado (mesma tomada contínua ou cena quase igual)
-    const cand = shots.filter(sh => sh.id !== sh0.id && !usedShots.has(sh.id) && !(sh.problemas || []).includes('pessoa_oposta') && !sh.semDesc && !soBrinde(sh)
+    const cand = shots.filter(sh => sh.id !== sh0.id && !usedShots.has(sh.id) && !(sh.problemas || []).includes('pessoa_oposta') && !sh.semDesc && !soBrinde(sh) && pecaNaTela(sh)
       && !(sh.parecidos || []).some(id => usedShots.has(id)) && !mesmaTomada(sh, used, cortes)
       && sh.end - sh.start >= d - 0.01 && !(excluir[k] || []).includes(sh.id)).map(sh => ({ sh, v: variante(sh) + 4 * Math.min(nPecas(sh) - 1, q - 1) })).filter(x => x.v > 0).sort((a, b) => b.v - a.v);
-    let soma = nPecas(sh0);
+    let soma = esc.length ? nPecas(sh0) : 0;
     for (const { sh } of cand) {
       if (esc.length >= m || (soma >= q && esc.length >= 2)) break;
       const c = corDe(sh); if (cores.has(c) || vids.has(sh.videoId)) continue;
@@ -1418,7 +1693,7 @@ function rajadaDeVariantes(plan, slots, shots, byId, { margem = 0.25, excluir = 
       novosS.push(s2);
       const sh = esc[i];
       let x = p.in;
-      if (i > 0) { const w = freeWindows(sh, used, s2.dur - 0.01, margem); x = w.length ? w[0] : sh.start; }
+      if (sh !== sh0) { const w = freeWindows(sh, used, s2.dur - 0.01, margem); x = w.length ? w[0] : sh.start; }
       (used[sh.videoId] = used[sh.videoId] || []).push([x, x + s2.dur]);
       novosP.push({ ...(i === 0 ? p : {}), shotId: sh.id, videoId: sh.videoId, videoName: sh.videoName, in: +x.toFixed(3), out: +(x + s2.dur).toFixed(3), fonte: 'regras',
         motivo: `Fala de ${q} peças: nenhum take livre mostra as ${q} juntas, então a fala é completada com ${n} takes de peças/cores diferentes (${i + 1}/${n}, ${nPecas(sh)} peça${nPecas(sh) > 1 ? 's' : ''} neste)${sh.desc ? ': ' + sh.desc : ''}` });
@@ -1525,9 +1800,15 @@ function trocarPorConteudo(plan, slots, shots, byId, F, { margem = 0.25, excluir
         if (j === i || !livre(j)) continue;
         const A = byId.get(plan[i].shotId), B = byId.get(plan[j].shotId); if (!A || !B || A.id === B.id) continue;
         if ((excluir[i] || []).includes(B.id) || (excluir[j] || []).includes(A.id)) continue;
-        const litAntes = literalScore(A, slots[i]) + literalScore(B, slots[j]);
-        const litDepois = literalScore(B, slots[i]) + literalScore(A, slots[j]);
-        if (litDepois < litAntes + 1.5) continue;                    // só troca se mostrar CLARAMENTE melhor
+        const ai = literalScore(A, slots[i]), bj = literalScore(B, slots[j]), bi = literalScore(B, slots[i]), aj = literalScore(A, slots[j]);
+        if (bi + aj < ai + bj + 1.5) continue;                       // só troca se mostrar CLARAMENTE melhor
+        // v94: a troca nunca tira o take que mostra o item de uma fala, a não ser que as duas passem a mostrar
+        // (o vapor saindo do tecido saía da "regulação térmica" para uma fala que ele mostrava pela metade)
+        const mostra = v => v >= 3, nA = mostra(ai) + (itemSlot[j] && mostra(bj)), nD = mostra(bi) + (itemSlot[j] && mostra(aj));
+        if (nD < nA || (nD === nA && ((mostra(ai) && !mostra(bi)) || (itemSlot[j] && mostra(bj) && !mostra(aj))))) continue;
+        // nem deixa o mesmo take colado nele mesmo
+        const cola = (k, id, o) => [k - 1, k + 1].some(q => q !== o && plan[q] && !plan[q].faltou && plan[q].shotId === id);
+        if (cola(i, B.id, j) || cola(j, A.id, i)) continue;
         const E = estado([i, j]);
         const wB = freeWindows(B, E.used, slots[i].dur, margem), wA = freeWindows(A, E.used, slots[j].dur, margem);
         if (!wB.length || !wA.length) continue;
@@ -1565,7 +1846,9 @@ function refinarFluxo(plan, slots, shots, byId, F, { margem = 0.25, excluir = {}
         return { shot, x, sc: scoreShot(shot, slot, ctx) + ajusteDoTrecho(shot, slot, x) + fluxoTotal(F, plan, k, shot, x, slot.dur, byId) };
       };
       const atual = avalia(byId.get(p.shotId)); if (!atual) continue;
-      const cands = shots.filter(s => s.id !== p.shotId && !usedShots.has(s.id) && !(excluir[k] || []).includes(s.id))
+      // v94: a fluidez nunca troca o take que mostra o que a fala diz por um que não mostra
+      const litAtual = literalScore(byId.get(p.shotId), slot);
+      const cands = shots.filter(s => s.id !== p.shotId && !usedShots.has(s.id) && !(excluir[k] || []).includes(s.id) && !(litAtual >= 3 && literalScore(s, slot) < litAtual - 1))
         .map(s => ({ s, b: scoreShot(s, slot, ctx) })).sort((a, b) => b.b - a.b).slice(0, 8).map(c => avalia(c.s)).filter(Boolean);
       let best = atual; for (const c of cands) if (c.sc > best.sc + 0.3) best = c;
       if (best.shot.id !== p.shotId || Math.abs(best.x - p.in) > 1e-3) {

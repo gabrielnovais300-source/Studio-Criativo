@@ -193,13 +193,13 @@ const KW = [
   ['gancho', /\b(amiga|mulher|olha so|olha|fala irmao|irmao|ei|atencao|voce sabia)\b/],
   ['kit', /\b(kits?|conjunto|pecas|leve \w+|pague \w+|leva|levar|compre (\d+|duas|dois|tres|quatro|cinco|seis))\b|\b(\d+|duas|tres|quatro|cinco|seis|sete|oito|dez|doze) (calcas|shorts|bermudas|regatas|pecas|camisetas|blusas|pijamas|camisolas|cores|conjuntos|sutias|calcinhas|cuecas|meias)\b/],
   ['preco', /\b(por apenas|apenas|por menos|menos de|reais|conto|contos|preco|desconto|off|centavos|noventa|oitenta|setenta|cem)\b/],
-  ['tecido', /\b(feit[oa]s?|tecido|malha|algodao|nylon|nailon|poliester|poliamida|viscose|lycra|elastano|seda|linho|microfibra|liocel|lyocell|ice silk|dry|material|tatico)\b/],
+  ['tecido', /\b(feit[oa]s?|tecido|malha|algodao|nylon|nailon|poliester|poliamida|viscose|lycra|elastano|seda|linho|microfibra|liocel|lyocell|ice silk|dry|material|tatico|couro|camurca|nobuck|borracha)\b/],
   ['toque', /\b(toque|macio|macia|maciez|desliza|pele|suave|levinh[oa]|leve)\b/],
   ['resistencia', /\b(rasg\w*|resist\w*|aguent\w*|tranco|estic\w*|elasticidade|lace\w*|deform\w*|durav\w*)\b/],
   ['amassar', /\b(amass\w*|amarrot\w*|torce\w*)\b/],
   ['cintura', /\b(cintura|cos|elastico|cordao|ajust\w*|modela|abraca|aperta|apertar|franzido)\b/],
   ['caimento', /\b(caimento|valoriza|silhueta|corpo|alonga|solt[oa]|soltinh[oa]|bumbum|marca)\b/],
-  ['detalhe', /\b(bolso|bolsos|fenda|fendinha|botao|botoes|costura|detalhe|decote|bordado|microfuros?|furinhos?|furos)\b/],
+  ['detalhe', /\b(bolso|bolsos|fenda|fendinha|botao|botoes|costura|detalhe|decote|bordado|microfuros?|furinhos?|furos|solas?|solados?|tratorad\w*|antiderrapante|canos?|bicos?|biqueiras?|saltos?|palmilhas?|cadarc\w*|ziper|alcas?|bojos?|anatomic\w*)\b/],
   ['cor', /\b(desbot\w*|cor|cores)\b/],
   ['frescor', /\b(termic\w*|fresc\w*|calor|frio|suor|respira\w*|ventil\w*|odor|cheiro|sol)\b/],
   ['forro', /\b(forro|interno|forrad\w*)\b/],
@@ -207,7 +207,7 @@ const KW = [
   ['acao', /\b(treino|trabalho|trampo|postura|fadiga|respeito|academia|corrida|dia a dia|rotina)\b/],
   ['look', /\b(combina|look|tenis|rasteirinha|sandalia|regata|cropped|sapato)\b/],
   ['tamanho', /\b(pp|gg|xg|g[1-4]|tamanhos?|numeracao|plus size)\b/],
-  ['urgencia', /\b(promocao|oferta|domingo|acaba|termina|agora|sempre|ultima|ultimos|primeiros|corre|correr|ja era)\b/],
+  ['urgencia', /\b(promocao|oferta|domingo|acaba|termina|agora|sempre|ultima|ultimos|primeiros|(?<!\b(no|do|pro|nesse|nosso|seu|meu) )corre|ja era)\b/],
   ['cta', /\b(clique|clica|saiba mais|garanta|link|toque no botao|compre (agora|ja|aqui|o seu|a sua))\b/],
 ];
 
@@ -239,8 +239,10 @@ export function consertarTermos(texto) {
   return { texto: t, trocas };
 }
 
+// "Clica no botão", "botão abaixo": é o botão da tela (CTA), não o botão da peça
+export const BOTAO_CTA = /\b(clica\w*|cliqu\w*|apert[ae]\w*|toc[ae]\w*|toque|pression\w*)( (agora|ja|logo|aqui|ai))?( (no|nesse|neste|ali no|aqui no|o|nos))? bot(ao|oes)\b|\bbot(ao|oes) (abaixo|aqui|ai|ali|de baixo|saiba mais|de comprar|comprar|de compra|azul|laranja|verde|do link|da oferta)\b|^\W*(no|nesse|neste|ali no|aqui no) bot(ao|oes)\b(?! (de pressao|dourad|metalic|de metal|frontal|lateral))/g;
 export function categoriasDaFala(texto) {
-  const t = stripAccents((texto || '').toLowerCase()).replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ');
+  const t = stripAccents((texto || '').toLowerCase()).replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').replace(BOTAO_CTA, ' clique ');
   const out = [];
   for (const [cat, re] of KW) if (re.test(t)) out.push(cat);
   return out;

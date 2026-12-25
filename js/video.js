@@ -143,6 +143,24 @@ export function hashDist(a, b) {
 }
 export const MOTIVOS = { transicao: 'transição ou corte', borrado: 'borrado', preto: 'tela preta', curto: 'curto demais (< 0,5 s)', parado: 'parado (foto ou congelado)' };
 
+// o quanto o cenário mudou: só os blocos da borda (as 2 colunas de cada lado), que a pessoa e a peça quase não cobrem
+const FUNDO_OUTRO = 0.62, RAMPA = 0.72, FUSAO_ANTES = 0.1;
+function mudouFundo(a, b) {
+  const nx = SW / BW, ny = SH / BH; let ch = 0, k = 0;
+  for (let y = 0; y < ny; y++) for (let x = 0; x < nx; x++) {
+    if (x > 1 && x < nx - 2) continue;
+    const i = (y * nx + x) * 3; k++;
+    if ((Math.abs(a[i] - b[i]) + Math.abs(a[i + 1] - b[i + 1]) + Math.abs(a[i + 2] - b[i + 2])) / 3 > 14) ch++;
+  }
+  return ch / k;
+}
+
+// troca de cena sem corte seco (fusão, a cena nova entrando de lado ou por cima): o CENÁRIO estava parado, muda num
+// degrau de até 0,4 s e fica parado de novo em outra imagem. Pessoa, peça ou câmera em movimento não fazem degrau
+const DEGRAU = 0.55, PARADO = 0.25;
+const trocouCenario = (perto, ta, tb) => { const A = perto(ta), B = perto(tb), A2 = perto(ta - 0.2), B2 = perto(tb + 0.2);
+  const muda = mudouFundo(A.b, B.b); return muda >= DEGRAU && mudouFundo(A2.b, A.b) <= PARADO * muda / DEGRAU && mudouFundo(B.b, B2.b) <= PARADO * muda / DEGRAU; };
+
 // cortes, trechos instáveis e takes (com o motivo de cada descarte) a partir da série de quadros
 export function detectShots(samples, dur) {
   const n = samples.length;
@@ -158,6 +176,10 @@ export function detectShots(samples, dur) {
   // praticamente a mesma imagem, o salto foi do movimento da câmera (zoom/pan rápido) ou um clarão, não corte seco
   const perto = (t) => { let lo = 0, hi = n - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (samples[m].t < t) lo = m + 1; else hi = m; } return samples[lo]; };
   const mesmaCena = (i) => { const a = perto(samples[i - 1].t - 0.5), b = perto(samples[i].t + 0.5); return a !== b && changeRatio(a.b, b.b) < 0.12; };
+  // v94 (medido nas 235 cenas dos criativos de referência): puxar a peça, trocar o kit na mão e girar o corpo mudam
+  // quase a imagem toda, mas o CENÁRIO (as bordas do quadro) continua o mesmo. Transição de verdade leva a outro
+  // cenário. Sem essa conta, 111 das 235 cenas eram descartadas como "transição" ou "borrado".
+  const outraCena = (ta, tb) => { const a = perto(ta), b = perto(tb); return a !== b && (mudouFundo(a.b, b.b) >= FUNDO_OUTRO || changeRatio(a.b, b.b) >= 0.9); };
   for (let i = 1; i < n; i++) {
     const lo = Math.max(1, i - 6), hi = Math.min(n, i + 7);
     const around = []; for (let k = lo; k < hi; k++) if (Math.abs(k - i) > 1) around.push(r[k]);
@@ -179,15 +201,16 @@ export function detectShots(samples, dur) {
     // lacuna: o navegador pulou muitos quadros e a imagem mudou no meio — não dá pra saber o que houve ali
     if (samples[i].t - samples[i - 1].t > 0.25 && r[i] >= 0.35) unstable.push([samples[i - 1].t, samples[i].t, 'transicao']);
     // transição/borrão: vários quadros seguidos mudando muito
-    if (r[i] >= 0.45 && i >= 2 && r[i - 1] >= 0.45) unstable.push([T(i - 2), T(i + 1), 'transicao']);
+    if (r[i] >= 0.45 && i >= 2 && r[i - 1] >= 0.45 && outraCena(T(i - 2) - 0.35, T(i + 1) + 0.35)) unstable.push([T(i - 2), T(i + 1), 'transicao']);
     if (samples[i].sharp < Math.max(8, 0.4 * medSharp) && samples[i].luma > 20) unstable.push([T(i - 1), T(i + 1), 'borrado']);
     // borrão de zoom/chicote mais leve (transição "fluida" do Douyin): bem menos nítido que o melhor quadro dos
     // ±0,6 s em volta E a imagem mudando ao mesmo tempo — é efeito de transição, não plano limpo
-    if (r[i] >= 0.3 && samples[i].sharp < 0.72 * pico(samples[i].t - 0.6, samples[i].t + 0.6)) unstable.push([T(i - 1), T(i + 1), 'borrado']);
+    const NIT = outraCena(samples[i].t - 0.45, samples[i].t + 0.45) ? 1 : 0.62; // mão ou peça em movimento borra um pouco: isso é vida, não defeito
+    if (r[i] >= 0.3 && samples[i].sharp < 0.72 * NIT * pico(samples[i].t - 0.6, samples[i].t + 0.6)) unstable.push([T(i - 1), T(i + 1), 'borrado']);
     // vale de nitidez (nítido antes, nítido depois, mole no meio): fusão com desfoque ou chicote, mesmo quando o fundo
     // fica igual e só a peça muda (a mudança de cor não chega a 70% da tela)
     { const tt = samples[i].t, L = pico(tt - 0.6, tt - 0.15), R = pico(tt + 0.15, tt + 0.6);
-      if (L > 0 && R > 0 && samples[i].sharp < 0.8 * Math.min(L, R)) unstable.push([T(i - 1), T(i + 1), 'borrado']); }
+      if (L > 0 && R > 0 && samples[i].sharp < 0.8 * NIT * Math.min(L, R)) unstable.push([T(i - 1), T(i + 1), 'borrado']); }
     if (samples[i].luma < 12) unstable.push([T(i - 1), T(i + 1), 'preto']); // tela preta
   }
   for (const [a, b] of cutR) unstable.push([a, b, 'transicao']);
@@ -201,7 +224,10 @@ export function detectShots(samples, dur) {
     let mx = 0; for (let k = j + 1; k <= i; k++) mx = Math.max(mx, r[k]);
     // mudou quase tudo em 0,4 s sem nenhum salto seco no meio = fusão (o corte seco já é tratado acima).
     // A fusão começa bem antes de ficar evidente (a outra cena entra transparente): recua 0,5 s
-    if (mx < 0.45) unstable.push([samples[j].t - 0.5, samples[i].t + 0.2, 'transicao']);
+    // v94: movimento rápido também muda quase tudo em 0,4 s; só conta quando o cenário trocou (trocouCenario)
+    // cena nova entrando de lado: há um salto, mas não o bastante para contar como corte seco
+    if (mx >= 0.45 && cuts.some(c => c > samples[j].t - 0.3 && c < samples[i].t + 0.3)) continue;
+    if (trocouCenario(perto, samples[j].t, samples[i].t)) unstable.push([samples[j].t - FUSAO_ANTES, samples[i].t + 0.1, 'transicao']);
   }
   // une trechos instáveis (guarda os motivos)
   unstable.sort((a, b) => a[0] - b[0]);
@@ -217,12 +243,12 @@ export function detectShots(samples, dur) {
     const [a, b] = u; let fim = b, ini = a;
     for (let i = 0; i < n; i++) {
       const x = samples[i]; if (x.t <= b) continue; if (x.t > b + 0.45) break;
-      if (x.sharp < 0.85 * pico(x.t, x.t + 0.4)) fim = i + 1 < n ? samples[i + 1].t : x.t + 0.04;
+      if (x.sharp < RAMPA * pico(x.t, x.t + 0.4)) fim = i + 1 < n ? samples[i + 1].t : x.t + 0.04;
       else { fim = Math.max(fim, x.t); break; } // o take começa num quadro que foi visto e está nítido
     }
     for (let i = n - 1; i >= 0; i--) {
       const x = samples[i]; if (x.t >= a) continue; if (x.t < a - 0.45) break;
-      if (x.sharp < 0.85 * pico(x.t - 0.4, x.t - 1e-6)) ini = i > 0 ? samples[i - 1].t : x.t - 0.04;
+      if (x.sharp < RAMPA * pico(x.t - 0.4, x.t - 1e-6)) ini = i > 0 ? samples[i - 1].t : x.t - 0.04;
       else { ini = Math.min(ini, x.t); break; } // e termina num quadro que foi visto e está nítido
     }
     if (fim > b + 0.07 || ini < a - 0.07) u[2].add('borrado');

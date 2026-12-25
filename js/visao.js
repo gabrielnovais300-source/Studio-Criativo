@@ -4,7 +4,7 @@
 // que junta a comparação com frases-modelo (zero-shot) e uma sonda linear calibrada em criativos de moda.
 // A nota é relativa ao projeto (z): "este take mostra o bolso mais que os outros". O planner usa essa nota
 // contínua para dar a cada fala o take que mais mostra o que ela cita.
-import { thumbAt } from './video.js?v=88';
+import { thumbAt } from './video.js?v=95';
 
 const PARTES = new Set(['bolso', 'cordao', 'cos', 'fenda', 'tecido']);
 const NOME = { close_tecido: 'close no tecido', corpo_inteiro: 'corpo inteiro', meio_corpo: 'meio corpo', costas: 'de costas', lateral: 'de lado',
@@ -225,14 +225,19 @@ export async function analisarNoNavegador(videos, { publico = 'M', peca = 'short
     // homem só quando a sonda E a comparação com as frases concordam; close sem pessoa = ninguém
     const h = homem[i] || { sonda: -1, zero: -1 };
     const semPessoa = z.close_tecido >= 1.5 && (z.corpo_inteiro || 0) < 0.5 && h.zero < 0.02;
-    const genero = semPessoa ? 'nenhum' : h.sonda >= 0 && h.zero >= -0.005 ? 'homem' : 'mulher';
+    // v94: e mulher também só quando as duas concordam; na dúvida, ninguém (antes a dúvida virava "mulher" e, no público
+    // masculino, 19 dos 61 takes dos criativos de bermuda eram descartados como "pessoa do outro público")
+    const genero = semPessoa ? 'nenhum' : h.sonda >= 0 && h.zero >= -0.005 ? 'homem' : h.sonda < 0 && h.zero < -0.005 ? 'mulher' : 'nenhum';
     const oposto = genero !== 'nenhum' && (publico === 'H') !== (genero === 'homem');
     // brinde na tela: a nota do brinde entra no vis (b_relogio…); "só o brinde" = sem a peça vestida nem tecido de perto
     const b = BRI[i] || {}, bOk = Object.keys(b).filter(ch => b[ch].ok);
     for (const ch of Object.keys(b)) z['b_' + ch] = +(b[ch].m * 40).toFixed(3);
     // só o brinde: ninguém vestindo a peça e, se parecer "close", o brinde bem claro (um relógio de perto também é close)
     const mMax = Math.max(-9, ...bOk.map(ch => b[ch].m - BR.itens[ch].lim));
-    const semPeca = Math.max(z.corpo_inteiro || 0, z.meio_corpo || 0) < 0.4 && ((z.close_tecido || 0) < 0.4 || mMax >= 0.03);
+    // v94: brinde MUITO claro (relógio e óculos dos criativos: 0,03 ou mais acima do limite) vale mesmo com um resto de
+    // "corpo" na nota (0,42 num close de relógio fazia ele entrar em "nylon tático"); brinde fraco com peça na mão é a peça
+    const naMao = Math.max(z.segurando_peca || 0, z.kit_varias || 0);
+    const semPeca = Math.max(z.corpo_inteiro || 0, z.meio_corpo || 0) < (mMax >= 0.03 ? 0.9 : 0.4) && ((z.close_tecido || 0) < 0.4 || mMax >= 0.03) && !(mMax < 0.02 && naMao >= 0.6);
     const nomesB = bOk.map(ch => BR.nomes && BR.nomes[ch] || ch);
     const desc = (bOk.length && semPeca ? ['brinde: ' + nomesB.join(', ')] : [...(bOk.length ? ['brinde: ' + nomesB.join(', ')] : []), ...[...tags, ...partes].map(a => NOME[a] || a)]).join(', ') || 'peça vestida';
     if (bOk.length && semPeca) { tags.length = 0; partes.length = 0; }
