@@ -3,6 +3,7 @@
 // opcionais no estilo dos criativos; por baixo, narração (+ música opcional, mais baixa).
 import { Muxer, ArrayBufferTarget } from '../vendor/mp4-muxer.mjs';
 import { openVideo, seek } from './video.js?v=95';
+import { fonteRapida, abrirTake, semRapido } from './leitor.js?v=97';
 import { matchTokens } from './text.js?v=95';
 import { textosNoTrecho, semTexto, cobrirLetreiros } from './textos.js?v=88';
 import { drawCaptionMov, stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov, MOV_POS } from './mov.js?v=95';
@@ -497,6 +498,24 @@ export async function renderVideo(o) {
   const F = o.fade > 0 ? Math.max(1, Math.round(o.fade * fps)) : 0;
   const pool = []; for (let i = 0; i < F; i++) { const c = document.createElement('canvas'); c.width = W; c.height = H; pool.push({ c, g: c.getContext('2d', { alpha: false }) }); }
   let mistura = null; // quadros do próximo take, para o fade do take atual
+  // v97: leitura direta do arquivo (js/leitor.js), na velocidade do computador; sem ela, o vídeo toca em 1× como antes
+  const rapido = o.lento ? async () => null : (vid) => fonteRapida(vid.file);
+  const fimDe = (k) => k === slots.length - 1 ? nFrames : Math.round(slots[k].t1 * fps);
+  const respiro = () => new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r(); }; c.port2.postMessage(0); }); // deixa a tela responder (sem o atraso do setTimeout em segundo plano)
+  const vaga = async () => { while (venc.encodeQueueSize > 12 && !encErr) await new Promise(r => { const t = setTimeout(ok, 250); function ok() { clearTimeout(t); venc.removeEventListener('dequeue', ok); r(); } venc.addEventListener('dequeue', ok); }); };
+  let seguinte = null; // leitor do próximo take, já aberto por causa do fade: {k, L, n}
+  const soltarSeguinte = () => { if (seguinte) { try { seguinte.L.fechar(); } catch {} seguinte = null; } };
+  // abre o próximo take pela leitura direta; os primeiros quadros entram no fade e o take continua do mesmo ponto
+  const adiantarProximo = async (k, need) => {
+    if (!F || k >= slots.length || need <= F + 2) return null;
+    const p = plan[k]; if (!p || p.faltou) return null; const vid = videos.find(v => v.id === p.videoId && v.file); if (!vid) return null;
+    const fonte = await rapido(vid); if (!fonte) return undefined; // undefined = capture do jeito antigo
+    try {
+      const L = await abrirTake(fonte, p.in, F + Math.max(0, fimDe(k) - fimDe(k - 1)), fps), crop = framingFor(vid, (vid.shots || []).find(x => x.id === p.shotId), o.stickers, p);
+      await L.quadro(0); seguinte = { k, L };
+      return { n: F, pintar: async (i) => { drawVideoLayer(pool[0].g, await L.quadro(i), crop, o.stickers); return pool[0].c; } };
+    } catch (e) { console.warn('fade pela leitura direta:', e && e.message || e); semRapido(vid.file); soltarSeguinte(); return undefined; }
+  };
   const capturarInicio = async (k) => {
     if (!F || k >= slots.length) return null;
     const p = plan[k]; if (!p || p.faltou) return null;
@@ -512,9 +531,13 @@ export async function renderVideo(o) {
   };
   const emit = async (v, crop) => {
     if (encErr) throw encErr;
-    drawVideoLayer(g, v, crop, o.stickers);
+    let porCima = null;
     if (mistura && mistura.i < mistura.n) { // últimos quadros do take: o próximo entra por cima, sobreposto
-      const u = (mistura.i + 1) / (mistura.n + 1); g.save(); g.globalAlpha = 0.5 - 0.5 * Math.cos(Math.PI * u); g.drawImage(pool[mistura.i].c, 0, 0); g.restore(); mistura.i++;
+      if (mistura.pintar) { try { porCima = await mistura.pintar(mistura.i); } catch { porCima = mistura.i ? pool[0].c : null; } } else porCima = pool[mistura.i].c;
+    }
+    drawVideoLayer(g, v, crop, o.stickers);
+    if (mistura && mistura.i < mistura.n) {
+      if (porCima) { const u = (mistura.i + 1) / (mistura.n + 1); g.save(); g.globalAlpha = 0.5 - 0.5 * Math.cos(Math.PI * u); g.drawImage(porCima, 0, 0); g.restore(); } mistura.i++;
     }
     overlay(fi / fps);
     const frame = new VideoFrame(canvas, { timestamp: Math.round(fi * 1e6 / fps), duration: Math.round(1e6 / fps) });
@@ -523,7 +546,7 @@ export async function renderVideo(o) {
     if (fi % 10 === 0) onProgress(fi / nFrames * 0.92, `Montando quadro ${fi} de ${nFrames}`);
   };
 
-  let ultimoOk = null; const falhas = [];
+  let ultimoOk = null, ultimoQ = null; const falhas = [];
   try {
     for (let k = 0; k < slots.length; k++) {
       if (signal && signal.aborted) throw new Error('Cancelado.');
@@ -534,16 +557,38 @@ export async function renderVideo(o) {
       // o take anterior terminou com o fade para este: este começa de onde os quadros do fade pararam
       const off = mistura && mistura.i >= mistura.n ? mistura.n : 0; mistura = null;
       // quadros iniciais do PRÓXIMO take, para o fade no fim deste (antes de tocar este, para não mexer no elemento)
-      const prox = need > F + 2 ? await capturarInicio(k + 1) : null;
-      const armarFade = () => { if (prox) mistura = { n: prox.n, i: 0 }; };
+      const meu = seguinte && seguinte.k === k ? seguinte : null; seguinte = null; // este take já está aberto (o fade usou os primeiros quadros dele)
+      let prox = await adiantarProximo(k + 1, need);
+      if (prox === undefined) prox = need > F + 2 ? await capturarInicio(k + 1) : null;
+      const armarFade = () => { if (prox) mistura = { n: prox.n, i: 0, pintar: prox.pintar }; };
       // take sem vídeo: segura o último quadro bom (nunca para a gravação)
-      if (!vid) { while (fi < fEnd) { if (prox && fi === fEnd - prox.n) armarFade(); await emit(ultimoOk ? ultimoOk.v : null, ultimoOk && ultimoOk.crop); } continue; }
+      if (!vid) { if (meu) meu.L.fechar(); while (fi < fEnd) { if (prox && fi === fEnd - prox.n) armarFade(); await emit(ultimoOk ? ultimoOk.v : null, ultimoOk && ultimoOk.crop); } continue; }
       const fi0 = fi;
       try {
-      const v = await getEl(vid); const crop = framingFor(vid, (vid.shots || []).find(x => x.id === p.shotId), o.stickers, p);
-      await seek(v, p.in + off / fps);
+      const crop = framingFor(vid, (vid.shots || []).find(x => x.id === p.shotId), o.stickers, p);
+      let emitted = 0; const fonte = await rapido(vid);
+      if (fonte) {
+        let L = meu ? meu.L : null, base = off;
+        try {
+          if (!L) { L = await abrirTake(fonte, p.in + off / fps, need, fps); base = 0; }
+          while (emitted < need) {
+            const im = await L.quadro(base + emitted); if (prox && emitted === need - prox.n) armarFade();
+            await emit(im, crop); emitted++; await vaga(); if (emitted % 12 === 0) await respiro();
+            if (signal && signal.aborted) throw new Error('Cancelado.');
+            if (emitted === need) { // cópia do último quadro, para o caso de o próximo take não abrir
+              const c = ultimoQ || (ultimoQ = document.createElement('canvas')); c.width = im.videoWidth; c.height = im.videoHeight; c.getContext('2d', { alpha: false }).drawImage(im, 0, 0, c.width, c.height);
+              c.videoWidth = c.width; c.videoHeight = c.height; c.currentTime = im.currentTime; ultimoOk = { v: c, crop };
+            }
+          }
+          continue;
+        } catch (e) {
+          if ((signal && signal.aborted) || encErr) throw e;
+          console.warn('leitura direta parou, sigo pelo jeito antigo:', vid.name, e && e.message || e); semRapido(vid.file); // termina este take tocando o vídeo
+        } finally { if (L) L.fechar(); }
+      } else if (meu) meu.L.fechar();
+      const v = await getEl(vid);
+      await seek(v, p.in + (off + emitted) / fps);
       if ('requestVideoFrameCallback' in v) {
-        let emitted = 0;
         const fim = p.in + (off + need) / fps; // ponto de saída do take no vídeo cru
         // termina o take buscando quadro a quadro (lento, só quando o navegador pulou quadros ou travou)
         let fdSrc = 1 / 30, ultBusca = -1;
@@ -588,7 +633,7 @@ export async function renderVideo(o) {
         });
         while (emitted < need) { if (prox && emitted === need - prox.n) armarFade(); await emit(v, crop); emitted++; } // segura o último quadro se faltou
       } else {
-        for (let i = 0; i < need; i++) { await seek(v, p.in + (off + i) / fps); if (prox && i === need - prox.n) armarFade(); await emit(v, crop); }
+        for (let i = emitted; i < need; i++) { await seek(v, p.in + (off + i) / fps); if (prox && i === need - prox.n) armarFade(); await emit(v, crop); }
       }
       ultimoOk = { v, crop };
       } catch (e) {
@@ -619,6 +664,7 @@ export async function renderVideo(o) {
     onProgress(1, 'Pronto');
     return { blob: new Blob([target.buffer], { type: 'video/mp4' }), audioCodec: acodec.mux, videoCodec: vcodec, frames: fi, falhas };
   } finally {
+    soltarSeguinte();
     for (const v of els.values()) { v.pause(); URL.revokeObjectURL(v.src); v.remove(); }
     try { venc.state !== 'closed' && venc.close(); } catch {}
   }
