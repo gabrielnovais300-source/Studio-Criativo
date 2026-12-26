@@ -406,6 +406,8 @@ export function segmentarPorPalavra(blocks, audioDur, { produto = '', videos = n
       if (vis.size >= 2) c += 1000;
       if (k0 >= 0) { const at = W[k0].s - a.t; if (at > 0.45) c += 30 + 40 * (at - 0.45); const dB = durBr.get(brI[k0]); if (dB && D > Math.max(dB, minimo) + 0.02) c += 6 + (D - dB) * 10; }
     }
+    // v96: brinde citado sem ninguém ter cadastrado ("relógio tático e óculos de sol"): cada um na sua palavra também
+    if (!brI) { const bk = [...its].filter(([x]) => x.startsWith('brinde:')).map(([, k]) => k); if (bk.length) { c += 6 * (bk.length - 1); const at = W[Math.min(...bk)].s - a.t; if (at > 0.45) c += 6 + 12 * (at - 0.45); } }
     if (brW && kF < 0) { let kb = -1; for (let k = wa; k < wb; k++) if (brW[k]) { kb = k; break; } if (kb >= 0) { const at = W[kb].s - a.t; if (at > 0.45) c += 6 + 12 * (at - 0.45); for (let k = kb; k < wb - 1; k++) if (/[.!?…]$/.test(W[k].w)) { c += 5; break; } } } // o brinde não segue na frase seguinte ("…para completar. | Mas corre")
     // o take do item cabe no trecho que mostra o item — mas nunca abaixo do ritmo das referências (um close curto
     // não acelera o vídeo: entra outra imagem que caiba)
@@ -556,6 +558,33 @@ const FAMILIAS = {
   acessorio: { re: /\b(relogios?|oculos|bolsas?|carteiras?|cintos?|bones?|mochilas?|pochetes?|colares?|pulseiras?|brincos?|aneis|anel|chapeus?)\b/, look: [], brinde: [] },
 };
 export const PRODUTO = { nome: '', perfil: 'roupa', familia: new Set() };
+// v96: o produto lido da própria narração: tipo ("calça") e nome ("Aurora"), sem ninguém digitar nada
+const TIPO_NOME = [[/^bermud/, 'Bermuda'], [/^short/, 'Shorts'], [/^calca/, 'Calça'], [/^legg/, 'Legging'], [/^camiset/, 'Camiseta'], [/^camis/, 'Camisa'], [/^blus/, 'Blusa'], [/^regat/, 'Regata'], [/^cropped/, 'Cropped'], [/^vestid/, 'Vestido'], [/^sai/, 'Saia'],
+  [/^jaquet/, 'Jaqueta'], [/^moleto/, 'Moletom'], [/^conjunt/, 'Conjunto'], [/^macac/, 'Macacão'], [/^polo/, 'Polo'], [/^pijam/, 'Pijama'], [/^top/, 'Top'], [/^coturn/, 'Coturno'], [/^bot/, 'Bota'], [/^teni/, 'Tênis'], [/^sapat/, 'Sapato'], [/^sandal/, 'Sandália'],
+  [/^chinel/, 'Chinelo'], [/^slide/, 'Slide'], [/^rasteir/, 'Rasteirinha'], [/^cuec|^boxer/, 'Cueca'], [/^calcinh/, 'Calcinha'], [/^suti/, 'Sutiã'], [/^body/, 'Body'], [/^mei/, 'Meia'], [/^lingerie/, 'Lingerie'], [/^relogi/, 'Relógio'], [/^oculos/, 'Óculos'], [/^bolsa/, 'Bolsa'],
+  [/^carteir/, 'Carteira'], [/^cint/, 'Cinto'], [/^bone/, 'Boné'], [/^mochil/, 'Mochila'], [/^pochet/, 'Pochete']];
+const NAO_NOME = /^(que|com|sem|por|pra|para|mais|muito|super|boa|bom|fraca|fraco|linda|lindo|lindas|lindos|nova|novo|novas|novos|de|da|do|das|dos|e|ou|em|no|na|nao|sao|tem|vem|esta|essa|esse|sua|seu|toda|todo|completo|completa|perfeit\w*|masculin\w*|feminin\w*|premium|elite|tatic\w*|saiba|mais|agora|gratis|apenas|menos|clique|clica|flash\w*|kit|pecas?|cores|jeans|cargo|jogger|wide|slim|social|esportiv\w*|unica|incrivel|maravilhos\w*)$/;
+export function produtoDaFala(texto) {
+  const orig = String(texto || '').replace(/\s+/g, ' '), t = sa(orig); if (!t) return { tipo: '', nome: '', completo: '' };
+  const pts = {};
+  for (const F of Object.values(FAMILIAS)) for (const m of t.matchAll(new RegExp(F.re.source, 'g'))) {
+    const antes = t.slice(Math.max(0, m.index - 24), m.index), T = TIPO_NOME.find(([re]) => re.test(m[0])); if (!T) continue;
+    if (/\b(com|e|ou|ate|tipo|ganha\w*|brinde|rola|vem) $/.test(antes) || /\b(brinde|ganh\w*|gratis|de presente)\b/.test(t.slice(m.index, m.index + 40)) && !/\d+ $/.test(antes)) continue;
+    pts[T[1]] = (pts[T[1]] || 0) + (/\b(ess[ae]s?|n?oss[ao]s?|\d+|dois|duas|tres|quatro|cinco|seis|kit de|as?|os?) $/.test(antes) ? 3 : 1);
+  }
+  const tipo = Object.entries(pts).sort((a, b) => b[1] - a[1]).map(x => x[0])[0] || '';
+  // o nome: depois do tipo ou de "kit" ("calças Aurora", "o kit Titan"), ou "a Bravox tem"; vale maiúscula, repetição ou verbo em seguida
+  const W = orig.split(' ').map(w => ({ o: w.replace(/^[^\p{L}\d]+|[^\p{L}\d]+$/gu, ''), fim: /[.!?]$/.test(w) })), nota = {}, forma = {};
+  const material = w => Object.values(MATERIAIS).some(re => re.test(w)), ehTipo = w => Object.values(FAMILIAS).some(F => new RegExp('^' + F.re.source.replace(/\\b/g, '') + '$').test(w));
+  W.forEach((x, i) => { const w = sa(x.o); if (w.length < 4 || i === 0 || W[i - 1].fim || NAO_NOME.test(w) || material(w) || ehTipo(w) || /\d/.test(w)) return;
+    const pv = sa(W[i - 1].o), nx = W[i + 1] ? sa(W[i + 1].o) : '', mai = /^\p{Lu}/u.test(x.o), dep = ehTipo(pv) || pv === 'kit', verbo = /^(sao|nao|tem|e|vem|esta|ta|chegou|chegaram)$/.test(nx);
+    if (!dep && !(mai && /^(a|o|as|os|da|do)$/.test(pv))) return;
+    const k = w.replace(/s$/, ''); nota[k] = (nota[k] || 0) + (mai ? 2 : 0) + (dep ? 1 : 0) + (dep && verbo ? 1.5 : 0) + 0.5; if (!forma[k] || mai) forma[k] = x.o; });
+  // a mesma palavra dita de novo ("calças solenas… a solena não amassa") confirma que é o nome
+  for (const k of Object.keys(nota)) { const n = (t.match(new RegExp('\\b' + k + 's?\\b', 'g')) || []).length; if (n > 1) nota[k] += n - 1; }
+  const [k, v] = Object.entries(nota).sort((a, b) => b[1] - a[1])[0] || []; const nome = k && v >= 2.5 ? forma[k].replace(/s$/, '').replace(/^./, c => c.toUpperCase()) : '';
+  return { tipo, nome, completo: [tipo, nome].filter(Boolean).join(' ') };
+}
 export function setProduto(nome = '', texto = '') {
   const n = sa(nome), t = sa(texto);
   let perfil = Object.keys(FAMILIAS).find(k => FAMILIAS[k].re.test(n));
@@ -689,6 +718,7 @@ export function soBrinde(shot) {
   if (shot.claude || !shot.vis) return (shot.qtd === 0) && (shot.objetos || []).some(o => Object.values(BRINDES).some(B => B.re.test(sa(o))));
   return !!shot.soBrinde;
 }
+const brindeFora = (shot, slot) => soBrinde(shot) && !slot.brindeExtra && !exigencia(falaVisual(slot)).itens.some(i => i.tipo === 'brinde');
 const CAIMENTO = /\b(caimento|soltinh[oa]s?|solt[oa]s?|nao marca|nao (enrola|sobe|embola)\w*|valoriza\w*|modela\w*|bumbum|silhueta|veste bem|calca bem|fica bem no pe)\b/;
 // v94: calçado flexível ("dobra", "maleável"): as mãos dobrando/torcendo o calçado
 const PROVA_IMPACTO = /\b(impactos?|inquebrave\w*|(nao|sem) (quebra\w*|trinca\w*|risca\w*|arranha\w*)|quebr(a|ar|ou)\b|pode (bater|derrubar|cair|pisar|jogar)|quedas?|pancadas?|tombos?|aguenta (queda|pancada|impacto|tranco|porrada|tombo)\w*)/;
@@ -761,7 +791,8 @@ function literalLocal(shot, P) {
   // quantidade: o que separa "várias peças" de "uma peça na mão" é o kit (pilha, leque de cores); segurar só ajuda
   if (P.q) s += 2.0 * zc(z.kit_varias, -1.5, 4) + 1.2 * Math.max(0, zc(z.segurando_peca)) - (zc(z.kit_varias) < 0.5 ? 1.5 : 0) - ((z.segurando_peca || 0) < 0 ? 1 : 0) + (kitLocal(shot) ? 1.5 : 0);
   // parte citada: a parte E a mão/close nela (bolso com a mão dentro, cordão sendo amarrado)
-  for (const p of P.partes) s += 2.2 * zc(z[p]) + 0.4 * Math.max(0, Math.min(zc(z[p]), Math.max(zc(z.mao_no_tecido), zc(z.close_tecido))));
+  const notaParte = p => p === 'cos' && z.cintura_cos !== undefined ? 0.5 * (z.cos || 0) + 0.7 * z.cintura_cos : z[p] ?? (z.detalhe !== undefined ? 0.6 * z.detalhe : 0);
+  for (const p of P.partes) s += 2.2 * zc(notaParte(p)) + 0.4 * Math.max(0, Math.min(zc(z[p]), Math.max(zc(z.mao_no_tecido), zc(z.close_tecido))));
   const ex = P.ex;
   if (ex.itens.some(i => i.tipo === 'material') || ex.textura) {
     // material/toque = o TECIDO na tela; mão no bolso, cordão e corpo inteiro mostram outra coisa
@@ -778,6 +809,7 @@ function literalLocal(shot, P) {
   // brinde: acima do limiar = mostra; perto do limiar (quase) ainda vale se nenhum outro take mostrar
   for (const it of ex.itens) if (it.tipo === 'brinde') s += mostraBrinde(shot, it.chave) ? 6 + Math.min(2, Math.max(0, zc(z['b_' + it.chave]))) : shot.brinde && shot.brinde[it.chave] ? 1.5 : -2;
   for (const it of ex.itens) if (it.tipo === 'prova') s += it.chave === 'impacto' ? 0 : it.chave === 'estica' ? 1.8 * zc(z.esticando) + 0.4 * zc(z.mao_no_tecido) - 0.6 * Math.max(0, zc(z.corpo_inteiro))
+    : it.chave === 'amassa' && z.amassando !== undefined ? 1.8 * zc(z.amassando) + 0.4 * zc(z.close_tecido) - 0.6 * Math.max(0, zc(z.corpo_inteiro))
     : 1.2 * Math.max(zc(z.mao_no_tecido), 0.8 * zc(z.close_tecido)) + 0.5 * zc(z.esticando) - 0.6 * Math.max(0, zc(z.corpo_inteiro));
   for (const it of ex.itens) if (it.tipo === 'look') s += CALCADOS.has(it.chave) ? 1.4 * Math.max(zc(z.calcado), 0.8 * zc(z.corpo_inteiro)) - 0.8 * Math.max(0, zc(z.segurando_peca) - 0.5) : 1.0 * Math.max(zc(z.corpo_inteiro), 0.6 * zc(z.meio_corpo));
   return s;
@@ -850,6 +882,7 @@ const casaT = (a, b) => { if (a === b) return true; let i = 0; const n = Math.mi
 const _tfCache = new Map(), _ttCache = new Map();
 function termosFala(texto) { let r = _tfCache.get(texto); if (!r) { r = termosDe(texto).filter(w => ![...(PRODUTO.termos || [])].some(p => casaT(p, w))); if (_tfCache.size > 4000) _tfCache.clear(); _tfCache.set(texto, r); } return r; }
 function termosTake(sh) {
+  if (sh.vis && !sh.claude) return []; // análise do navegador: a "descrição" são só os nomes das etiquetas, que já têm nota própria
   const k = `${sh.id}|${sh.desc || ''}|${(sh.objetos || []).join(',')}|${(sh.partes || []).join(',')}`; let r = _ttCache.get(k);
   if (!r) { r = termosDe([sh.desc || '', ...(sh.objetos || []), ...(sh.partes || []).map(p => PARTES[p] || p)].join(' ')); if (_ttCache.size > 8000) _ttCache.clear(); _ttCache.set(k, r); }
   return r;
@@ -878,19 +911,24 @@ export function literalScore(shot, slot) {
   // take só do brinde não mostra nada do produto (tecido, bolso, kit…)
   if (soBrinde(shot) && !P.ex.itens.some(i => i.tipo === 'brinde')) return -4;
   if (shot.vis && !shot.claude) {
-    const base = literalLocal(shot, P) + sDesc;
+    // v96: notas calibradas (shot.grau): metade pelas etiquetas, como a descrição da IA, metade pela nota de cada coisa
+    const base = shot.grau && !P.ex.itens.some(i => i.tipo === 'brinde') ? 0.6 * literalEtiquetas(shot, slot, P, sDesc) + 0.8 * literalLocal(shot, P) : literalLocal(shot, P) + sDesc;
     // take longo: vale o MOMENTO em que o item aparece (um pouco menos que o take inteiro, para o take comprido
     // não ganhar só por ter mais quadros)
     if (!shot.mom || !(P.q || P.partes.length || P.ex.itens.length || P.ex.textura)) return base;
     let melhor = -Infinity; for (const mo of shot.mom) melhor = Math.max(melhor, literalLocal({ ...shot, vis: { ...shot.vis, ...mo.z } }, P));
     return Math.max(base, 0.9 * melhor);
   }
+  return literalEtiquetas(shot, slot, P, sDesc);
+}
+// a nota pelas etiquetas do take (descrição do Claude/Ollama ou, no navegador, as etiquetas calibradas)
+function literalEtiquetas(shot, slot, P, sDesc) {
   let s = sDesc;
   const t = shot.tags || [], pt = shot.partes || [];
   const q = P.q;
   // quantidade: "3 calças" / "compre 3, leve 6" = as peças juntas na tela; 1 peça só não mostra a oferta
   if (q) {
-    const n = shot.qtd || (t.includes('kit_varias') || t.includes('dobrado_pilha') ? 2 : 1);
+    const n = shot.grau && !shot.claude && (shot.qtd || 1) >= 2 ? q + 1 : shot.qtd || (t.includes('kit_varias') || t.includes('dobrado_pilha') ? 2 : 1);
     s += n === q ? 8 : n > q ? 5 : n >= 2 ? 3 + Math.min(2, n / q * 2) : -4;
     if (t.includes('dobrado_pilha') && q >= 4) s += 1.5;
     // 1º a pessoa SEGURANDO as peças na mão (todas juntas), depois a pilha/peças sobre a mesa
@@ -1326,7 +1364,15 @@ function partirItensCurtos(slots, shots) {
     const cands = shots.filter(sh => !(sh.problemas || []).includes('pessoa_oposta') && literalScore(sh, sl) >= 3);
     if (!cands.length || cands.some(sh => sh.end - sh.start >= sl.dur - 0.01)) continue; // nenhum, ou um cabe inteiro
     const dmax = Math.max(...cands.map(sh => sh.end - sh.start)) - 0.02;
-    if (dmax < 0.5 || sl.dur - dmax < 0.25) continue;
+    if (dmax < 0.5) continue;
+    const r = +(sl.dur - dmax).toFixed(3);
+    if (r < 0.25) { // falta pouco (o take do kit tem 1,20 s e a fala 1,28 s): os vizinhos cobrem a diferença
+      const pv = slots[k - 1], nx = slots[k + 1], livre = x => x && !x.brindeParte && !x.brindeItem && !x.rajada;
+      const a1 = livre(pv) ? Math.min(r, 0.1) : 0, a2 = +(r - a1).toFixed(3); if (a2 > 0.001 && !(livre(nx) && a2 <= 0.16)) continue;
+      if (a1) { pv.t1 = +(pv.t1 + a1).toFixed(3); pv.dur = +(pv.t1 - pv.t0).toFixed(3); sl.t0 = +(sl.t0 + a1).toFixed(3); }
+      if (a2 > 0.001) { nx.t0 = +(nx.t0 - a2).toFixed(3); nx.dur = +(nx.t1 - nx.t0).toFixed(3); sl.t1 = +(sl.t1 - a2).toFixed(3); }
+      sl.dur = +(sl.t1 - sl.t0).toFixed(3); mudou = true; continue;
+    }
     const t = +(sl.t0 + dmax).toFixed(3);
     const a = { ...sl, t1: t, dur: +(t - sl.t0).toFixed(3) };
     const b = { ...sl, t0: t, dur: +(sl.t1 - t).toFixed(3), continua: true, interno: true }; delete b.tFala; delete b.herda; delete b.ajuste;
@@ -1512,6 +1558,7 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
       if (semReserva && !itemK && !adiou.has(k) && [...reserva.values()].some(rk => rk !== k && !plan[rk])) { adiou.add(k); fila.push(k); best = 'adiou'; break; }
       for (const shot of shots) {
         if (excluir[k] && excluir[k].includes(shot.id)) continue;
+        if (brindeFora(shot, slot)) continue; // v96: relógio e óculos nunca tapam buraco de fala do produto
         // cada parte do roteiro com um take DIFERENTE: um take já usado (mesmo que outro pedaço dele) só volta na
         // última passada, quando nenhum take novo cabe nesta fala
         // v94: a fala cita um item e NENHUM take livre mostra isso: outro trecho (sem sobrepor) do take que mostra,
@@ -1568,7 +1615,7 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
     const usosDe = (vid, a, b) => plan.map((q, j) => (q && !q.faltou && q.videoId === vid && a < q.out && b > q.in ? Math.abs(j - k) : null)).filter(d => d !== null);
     // 1) só evita o que já está neste criativo
     for (const shot of shots) {
-      if ((excluir[k] || []).includes(shot.id) || usedShots.has(shot.id) && usoK.get(shot.id).length >= 2) continue;
+      if ((excluir[k] || []).includes(shot.id) || usedShots.has(shot.id) && usoK.get(shot.id).length >= 2 || brindeFora(shot, slot)) continue;
       const wins = janelasSoDeste(shot, used, D, 0.05); if (!wins.length) continue;
       const ev = EVITAR[shot.videoId] || []; let x = wins[0], ov = Infinity;
       for (const w of wins) { const o = sobrepoe(ev, w, w + D); if (o < ov - 1e-6) { ov = o; x = w; } }
@@ -1577,7 +1624,7 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
     }
     // 2) repete um pedaço deste criativo, longe de onde ele já entrou
     if (!best) for (const shot of shots) {
-      if ((excluir[k] || []).includes(shot.id)) continue;
+      if ((excluir[k] || []).includes(shot.id) || brindeFora(shot, slot)) continue;
       if (shot.end - shot.start < D - 1e-6) continue;
       let x = null, longe = -1;
       for (let w = shot.start; w + D <= shot.end + 1e-6; w += 0.2) { const d = usosDe(shot.videoId, w, w + D); const l = d.length ? Math.min(...d) : 99; if (l > longe) { longe = l; x = +w.toFixed(3); } }
@@ -1589,7 +1636,7 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
     //    fica parado no fim (o gravador segura o quadro)
     if (!best) for (const shot of shots) {
       if ((excluir[k] || []).includes(shot.id)) continue;
-      const sc = (shot.end - shot.start) * 2 + scoreShot(shot, slot, ctx) * 0.3 - (usedShots.has(shot.id) ? 3 : 0);
+      const sc = (shot.end - shot.start) * 2 + scoreShot(shot, slot, ctx) * 0.3 - (usedShots.has(shot.id) ? 3 : 0) - (brindeFora(shot, slot) ? 50 : 0);
       if (!best || sc > best.sc) best = { shot, x: shot.start, sc, tipo: 'curto' };
     }
     if (!best) continue;
@@ -1617,6 +1664,7 @@ const RAJADA_MIN = 0.55; // sequência rápida de variantes: cada corte com ~0,5
 // quantas peças são: um take claro do kit vale como "o kit".
 export function kitLocal(sh) {
   const z = sh && sh.vis || {}; const k = z.kit_varias || 0, m = Math.max(0, z.segurando_peca || 0);
+  if (sh && sh.grau) return k >= 1.0; // v96: a nota calibrada nas referências separa o kit quase sem erro
   return k >= 1.0 && k + 0.5 * m >= 2.0;
 }
 export function nPecas(sh) {

@@ -9,10 +9,10 @@ import * as asr from './asr.js?v=95';
 import * as ui from './ui.js?v=86';
 import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=95';
 import { marcarTextos, tratarTexto } from './textos.js?v=88';
-import { setProduto, PRODUTO, exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, chaveDoNome, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=95';
-import { analisarNoNavegador, pecaDaFala, soltarVisao } from './visao.js?v=95';
+import { setProduto, produtoDaFala, PRODUTO, exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, chaveDoNome, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=96';
+import { analisarNoNavegador, pecaDaFala, soltarVisao } from './visao.js?v=96';
 import { analisarComQwen, responderNavegador, temWebGPU, soltarQwen } from './qwen.js?v=95';
-import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=95';
+import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=96';
 import * as el from './eleven.js?v=86';
 import * as gem from './gemini.js?v=86';
 import * as vox from './voxcpm.js?v=91';
@@ -209,8 +209,12 @@ function load() {
 }
 document.addEventListener('input', e => { if (e.target.matches('input,textarea,select')) save(); });
 const NOME_PERFIL = { calcado: 'calçado', intima: 'roupa íntima', roupa: 'roupa', acessorio: 'acessório' };
+// v96: o produto sai da própria narração ("as calças Aurora…" → Calça Aurora): o campo Produto nem aparece na tela
+const falaTexto = () => S.transcript || (S.blocks || []).map(b => b.text).join(' ') || '';
+let _lido = { t: null, r: { tipo: '', nome: '', completo: '' } };
+function produtoLido() { const t = falaTexto(); if (t !== _lido.t) { let r = { tipo: '', nome: '', completo: '' }; try { r = produtoDaFala(t); } catch (e) { console.warn('produto da fala', e); } _lido = { t, r }; } return _lido.r; }
 function updateProj() {
-  const p = $('produto').value.trim() || (S.narrOrigem && !/^\d+ arquivos$|^montagem/.test(S.narrOrigem) ? S.narrOrigem.replace(/\.[a-z0-9]+$/i, '') : 'Novo criativo');
+  const p = $('produto').value.trim() || produtoLido().completo || (S.narrOrigem && !/^\d+ arquivos$|^montagem/.test(S.narrOrigem) ? S.narrOrigem.replace(/\.[a-z0-9]+$/i, '') : 'Novo criativo');
   const tem = S.transcript || $('produto').value.trim();
   $('projLine').innerHTML = `<b>${esc(p)}</b>${tem ? ` <span class="t2" title="O que cada fala pede na imagem segue o tipo do produto">${esc(NOME_PERFIL[PRODUTO.perfil] || '')}</span>` : ''}`;
 }
@@ -808,7 +812,7 @@ try { const v = localStorage.getItem(VEL_K); if (v) { $('velCortes').value = v; 
 $('velCortes').addEventListener('change', () => { setVelocidade(+$('velCortes').value); try { localStorage.setItem(VEL_K, $('velCortes').value); } catch {} if (S.slots.length && S.narration) { S.plan = []; S.slots = []; planBest().catch(() => {}); } });
 function ritmoTxt() {
   if (!S.slots.length || !S.narration) { $('ritmoTxt').textContent = ''; return ''; }
-  const d = S.slots.map(x => x.dur).sort((a, b) => a - b), med = d[d.length >> 1], ref = ritmoDaPeca($('produto').value, S.slots.map(x => x.fala).join(' '));
+  const d = S.slots.map(x => x.dur).sort((a, b) => a - b), med = d[d.length >> 1], ref = ritmoDaPeca(prodIA(), S.slots.map(x => x.fala).join(' '));
   const dif = med / ref - 1, vel = +$('velCortes').value || 1;
   const t = `${S.slots.length} takes · ${med.toFixed(2).replace('.', ',')} s por take (mediana) · referência da peça: ${(ref * vel).toFixed(2).replace('.', ',')} s${Math.abs(dif - (vel - 1)) <= 0.12 ? ' ✓' : ''}`;
   $('ritmoTxt').textContent = t; return t;
@@ -1264,7 +1268,7 @@ async function alignNow() {
         if (aiOk && $('revisar').checked) {
           status('stAlign', usarRoteiro ? 'O Claude está dividindo a legenda…' : 'O Claude está revisando e dividindo a legenda…'); prog('pAlign', 0.96);
           try {
-            const r = await legendaComClaude(texto, { produto: $('produto').value, publico: S.publico, revisar: !usarRoteiro });
+            const r = await legendaComClaude(texto, { produto: prodIA(), publico: S.publico, revisar: !usarRoteiro });
             if (r.ok) {
               $('blocos').value = r.blocos.join('\n'); viaClaude = true; S.transcriptFix = !usarRoteiro;
               const n = r.trocas.length; $('trocasNote').hidden = !n;
@@ -1472,7 +1476,7 @@ $('vidList').addEventListener('change', e => {
 async function tagNow() {
   $('btnTag').disabled = true; prog('pVid', 0.05); stepState('s3', 'work');
   try {
-    const opts = { publico: S.publico, produto: $('produto').value, onStep: m => status('stVid', m) };
+    const opts = { publico: S.publico, produto: prodIA(), onStep: m => status('stVid', m) };
     const res = await tagShots(S.videos.filter(v => v.pool !== 'brinde'), opts);
     // takes que ficaram sem descrição (lote que não voltou, ID pulado): mais uma rodada só com eles, depois de uma pausa
     const faltam = () => S.videos.filter(v => v.pool !== 'brinde').map(v => ({ ...v, shots: v.shots.filter(x => !res[x.id]) })).filter(v => v.shots.length);
@@ -1711,7 +1715,10 @@ async function visaoNow() {
   $('btnTag').disabled = true; prog('pVid', 0.02); stepState('s3', 'work');
   visaoBusy = (async () => {
     try {
-      const peca = pecaDaFala(S.transcript || S.blocks.map(b => b.text).join(' ') || $('roteiro').value); S.peca = peca; S.visaoFalhou = '';
+      // v96: a peça é lida da fala no FIM da análise: a transcrição costuma terminar depois que ela começa, e a calça
+      // era analisada como "shorts" (o padrão). Sem transcrição em andamento, vale o que já existe
+      const peca = async () => { for (let i = 0; i < 360 && !falaTexto() && (alignBusy || preT); i++) await new Promise(ok => setTimeout(ok, 500)); S.peca = pecaDaFala(`${prodIA()} ${falaTexto() || $('roteiro').value}`); return S.peca; };
+      S.visaoFalhou = '';
       const rodar = () => analisarNoNavegador(S.videos, { publico: S.publico, peca, onStep: m => status('stVid', m), onProgress: f => prog('pVid', f) });
       let r;
       try { r = await rodar(); }
@@ -1743,7 +1750,7 @@ async function visaoNow() {
 $('ritmo').innerHTML = Object.entries(RITMOS).map(([k, r]) => `<option value="${k}">${esc(r.nome)}</option>`).join('');
 $('ritmo').value = 'auto';
 // ritmo em uso: no automático, o medido nos seus criativos para o tipo de peça (regata ~0,9 s, calça ~1,4 s…)
-function ritmoAtual() { const k = $('ritmo').value || 'auto'; const R = RITMOS[k] || RITMOS.auto; return k === 'auto' ? { ...R, alvo: ritmoDaPeca($('produto').value) } : R; }
+function ritmoAtual() { const k = $('ritmo').value || 'auto'; const R = RITMOS[k] || RITMOS.auto; return k === 'auto' ? { ...R, alvo: ritmoDaPeca(prodIA()) } : R; }
 function canPlan(stId = 'stPlan') {
   if (!S.narration || !S.blocks.length) { status(stId, 'Faça a narração e a legenda (etapas 1 e 2) primeiro.', 'err'); return false; }
   if (!S.videos.length) { status(stId, 'Envie os vídeos crus na etapa 3 primeiro.', 'err'); return false; }
@@ -1760,14 +1767,16 @@ function blocosDeCorte() {
   });
 }
 // v94: o tipo do produto (calçado, roupa íntima, roupa, acessório) muda o que cada palavra da fala pede na imagem
-function nomeDoProdutoP() { const p = (($('produto') && $('produto').value) || '').trim(); return p || (S.narrOrigem && !/^\d+ arquivos$|^montagem/.test(S.narrOrigem) ? S.narrOrigem.replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ') : ''); }
+function nomeDoProdutoP() { const p = (($('produto') && $('produto').value) || '').trim(); return p || produtoLido().completo || (S.narrOrigem && !/^\d+ arquivos$|^montagem/.test(S.narrOrigem) ? S.narrOrigem.replace(/\.[a-z0-9]+$/i, '').replace(/[_-]+/g, ' ') : ''); }
+// o que vai para a IA e para o ritmo: só o que foi digitado ou lido da fala (nunca o nome do arquivo de áudio)
+const prodIA = () => (($('produto') && $('produto').value) || '').trim() || produtoLido().completo;
 function produtoAtual() {
-  const antes = PRODUTO.perfil, r = setProduto(nomeDoProdutoP(), S.transcript || (S.blocks || []).map(b => b.text).join(' '));
-  if (antes !== r.perfil) try { updateProj(); } catch {}
+  const r = setProduto(nomeDoProdutoP(), falaTexto()), vi = r.nome + '|' + r.perfil + '|' + !!falaTexto();
+  if (vi !== produtoAtual.vi) { produtoAtual.vi = vi; try { updateProj(); } catch {} }
   return r;
 }
 function planDet(...a) { produtoAtual(); return planDeterministic(...a); }
-const ensureSlots = () => { produtoAtual(); S.slots = segmentSlots(blocosDeCorte(), S.narration.duration, $('ritmo').value || 'auto', S.videos, { produto: $('produto').value }); };
+const ensureSlots = () => { produtoAtual(); S.slots = segmentSlots(blocosDeCorte(), S.narration.duration, $('ritmo').value || 'auto', S.videos, { produto: prodIA() }); };
 // takes travados pelo usuário continuam na nova seleção quando o trecho da fala é o mesmo
 function travadosPara(slots, antes = S.slots, plano = S.plan) {
   const L = {};
@@ -1833,7 +1842,7 @@ async function planClaude() { // só texto (quando a conta não deixa mandar ima
   hist.marcar('Seleção com o Claude');
   const antes = S.slots, plano = S.plan; ensureSlots(); $('btnPlan').disabled = true; ui.ocupado($('btnPlan'), true); prog('pPlan', 0.1); stepState('s4', 'work');
   try {
-    const ans = await planWithClaude(S.slots, S.blocks, S.videos, { publico: S.publico, produto: $('produto').value, onStep: m => status('stPlan', m) });
+    const ans = await planWithClaude(S.slots, S.blocks, S.videos, { publico: S.publico, produto: prodIA(), onStep: m => status('stPlan', m) });
     const { locked, rejeitados } = acceptClaudePlan(ans, S.slots, S.videos);
     S.plan = planDet(S.slots, S.videos, { locked: { ...locked, ...travadosPara(S.slots, antes, plano) } }); prog('pPlan', 1);
     afterPlan(`Seleção com o Claude: ${Object.keys(locked).length} de ${S.slots.length} takes escolhidos por ele${rejeitados.length ? `, ${rejeitados.length} corrigidos pelas regras (repetição, trecho curto ou imagem que não mostrava o que a fala cita)` : ''}.`);
@@ -1851,7 +1860,7 @@ async function planVendo() {
     const L0 = travadosPara(S.slots, antes, plano);
     S.plan = planDet(S.slots, S.videos, { locked: L0 }); enrichPlan(S.plan, S.slots, S.videos);
     renderBoard(); prog('pPlan', 0.15);
-    const res = await escolherVendo(S.slots, S.plan, S.videos, { publico: S.publico, produto: $('produto').value, onStep: m => status('stPlan', m), onParcial: r => prog('pPlan', 0.15 + 0.8 * Object.keys(r).length / Math.max(1, S.slots.length)) });
+    const res = await escolherVendo(S.slots, S.plan, S.videos, { publico: S.publico, produto: prodIA(), onStep: m => status('stPlan', m), onParcial: r => prog('pPlan', 0.15 + 0.8 * Object.keys(r).length / Math.max(1, S.slots.length)) });
     const L = { ...L0 }; const usado = {};
     for (const [k, l] of Object.entries(L)) { const sv = shotById(l.shotId); if (sv) (usado[sv.v.id] = usado[sv.v.id] || []).push([l.in, l.in + S.slots[k].dur]); }
     const ordem = Object.keys(res).map(Number).filter(k => !L[k] && S.slots[k]).sort((a, b) => res[b].confClaude - res[a].confClaude);
@@ -1897,7 +1906,7 @@ async function revisarTakesClaude({ stId = 'stPlan', excluir = {}, onStep = null
   const pend = new Set(pendentesRev()); if (!pend.size) return { vistos: 0, trocas: 0 };
   enrichPlan(S.plan, S.slots, S.videos); // alternativas de cada trecho (respeitam os trechos evitados de outras versões)
   const envio = S.plan.map((p, k) => (p && pend.has(k) ? p : p ? { ...p, alts: [] } : p));
-  const res = await escolherVendo(S.slots, envio, S.videos, { publico: S.publico, produto: $('produto').value, onStep: onStep || (m => status(stId, `${quemIA()} está revisando os takes: ` + m)) });
+  const res = await escolherVendo(S.slots, envio, S.videos, { publico: S.publico, produto: prodIA(), onStep: onStep || (m => status(stId, `${quemIA()} está revisando os takes: ` + m)) });
   const cur = S.plan.map(p => (p && !p.faltou ? { shotId: p.shotId, videoId: p.videoId, in: p.in, out: p.out } : null));
   const ordem = Object.keys(res).map(Number).filter(k => pend.has(k) && cur[k] && S.slots[k]).sort((a, b) => (res[b].confClaude || 0) - (res[a].confClaude || 0));
   const esc = {}; let trocas = 0;

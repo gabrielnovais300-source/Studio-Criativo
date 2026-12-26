@@ -4,15 +4,25 @@
 // que junta a comparação com frases-modelo (zero-shot) e uma sonda linear calibrada em criativos de moda.
 // A nota é relativa ao projeto (z): "este take mostra o bolso mais que os outros". O planner usa essa nota
 // contínua para dar a cada fala o take que mais mostra o que ela cita.
-import { thumbAt } from './video.js?v=95';
+import { quadroNitido, soltarQuadros } from './video.js?v=95';
 
-const PARTES = new Set(['bolso', 'cordao', 'cos', 'fenda', 'tecido']);
-const NOME = { close_tecido: 'close no tecido', corpo_inteiro: 'corpo inteiro', meio_corpo: 'meio corpo', costas: 'de costas', lateral: 'de lado',
+const PARTES = new Set(['bolso', 'cordao', 'cos', 'fenda', 'tecido', 'barra']);
+const NOME = { amassando: 'amassando/torcendo o tecido', cintura_cos: 'mãos na cintura', detalhe: 'detalhe de perto', acao: 'levantando o joelho', barra: 'barra', close_tecido: 'close no tecido', corpo_inteiro: 'corpo inteiro', meio_corpo: 'meio corpo', costas: 'de costas', lateral: 'de lado',
   segurando_peca: 'segurando a peça', kit_varias: 'várias peças', mao_no_tecido: 'mão na peça', esticando: 'esticando o tecido', calcado: 'pés/calçado na tela',
   bolso: 'bolso', cordao: 'cordão', cos: 'cós', fenda: 'fenda', tecido: 'textura do tecido' };
 
 let cfgP = null;
 const config = () => cfgP || (cfgP = fetch(new URL('../data/visao.json', import.meta.url)).then(r => { if (!r.ok) throw new Error('config da análise visual não encontrada'); return r.json(); }));
+
+// v96: sondas calibradas nas 235 cenas dos 10 criativos de referência (bermuda, shorts e calças). Num produto que a
+// calibração não viu, "close no tecido" foi de 0,56 para 0,85 (1 = perfeito, 0,5 = chute), "meio corpo" de 0,58 para 0,84,
+// "mão no tecido" de 0,77 para 0,90 e "várias peças" de 0,88 para 0,99
+let refP = null;
+const refCfg = () => refP || (refP = fetch(new URL('../data/visao-ref.json', import.meta.url)).then(r => r.ok ? r.json() : null).catch(() => null));
+function matriz(d, dim) {
+  const bin = atob(d.q), q = new Int8Array(bin.length); for (let i = 0; i < bin.length; i++) q[i] = (bin.charCodeAt(i) << 24) >> 24;
+  return d.esc.map((e, j) => { const v = new Float32Array(dim); for (let k = 0; k < dim; k++) v[k] = q[j * dim + k] * e; return v; });
+}
 
 // v86: vários workers ao mesmo tempo (a página não tem várias "threads" no motor: cada worker usa 1 núcleo, então
 // 4 workers ≈ 4× mais rápido num Mac de 8+ núcleos) e, se a página tiver placa de vídeo, o 1º tenta o WebGPU
@@ -100,8 +110,7 @@ const dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] 
 const zs = (xs) => { const n = xs.length || 1; const m = xs.reduce((a, b) => a + b, 0) / n; const sd = Math.sqrt(xs.reduce((a, b) => a + (b - m) * (b - m), 0) / n) || 1; return xs.map(x => (x - m) / sd); };
 
 export async function analisarNoNavegador(videos, { publico = 'M', peca = 'shorts', onStep = () => {}, onProgress = () => {}, signal } = {}) {
-  const C = await config();
-  const P = await promptsDaPeca(C, peca);
+  const C = await config(), REF = await refCfg();
   const nomesCrop = C.entrada; const crops = nomesCrop.map(k => C.crops[k]);
   onProg = (m) => { if (m.stage === 'modelo') { onStep(`Baixando o modelo de visão (só na 1ª vez)… ${Math.round(100 * (m.frac || 0))}%`); onProgress(0.25 * (m.frac || 0)); } };
   onStep('Preparando a análise visual no navegador…');
@@ -113,24 +122,20 @@ export async function analisarNoNavegador(videos, { publico = 'M', peca = 'short
   const umTake = async (it, i) => {
     const call = (msg) => callEm(it, msg);
     const { v, s } = lista[i];
-    const url = thumbAt(v, (s.start + s.end) / 2);
-    if (!url) return null;
-    const r = await call({ cmd: 'embed', modelo: C.modelo, host, url, crops });
-    const e = Object.fromEntries(nomesCrop.map((k, j) => [k, r.vecs[j]]));
+    // v96: quadros nítidos do vídeo no tempo EXATO (20%, 50% e 80% do take). As miniaturas (108×192, uma a cada 0,5 s)
+    // eram borradas e, num take curto, podiam ser da cena vizinha
+    const dur = s.end - s.start, vetor = async (t, cs = crops) => { const url = await quadroNitido(v, +t.toFixed(3)); if (!url) return null; return (await call({ cmd: 'embed', modelo: C.modelo, host, url, crops: cs })).vecs; };
+    const nomear = r => r && Object.fromEntries(nomesCrop.map((k, j) => [k, r[j]]));
+    const q3 = []; for (const f of (REF && REF.quadros) || [0.5]) { if (signal && signal.aborted) throw new DOMException('cancelado', 'AbortError'); const x = nomear(await vetor(s.start + dur * f)); if (x) q3.push({ t: s.start + dur * f, e: x }); }
+    if (!q3.length) return null;
+    const meio = q3[q3.length >> 1], e = { ...meio.e, q: q3.map(x => x.e) };
     // 1º quadro (início do take): é onde o kit/pilha de peças costuma aparecer
-    const urlA = C.quadroA && thumbAt(v, s.start + 0.15);
-    if (urlA && urlA !== url) { const ra = await call({ cmd: 'embed', modelo: C.modelo, host, url: urlA, crops: [C.crops.full, C.crops.mid] }); e.A = ra.vecs[0]; e.Amid = ra.vecs[1]; }
+    if (C.quadroA) { if (dur < 1.6 && q3.length > 1) { e.A = q3[0].e.full; e.Amid = q3[0].e.mid; } else { const ra = await vetor(s.start + 0.15, [C.crops.full, C.crops.mid]); if (ra) { e.A = ra[0]; e.Amid = ra[1]; } } }
     // MOMENTOS: num take longo a imagem muda (a mão só estica o tecido no fim, as peças juntas só aparecem no
-    // começo). Um quadro a cada ~1,5 s diz EM QUE SEGUNDO do take cada coisa aparece; o do meio já está feito.
-    const dur = s.end - s.start, nM = Math.max(1, Math.min(6, Math.round(dur / 1.5)));
-    e.mom = [];
-    for (let j = 0; j < nM; j++) {
-      const t = s.start + dur * (j + 0.5) / nM; const um = thumbAt(v, t);
-      if (!um || um === url) { e.mom.push({ t, e }); continue; }
-      if (signal && signal.aborted) throw new DOMException('cancelado', 'AbortError');
-      const rm = await call({ cmd: 'embed', modelo: C.modelo, host, url: um, crops });
-      e.mom.push({ t, e: Object.fromEntries(nomesCrop.map((k, q) => [k, rm.vecs[q]])) });
-    }
+    // começo). Um quadro a cada ~1,5 s diz EM QUE SEGUNDO do take cada coisa aparece; até 4,5 s os três já bastam.
+    const nM = Math.max(1, Math.min(6, Math.round(dur / 1.5)));
+    if (nM <= 3) e.mom = nM === 1 ? [meio] : q3;
+    else { e.mom = []; for (let j = 0; j < nM; j++) { if (signal && signal.aborted) throw new DOMException('cancelado', 'AbortError'); const t = s.start + dur * (j + 0.5) / nM, x = nomear(await vetor(t)); if (x) e.mom.push({ t, e: x }); } }
     return e;
   };
   // cada worker pega o próximo take da fila
@@ -155,7 +160,12 @@ export async function analisarNoNavegador(videos, { publico = 'M', peca = 'short
     }
   };
   await Promise.all(POOL.slice().map(tocar));
+  try { soltarQuadros(); } catch {}
   const ok = lista.map((x, i) => i).filter(i => emb[i]);
+  // v96: o produto é lido da fala SÓ AGORA (a transcrição costuma terminar depois que a análise começa: calça era
+  // analisada com as frases de "shorts")
+  if (typeof peca === 'function') { onStep('Conferindo o produto pela fala…'); peca = await peca(); }
+  const P = await promptsDaPeca(C, peca);
   // nota de cada atributo: frases-modelo (zero-shot) + sonda, as duas em z dentro do projeto
   const Z = {}, homem = {}, kitNoInicio = {}, ZM = {};
   const est = (xs) => { const n = xs.length || 1; const m = xs.reduce((a, b) => a + b, 0) / n; return [m, Math.sqrt(xs.reduce((a, b) => a + (b - m) * (b - m), 0) / n) || 1]; };
@@ -179,6 +189,25 @@ export async function analisarNoNavegador(videos, { publico = 'M', peca = 'short
       e.mom.forEach((mo, q) => { const x = mo.e; const z0 = (marg(cfg.crops.map(c => x[c])) - m0) / d0;
         let zs1 = 0; if (son && wp) { let sv = cfg.sonda.b, o = 0; for (const c of nomesCrop) { const vv = x[c]; for (let k = 0; k < vv.length; k++) sv += cfg.sonda.w[o + k] * vv[k]; o += vv.length; } zs1 = (sv - mp) / dp; }
         ((ZM[i] = ZM[i] || [])[q] = ZM[i][q] || { t: +mo.t.toFixed(2), z: {} }).z[a] = +(((wz * z0 + wp * zs1) - mc) / dc).toFixed(2); }); });
+  }
+  // v96: as notas calibradas nas referências entram no lugar das antigas (na mesma régua: z dentro do projeto)
+  const RAW = {};
+  if (REF) {
+    const nc = REF.entrada, WS = matriz(REF.sonda, REF.dim * nc.length), FS = matriz(REF.frase, REF.dim);
+    const sonda = (w, e) => { let s = 0, o = 0; for (const c of nc) { const v = e[c]; for (let j = 0; j < v.length; j++) s += w[o + j] * v[j]; o += v.length; } return s; };
+    const frase = (f, e) => { let s = 0; for (const c of REF.frase.crops) s += dot(f, e[c]); return s / REF.frase.crops.length; };
+    const media = xs => xs.reduce((a, b) => a + b, 0) / xs.length;
+    for (const [a, [wp, wf]] of Object.entries(REF.peso)) {
+      const js = REF.sonda.at.indexOf(a), jf = REF.frase.at.indexOf(a), partes2 = [];
+      if (js >= 0 && wp) partes2.push([wp, e => sonda(WS[js], e)]); if (jf >= 0 && wf) partes2.push([wf, e => frase(FS[jf], e)]);
+      if (!partes2.length) continue;
+      const st = partes2.map(([w, f]) => { const xs = ok.map(i => media(emb[i].q.map(f))); return [w, f, xs, ...est(xs)]; });
+      const br = ok.map((i, j) => st.reduce((x, [w, , xs, m, d]) => x + w * (xs[j] - m) / d, 0)), [mb, db] = est(br);
+      ok.forEach((i, j) => { Z[i][a] = +((br[j] - mb) / db).toFixed(3);
+        const M = emb[i].mom; if (M && M.length > 1) M.forEach((mo, q) => { const x = st.reduce((y, [w, f, , m, d]) => y + w * (f(mo.e) - m) / d, 0); ((ZM[i] = ZM[i] || [])[q] = ZM[i][q] || { t: +mo.t.toFixed(2), z: {} }).z[a] = +((x - mb) / db).toFixed(2); }); });
+    }
+    const TD = matriz(REF.demos, REF.dim);
+    ok.forEach(i => { RAW[i] = {}; for (const [a, d] of Object.entries(REF.demos.itens)) { let m = -9; for (const e of emb[i].q) for (const c of ['full', 'mid']) { let p = -9, n = -9; for (const k of d.pos) p = Math.max(p, dot(TD[k], e[c])); for (const k of d.neg) n = Math.max(n, dot(TD[k], e[c])); m = Math.max(m, p - n); } if (m >= d.lim && (Z[i][a] || 0) >= d.z) RAW[i][a] = +m.toFixed(4); } });
   }
   // brindes: margem = a frase do brinde contra as de roupa E as dos outros brindes (relógio ≠ pulseira), no melhor recorte
   const BR = await brindesCfg(), BRI = {};
@@ -219,8 +248,10 @@ export async function analisarNoNavegador(videos, { publico = 'M', peca = 'short
   let n = 0;
   ok.forEach(i => {
     const { s } = lista[i]; const z = Z[i];
-    const tags = Object.keys(z).filter(a => C.atributos[a] && !PARTES.has(a) && z[a] >= C.atributos[a].z);
-    const partes = Object.keys(z).filter(a => C.atributos[a] && PARTES.has(a) && z[a] >= C.atributos[a].z);
+    const LIM = { kit_varias: 1, segurando_peca: 1, corpo_inteiro: 0.5, meio_corpo: 0.3, mao_no_tecido: 0.5, amassando: 2, barra: 1.5 };
+    const corte = a => REF && REF.peso[a] ? LIM[a] ?? 0.7 : C.atributos[a] ? C.atributos[a].z : 9;
+    const tags = Object.keys(z).filter(a => a !== 'acao' && a !== 'vapor' && a !== 'escova' && !PARTES.has(a) && z[a] >= corte(a));
+    const partes = Object.keys(z).filter(a => PARTES.has(a) && z[a] >= corte(a));
     if (tags.includes('esticando') && !tags.includes('mao_no_tecido')) tags.push('mao_no_tecido');
     // homem só quando a sonda E a comparação com as frases concordam; close sem pessoa = ninguém
     const h = homem[i] || { sonda: -1, zero: -1 };
@@ -239,13 +270,15 @@ export async function analisarNoNavegador(videos, { publico = 'M', peca = 'short
     const naMao = Math.max(z.segurando_peca || 0, z.kit_varias || 0);
     const semPeca = Math.max(z.corpo_inteiro || 0, z.meio_corpo || 0) < (mMax >= 0.03 ? 0.9 : 0.4) && ((z.close_tecido || 0) < 0.4 || mMax >= 0.03) && !(mMax < 0.02 && naMao >= 0.6);
     const nomesB = bOk.map(ch => BR.nomes && BR.nomes[ch] || ch);
-    const desc = (bOk.length && semPeca ? ['brinde: ' + nomesB.join(', ')] : [...(bOk.length ? ['brinde: ' + nomesB.join(', ')] : []), ...[...tags, ...partes].map(a => NOME[a] || a)]).join(', ') || 'peça vestida';
+    const desc = (bOk.length && semPeca ? ['brinde: ' + nomesB.join(', ')] : [...(bOk.length ? ['brinde: ' + nomesB.join(', ')] : []), ...[...tags, ...partes].map(a => NOME[a] || a)]).join(', ') || 'peça vestida', descAcao = RAW[i] && RAW[i].acao ? ', levantando o joelho' : '';
     if (bOk.length && semPeca) { tags.length = 0; partes.length = 0; }
-    Object.assign(s, { vis: z, tags, partes, qtd: bOk.length && semPeca ? 0 : tags.includes('kit_varias') ? 2 : 1, genero, problemas: oposto ? ['pessoa_oposta'] : [], desc: `${desc} (análise no navegador)`, quadro: 0, local: true,
+    Object.assign(s, { vis: z, tags, partes, qtd: bOk.length && semPeca ? 0 : tags.includes('kit_varias') ? 2 : 1, genero, grau: !!REF, problemas: oposto ? ['pessoa_oposta'] : [], desc: `${desc}${descAcao} (análise no navegador)`, quadro: 0, local: true,
       kitT: +(kitNoInicio[i] ? s.start + 0.15 : (s.start + s.end) / 2).toFixed(2) });
     if (ZM[i] && ZM[i].length > 1 && !(bOk.length && semPeca)) s.mom = ZM[i]; else delete s.mom;
     if (Object.keys(b).length) s.brinde = b; else delete s.brinde;
-    const dm = DEM[i] || {}; if (Object.keys(dm).length) s.demo = dm; else delete s.demo;
+    const dm = { ...(DEM[i] || {}) }; for (const k of ['vapor', 'escova']) if (RAW[i] && RAW[i][k]) dm[k] = { m: RAW[i][k], ok: true };
+    if (RAW[i] && RAW[i].acao) s.acaoCorpo = true; else delete s.acaoCorpo;
+    if (Object.keys(dm).length) s.demo = dm; else delete s.demo;
     if (Object.keys(dm).length) s.desc = s.desc.replace(' (análise no navegador)', `, ${Object.keys(dm).map(k => ({ vapor: 'vapor/fumaça no tecido', agua: 'água no tecido', escova: 'escova no tecido' })[k]).join(', ')} (análise no navegador)`);
     if (bOk.length && semPeca) s.soBrinde = true; else delete s.soBrinde;
     delete s.semDesc; delete s.claude; n++;
