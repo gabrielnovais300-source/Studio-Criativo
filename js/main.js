@@ -9,7 +9,7 @@ import * as asr from './asr.js?v=99';
 import * as ui from './ui.js?v=86';
 import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=95';
 import { marcarTextos, tratarTexto } from './textos.js?v=88';
-import { lerMusicas, publicoDoCaminho, nomeLimpo } from './musicas.js?v=99';
+import { lerMusicas, publicoDoCaminho, nomeLimpo, chaveMusica } from './musicas.js?v=100';
 import { montarPassos } from './passos.js?v=99';
 import { brindesDaFala } from './brindes.js?v=99';
 import { acharBrindes, soltarDetector } from './detector.js?v=99';
@@ -3575,12 +3575,17 @@ function vmRenderMusicas() {
   try { renderPronto(); } catch {} etapasPassos();
   $('vmMusTxt').textContent = VMS.musicas.length ? 'Guardar mais músicas (arquivos ou .zip)' : 'Guardar músicas (arquivos ou um .zip com as pastas Masculino e Feminino)';
 }
+// v100: guardar de novo a mesma música troca a antiga (as guardadas antes da v99 não tinham público e tocavam nos dois)
+async function tirarRepetida(nome, publico, id) {
+  const k = chaveMusica(nome); if (!k) return;
+  for (const m of VMS.musicas.filter(m => m.id !== id && chaveMusica(m.nome) === k && (!m.publico || m.publico === publico))) await vmIdb('musicas', 'readwrite', st => st.delete(m.id)).catch(() => {});
+}
 async function guardarMusicas(files) {
   let n = 0, erros = 0;
   try {
     for await (const m of lerMusicas(files, S.publico)) {
       const id = VM.chave(`${m.publico}|${m.nome}`);
-      try { await vmIdb('musicas', 'readwrite', st => st.put({ id, nome: m.nome, publico: m.publico, blob: m.blob, tipo: m.blob.type })); n++; if (n % 4 === 0) status('vmSt', `Guardando as músicas… ${n}`); } catch { erros++; }
+      try { await vmIdb('musicas', 'readwrite', st => st.put({ id, nome: m.nome, publico: m.publico, blob: m.blob, tipo: m.blob.type })); await tirarRepetida(m.nome, m.publico, id); n++; if (n % 4 === 0) status('vmSt', `Guardando as músicas… ${n}`); } catch { erros++; }
     }
   } catch (e) { toast('Não consegui ler as músicas: ' + (e && e.message || e), 'err'); }
   await vmCarregarMusicas(); vmTotal();
@@ -3593,8 +3598,8 @@ $('vmMus').addEventListener('change', async e => { const fs = [...e.target.files
   const A = window.__estudioApp && window.__estudioApp.musicas; if (!A) return;
   try {
     const L = await A.lista(); if (!L || !L.length) return; const ch = L.map(x => x.caminho).join('|'); if (localStorage.getItem('estudio-mus-app') === ch) return;
-    const ja = new Set(((await vmIdb('musicas', 'readonly', st => st.getAllKeys())) || []).map(String));
-    for (const x of L) { const pub = publicoDoCaminho(x.caminho), nome = nomeLimpo(x.caminho), id = VM.chave(`${pub}|${nome}`); if (ja.has(String(id))) continue; const b = await A.ler(x.caminho); if (b) await vmIdb('musicas', 'readwrite', st => st.put({ id, nome, publico: pub, blob: new Blob([b], { type: 'audio/mpeg' }), tipo: 'audio/mpeg' })); }
+    await vmCarregarMusicas(); const ja = new Set(VMS.musicas.map(m => String(m.id)));
+    for (const x of L) { const pub = publicoDoCaminho(x.caminho), nome = nomeLimpo(x.caminho), id = VM.chave(`${pub}|${nome}`); if (ja.has(String(id))) continue; const b = await A.ler(x.caminho); if (b) await vmIdb('musicas', 'readwrite', st => st.put({ id, nome, publico: pub, blob: new Blob([b], { type: 'audio/mpeg' }), tipo: 'audio/mpeg' })); await tirarRepetida(nome, pub, id); }
     localStorage.setItem('estudio-mus-app', ch); await vmCarregarMusicas(); vmTotal();
   } catch (e) { console.warn('músicas do app', e); }
 })();

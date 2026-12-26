@@ -39,6 +39,8 @@ export function cortarMp3(b, seg = SEGUNDOS) {
   let o = i, s = 0, n = 0; for (;;) { const q = quadro(o); if (!q || o + q.t > b.length) break; o += q.t; s += q.s; n++; if (s >= seg) break; }
   return n > 40 ? { bytes: b.slice(i, o), seg: s } : null;
 }
+// a mesma música com nomes um pouco diferentes ("SnapSave.io - Pense em mim (128 kbps)" = "Pense em mim")
+export const chaveMusica = n => nomeLimpo(n).normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/\.[a-z0-9]{2,4}$/, '').replace(/snapsave\.io|\(?\d+ ?kbps\)?|\((official|music) video\)|\(lyrics\)|\(video clipe\) oficial/g, '').replace(/[^a-z0-9]+/g, '').slice(0, 40);
 export const nomeLimpo = n => String(n || '').split('/').pop().normalize('NFC');
 // arquivos escolhidos (áudios e/ou .zip) → um por vez: { nome, publico, blob, seg }
 export async function* lerMusicas(files, publicoAtual = '') {
