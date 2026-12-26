@@ -95,6 +95,15 @@ const ia = criarIA({
   bin: path.join(process.resourcesPath || __dirname, 'ollama', 'ollama'), dados: path.join(app.getPath('userData'), 'ia-local'), origens: ORIGENS,
   avisar: (st) => { atualizarMenu(); if (win && !win.isDestroyed()) win.webContents.send('ollama-estado', st); },
 });
+// ---- músicas que vêm dentro do app (Resources/musicas/Masculino e Feminino): o estúdio guarda na biblioteca dele na 1ª vez ----
+const PASTA_MUS = path.join(process.resourcesPath || __dirname, 'musicas');
+function listarMusicas() {
+  const out = []; let subs = []; try { subs = fs.readdirSync(PASTA_MUS, { withFileTypes: true }).filter(d => d.isDirectory()).map(d => d.name); } catch { return out; }
+  for (const d of subs) for (const f of fs.readdirSync(path.join(PASTA_MUS, d))) if (/\.(mp3|m4a|aac|wav|ogg)$/i.test(f)) out.push({ caminho: `${d}/${f}` });
+  return out;
+}
+ipcMain.handle('musicas:lista', () => listarMusicas());
+ipcMain.handle('musicas:ler', (_e, caminho) => { const x = listarMusicas().find(m => m.caminho === caminho); return x ? fs.readFileSync(path.join(PASTA_MUS, x.caminho)) : null; }); // só o que está na lista
 ipcMain.handle('ollama:estado', () => ia.estado());
 ipcMain.handle('ollama:pedir', (_e, { caminho, corpo, timeout } = {}) => ia.pedirDaPagina(String(caminho || ''), corpo ?? null, timeout));
 function abrirRegistroIA() { const f = path.join(app.getPath('userData'), 'ia-local', 'ollama.log'); if (fs.existsSync(f)) shell.openPath(f); else dialog.showMessageBox({ message: 'Ainda não há registro da IA local.' }); }

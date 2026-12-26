@@ -5,6 +5,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('__estudioApp', {
   versao: process.versions.electron, mac: process.platform === 'darwin', memoriaLimpa: true, // 1.4.3: o Ollama abre sem guardar cópia de cada folha
   ocupado: (v) => ipcRenderer.send('ocupado', !!v),
+  // 1.4.4: as músicas do masculino e do feminino que vêm dentro do app
+  musicas: { lista: () => ipcRenderer.invoke('musicas:lista'), ler: (caminho) => ipcRenderer.invoke('musicas:ler', String(caminho || '')) },
   // VoxCPM: o app liga na hora de clonar a voz (não fica carregado à toa)
   vox: { estado: () => ipcRenderer.invoke('vox:estado'), ligar: () => ipcRenderer.invoke('vox:ligar') },
   // IA local (Ollama que vem no app): estado (baixando o modelo, pronta…) e pedidos de análise sem CORS

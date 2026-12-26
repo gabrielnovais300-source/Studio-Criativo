@@ -22,6 +22,10 @@ Para gerar o app a partir do código (precisa do Node.js LTS): `cd mac && npm in
 (`npm run ollama` baixa o Ollama para Mac e deixa só a parte do Apple Silicon em `vendor/ollama`)
 (sai em `dist/`; no Mac, `npm run dist` gera o .dmg). Para testar sem gerar: `npm start`.
 
+## Versão 1.4.4
+
+- As músicas do masculino e do feminino podem vir dentro do app (`mac/musicas/Masculino` e `mac/musicas/Feminino`, fora do repositório). O estúdio guarda na biblioteca dele na 1ª vez que abre.
+
 ## Versão 1.4.3
 - O Ollama abre sem guardar na memória uma cópia de cada folha analisada (`LLAMA_ARG_CACHE_RAM=0`). Antes eram ~140 MB
   por folha, até 8 GB, o que enchia um Mac de 16 GB no meio da análise.
