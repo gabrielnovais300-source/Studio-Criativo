@@ -141,18 +141,23 @@ export function acharPausas(x, sr, { minSilenceMs = 150, keepMs = 80, trimEnds =
     let q = 0; for (let k = a; k < b; k++) if (db[k] >= piso && per[k] < 0.5 && agudo[k] < 0.45) q++;
     return q >= 4 && q >= 0.6 * (b - a);
   };
+  // "f", "s", "ch" fracos no meio da frase ("que a|f|ina") não vibram e ficam ~34 dB abaixo da voz: curtos (< 180 ms) e
+  // com chiado agudo quase o tempo todo, são consoante, não pausa
+  const chiado = (i, j) => { if (!agudo || j - i >= 18) return false; let q = 0; for (let k = i; k < j; k++) if (agudo[k] >= 0.2 && db[k] > F.topo - 48) q++; return q >= 0.7 * (j - i); };
   const cortes = [];
-  // todas: silêncio fundo DENTRO da fala (≥ 60 ms a 35 dB ou mais abaixo da voz: fim de palavra encostado na
-  // seguinte, oclusiva longa) fica com 30 ms (o bastante para a consoante soar) e o resto sai, com crossfade curto
-  // (medido com o Whisper: com 60 ms e 15 ms o "cr" de "laicra" virava "laica"; com 80 ms e 25 ms nenhuma palavra muda)
-  const fundo = F.topo - 35, meio = Math.round(sr * 0.025), miMin = 8;
+  // todas: silêncio DENTRO da fala (fim de palavra encostado na seguinte, oclusiva longa) fica com 30 ms (o bastante
+  // para a consoante soar) e o resto sai, com crossfade curto. v99: a partir de 50 ms e de 30 dB abaixo da voz (antes
+  // 80 ms e 35 dB): sobravam ~3,5 s de vãos em 42 s de fala, agora ~0,6 s. O que tem chiado agudo ("f", "s", "x"
+  // fracos) é consoante, não silêncio, e nunca é cortado (medido com o Whisper: sem essa proteção "afina" virava "arina")
+  const fundo = F.topo - 30, meio = Math.round(sr * 0.015), miMin = 5;
+  const mudo = k => db[k] < fundo && !(agudo && agudo[k] >= 0.2 && db[k] > F.topo - 52);
   const fundoCurto = (i, j) => { // só o silêncio de verdade sai; som no meio (palavra fraca, "no", "e") fica
-    for (let k = i; k < j; k++) { if (db[k] >= fundo) continue; let q = k; while (q < j && db[q] < fundo) q++; if (q - k >= miMin) { const a = k * H + meio, b = q * H - meio; if (b - a > meio) cortes.push([a, b, 'mi', meio]); } k = q; }
+    for (let k = i; k < j; k++) { if (!mudo(k)) continue; let q = k; while (q < j && mudo(q)) q++; if (q - k >= miMin) { const a = k * H + meio, b = q * H - meio; if (b - a >= sr * 0.01) cortes.push([a, b, 'mi', meio]); } k = q; }
   };
   for (let i = i0; i <= i1; i++) {
     let j = i; const f0 = fala[i]; while (j <= i1 && fala[j] === f0) j++; // trecho [i, j) de fala ou de pausa
     if (f0) { if (todas && atropela) fundoCurto(i, j); i = j - 1; continue; }
-    if (atropela && (comAr(i, j) || (todas && j - i >= minF))) { // pausa de frase: sai inteira; a seguinte entra por cima
+    if (atropela && !(todas && chiado(i, j)) && (comAr(i, j) || (todas && j - i >= minF))) { // pausa de frase: sai inteira; a seguinte entra por cima
       const l = Math.min(lado, Math.floor((j - i - 1) / 2)), a = i + l, b = j - l;
       // 1ª sílaba da frase seguinte (até o 1º silêncio fundo): o atropelo nunca passa de 45% dela, senão uma palavra
       // curta como "No" (de "No Compre 3") fica inteira por baixo do fim da frase anterior e some

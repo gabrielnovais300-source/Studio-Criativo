@@ -5,7 +5,7 @@
 // atual e os dois seguintes). No corte é só dar play. Antes a prévia usava um <video> por vídeo cru e buscava o
 // ponto de entrada na hora do corte — a imagem parava uns décimos de segundo, principalmente quando dois takes
 // seguidos vinham do mesmo vídeo cru, e o corte parecia atrasado em relação à fala.
-import { W, H, framingFor, makeOverlay, loadFonts, drawVideoLayer } from './render.js?v=97';
+import { W, H, framingFor, makeOverlay, loadFonts, drawVideoLayer } from './render.js?v=99';
 import { openVideo, seek } from './video.js?v=95';
 
 const SCALE = 0.5;      // a prévia desenha em 540×960 (metade), a gravação em 1080×1920
@@ -84,7 +84,7 @@ export class Preview {
     if (u && (u.vid.id !== i.vid.id || Math.abs(u.in - i.pl.in) > 1e-3)) { this.soltar(k); u = null; }
     if (u) return u;
     const ponto = at ?? i.pl.in;
-    u = { k, vid: i.vid, in: i.pl.in, fim: i.pl.in + (i.s.t1 - i.s.t0), crop: i.crop, e: null, ok: false, alvo: ponto };
+    u = { k, vid: i.vid, in: i.pl.in, fim: Math.min(i.pl.in + (i.s.t1 - i.s.t0), i.pl.ate || Infinity), crop: i.crop, e: null, ok: false, alvo: ponto };
     u.el = Promise.resolve(this.pegar(i.vid)).then(async e => { try { e.pause(); await seek(e, ponto); } catch {} if (this.uso.get(k) === u) { u.e = e; u.ok = true; } return e; });
     u.el.catch(() => {});
     this.uso.set(k, u);
@@ -113,7 +113,7 @@ export class Preview {
   target(t) {
     const k = this.slotAt(t), i = this.info(k);
     if (!i) return { k, vid: null };
-    return { k, vid: i.vid, at: i.pl.in + Math.max(0, t - i.s.t0), fim: i.pl.in + (i.s.t1 - i.s.t0), crop: i.crop };
+    return { k, vid: i.vid, at: i.pl.in + Math.max(0, t - i.s.t0), fim: Math.min(i.pl.in + (i.s.t1 - i.s.t0), i.pl.ate || Infinity), crop: i.crop };
   }
 
   async seek(t) {
@@ -176,7 +176,7 @@ export class Preview {
   frame(t) {
     const k = this.slotAt(t), i = this.info(k);
     if (!i) { if (this.cur !== k) { this.cur = k; for (const u of this.uso.values()) if (u.e) u.e.pause(); } this.paint(null, null, t); this.onTime(t); return; }
-    const want = i.pl.in + Math.max(0, t - i.s.t0);
+    const want = Math.min(i.pl.in + Math.max(0, t - i.s.t0), i.pl.ate ? Math.max(i.pl.in, i.pl.ate - 0.04) : Infinity); // v99: o take do brinde segura o último quadro
     const u = this.preparar(k, want);
     if (this.cur !== k) {
       // corte: para o take anterior e solta o novo (já parado no ponto de entrada)
