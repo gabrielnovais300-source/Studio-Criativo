@@ -43,7 +43,7 @@ export default async function handler(req, res) {
   const system = b.json ? 'Responda somente com o JSON pedido, sem nenhum texto antes ou depois e sem bloco de código.' : undefined;
   // IA reserva: o mesmo pedido (texto, imagens, formato) na próxima IA com visão; se ela também falhar, vale o erro do Claude
   const viaReserva = async (motivo, status, corpoErro) => {
-    if (reservas.length && !b.teste) {
+    if (reservas.length && !b.teste && !b.soClaude) { // soClaude: a pessoa escolheu só o Claude, então o erro dele volta e nenhuma outra IA responde
       try {
         const r = await pedirReserva({ prompt: b.testeReserva ? 'Teste de conexão do Estúdio de Criativos. Responda só com a palavra ok e, se houver imagem, a cor dela.' : prompt, imagens, json: !!b.json && !b.testeReserva, maxTokens: b.testeReserva ? 60 : 16000, validar: b.json && !b.testeReserva ? (t) => lerJson(t) !== undefined : null });
         const info = { modelo: `${r.provedor} · ${r.modelo}`, reserva: { provedor: r.provedor, modelo: r.modelo, motivo } };
@@ -57,7 +57,7 @@ export default async function handler(req, res) {
   if (b.testeReserva) { await viaReserva('teste', 503, { erro: 'Nenhuma IA reserva configurada (GEMINI_API_KEY, OPENROUTER_API_KEY, GROQ_API_KEY ou HF_TOKEN).' }); return; }
   if (b.soGratis) { await viaReserva('escolha', 503, { erro: 'Nenhuma IA grátis configurada no site (GEMINI_API_KEY, OPENROUTER_API_KEY, GROQ_API_KEY ou HF_TOKEN).' }); return; } // a pessoa escolheu não usar o Claude
   if (!temClaude()) { await viaReserva('sem_chave', 503, { erro: 'Falta a variável ANTHROPIC_API_KEY no projeto da Vercel.' }); return; }
-  if (!b.teste && (b.semClaude || Date.now() < claudeForaAte) && reservas.length) { await viaReserva('sem_creditos', 402, { codigo: 'sem_creditos', erro: 'O Claude está sem créditos de API.' }); return; }
+  if (!b.teste && !b.soClaude && (b.semClaude || Date.now() < claudeForaAte) && reservas.length) { await viaReserva('sem_creditos', 402, { codigo: 'sem_creditos', erro: 'O Claude está sem créditos de API.' }); return; }
   let ultimo = null;
   for (const model of pedidos) {
     for (let tent = 0; tent < 3; tent++) {
