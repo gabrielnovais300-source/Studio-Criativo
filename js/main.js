@@ -12,18 +12,18 @@ import { marcarTextos, tratarTexto } from './textos.js?v=88';
 import { setProduto, produtoDaFala, PRODUTO, exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, chaveDoNome, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=96';
 import { analisarNoNavegador, pecaDaFala, soltarVisao } from './visao.js?v=96';
 import { analisarComQwen, responderNavegador, temWebGPU, soltarQwen } from './qwen.js?v=95';
-import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=96';
+import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=97';
 import * as el from './eleven.js?v=86';
 import * as gem from './gemini.js?v=86';
 import * as vox from './voxcpm.js?v=91';
 import { promptRoteiros, lerRoteiros } from './roteiros.js?v=86';
-import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=95';
+import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=97';
 import * as PR from './presets.js?v=86';
 import { valorPorMenos } from './mov.js?v=95';
-import { Preview } from './preview.js?v=95';
+import { Preview } from './preview.js?v=97';
 import { renderTimeline, setPlayhead } from './timeline.js?v=95';
 import { makeZip, emPartes } from './zip.js?v=86';
-import { montarProjeto } from './ponte.js?v=95';
+import { montarProjeto } from './ponte.js?v=97';
 import * as VM from './variacoes.js?v=93';
 
 const $ = (id) => document.getElementById(id);
@@ -34,7 +34,7 @@ const S = { publico: 'M', versao: 'C1', narrFiles: null, narrOrigem: '', narrGer
 window.__estudio = S; // ajuda a testar/depurar
 const IA_USO = { claude: 0, reserva: {} }; S.ia = null; // quem analisou: o Claude ou a IA reserva
 const modoIA = () => { try { return window.__estudioWeb && window.__estudioWeb.iaLocal ? window.__estudioWeb.iaLocal.modo() : 'claude'; } catch { return 'claude'; } };
-const quemIA = () => modoIA() === 'local' ? 'A IA grátis do computador' : modoIA() === 'gratis' ? `A IA grátis${S.ia && S.ia.reserva ? ` (${S.ia.reserva.provedor})` : ''}` : S.ia && S.ia.reserva ? `A IA reserva (${S.ia.reserva.provedor})` : 'O Claude';
+const quemIA = () => modoIA() === 'local' ? (S.ia && S.ia.reserva && /Ollama/.test(S.ia.reserva.provedor || '') ? 'O Ollama' : 'A IA grátis do computador') : modoIA() === 'gratis' ? `A IA grátis${S.ia && S.ia.reserva ? ` (${S.ia.reserva.provedor})` : ''}` : S.ia && S.ia.reserva ? `A IA reserva (${S.ia.reserva.provedor})` : 'O Claude';
 const quemia = () => quemIA().replace(/^A /, 'a ').replace(/^O /, 'o ');
 const iaMin = () => { const q = quemIA(); return q.charAt(0).toLowerCase() + q.slice(1); }; // "o Claude", "a IA grátis"
 globalThis.__nomeIA = quemIA; // js/ai.js usa nas mensagens de andamento
@@ -1659,6 +1659,10 @@ const vmRevisa = () => podeRevisar() || (revLigado() && vmQuemRevisa() === 'Olla
 async function iaParaGerar() {
   const L = window.__estudioWeb && window.__estudioWeb.iaLocal; if (!L) return null;
   const antes = L.modo(); let quer = iaGerar() === 'local' ? 'local' : iaGerar() === 'claude' ? 'claude' : antes === 'local' ? 'local' : 'gratis';
+  if (quer === 'claude' && ollamaVisto()) { // sem a chave do Claude (nem reserva) no site, quem confere é o Ollama: melhor avisar do que ficar tentando
+    let st = null; try { st = await window.__estudioWeb.status; } catch {}
+    if (st && !st.claude && !(st.reserva || []).length) { let m = ''; try { m = await L.modelo(true); } catch {} if (m) { quer = 'local'; toast('O Claude não está ligado neste site (falta a chave na Vercel). O Ollama confere os takes.', 'warn'); } }
+  }
   if (quer === 'local' && revLigado()) { // o Ollama precisa estar respondendo; senão, segue com a IA de antes
     let m = ''; try { m = await L.modelo(true); } catch {}
     if (!m) { quer = antes; const msg = `O Ollama não respondeu (está aberto? no app do Mac, ele pode estar baixando o modelo): ${quer === 'local' ? 'a IA do navegador' : quer === 'claude' ? 'o Claude' : 'a IA grátis'} confere os takes desta leva.`; status('vmSt', msg, 'warn'); toast(msg, 'warn'); }
@@ -1668,7 +1672,7 @@ async function iaParaGerar() {
   L.definirModo(quer); await iaMudou(); return antes;
 }
 if ($('iaGerar')) {
-  segInit('iaGerar', (v) => { try { localStorage.setItem(GER_K, v); } catch {} try { renderPronto(); } catch {} });
+  segInit('iaGerar', (v) => { try { localStorage.setItem(GER_K, v); } catch {} try { vmTrocarIa(v); renderPronto(); } catch {} });
   iaGerarUi();
 }
 // confiança mínima para a IA trocar o take escolhido pelas regras: o Claude troca como sempre; IA grátis maior
@@ -1902,11 +1906,11 @@ const revisados = new Set();
 const sigRev = (k, p) => `${k}|${S.slots[k] ? S.slots[k].t0.toFixed(2) : ''}|${p.shotId}|${(+p.in).toFixed(2)}`;
 const pendentesRev = () => S.plan.map((p, k) => (p && !p.faltou && !p.travado && p.fonte !== 'manual' && !(p.brinde && p.brindeItem) && !revisados.has(sigRev(k, p)) ? k : -1)).filter(k => k >= 0); // o brinde citado pelo nome já é o take certo
 function marcarRevisados() { S.plan.forEach((p, k) => { if (p && !p.faltou) revisados.add(sigRev(k, p)); }); }
-async function revisarTakesClaude({ stId = 'stPlan', excluir = {}, onStep = null } = {}) {
+async function revisarTakesClaude({ stId = 'stPlan', excluir = {}, onStep = null, signal } = {}) {
   const pend = new Set(pendentesRev()); if (!pend.size) return { vistos: 0, trocas: 0 };
   enrichPlan(S.plan, S.slots, S.videos); // alternativas de cada trecho (respeitam os trechos evitados de outras versões)
   const envio = S.plan.map((p, k) => (p && pend.has(k) ? p : p ? { ...p, alts: [] } : p));
-  const res = await escolherVendo(S.slots, envio, S.videos, { publico: S.publico, produto: prodIA(), onStep: onStep || (m => status(stId, `${quemIA()} está revisando os takes: ` + m)) });
+  const res = await escolherVendo(S.slots, envio, S.videos, { publico: S.publico, produto: prodIA(), signal, onStep: onStep || (m => status(stId, `${quemIA()} está revisando os takes: ` + m)) });
   const cur = S.plan.map(p => (p && !p.faltou ? { shotId: p.shotId, videoId: p.videoId, in: p.in, out: p.out } : null));
   const ordem = Object.keys(res).map(Number).filter(k => pend.has(k) && cur[k] && S.slots[k]).sort((a, b) => (res[b].confClaude || 0) - (res[a].confClaude || 0));
   const esc = {}; let trocas = 0;
@@ -3911,12 +3915,34 @@ const vmProblema = (p) => p.tipo === 'abertura' ? `abertura parecida com a ${vmC
 const vmUniao = (lista) => { const porVideo = {}, shots = []; for (const x of lista) for (const t of x.trechos) { (porVideo[t.v] = porVideo[t.v] || []).push([t.a, t.b]); shots.push(t.shot); } return { porVideo, shots }; };
 // o Claude revisa a seleção desta versão: as alternativas já evitam os trechos das outras versões desta voz e
 // as aberturas já usadas, então a revisão não aumenta o que as versões têm em comum
+// v97: dá para trocar a IA com a leva andando: a conferência do vídeo atual recomeça com a escolhida (o que já foi
+// gravado fica) e os próximos seguem com ela
+function vmTrocarIa(v) {
+  if (!VMS.rodando) return;
+  VMS.trocaIa = true; const agora = !!VMS.abRev; if (agora) VMS.abRev.abort();
+  toast(`${v === 'local' ? 'O Ollama' : v === 'claude' ? 'O Claude' : 'A IA grátis'} confere os takes ${agora ? 'deste vídeo em diante' : 'a partir do próximo vídeo'}. Não precisa parar a leva.`, 'ok');
+}
+async function vmIaAtual() {
+  if (!VMS.trocaIa) return; VMS.trocaIa = false;
+  const antes = await iaParaGerar(); if (antes && !VMS.modoAntes) VMS.modoAntes = antes; // no fim da leva volta a IA que analisa os takes
+  VMS.revisar = podeRevisar(); VMS.revFalhas = 0;
+  if (iaGerar() === 'claude') { let st = null; try { st = await window.__estudioWeb.status; } catch {} if (st && !st.claude && (st.reserva || []).length) toast('O Claude não está ligado neste site (falta a chave na Vercel): quem confere é a IA reserva.', 'warn'); }
+}
 async function vmRevisar(nome, comp, grupo, outros, it) {
   const ev = vmUniao(grupo); ev.shots.push(...outros.slice(-12).flatMap(o => o.trechos.map(t => t.shot)));
   evitarTrechos(ev.porVideo, ev.shots);
   try {
     it.txt = `${quemia()} está revisando os takes`; vmRenderRes(); prog('vmPA', 0.3);
-    const r = await revisarTakesClaude({ excluir: comp.excluir || {}, onStep: m => status('vmSt', `${nome}: ${quemia()} está revisando os takes (${m})…`) });
+    let r = null;
+    while (!r) {
+      const ab = VMS.abRev = new AbortController();
+      try { r = await revisarTakesClaude({ excluir: comp.excluir || {}, signal: ab.signal, onStep: m => status('vmSt', `${nome}: ${m}`) }); }
+      catch (e) {
+        if (VMS.cancelado || !VMS.trocaIa) throw e;
+        await vmIaAtual(); if (!VMS.revisar) return comp; // trocou de IA no meio: confere de novo com a escolhida
+        it.txt = `${quemia()} está revisando os takes`; vmRenderRes();
+      } finally { if (VMS.abRev === ab) VMS.abRev = null; }
+    }
     VMS.revFalhas = 0; it.rev = r; VMS.revOk = (VMS.revOk || 0) + 1;
     if (!r.trocas) return comp;
     const metas = { ...VM.METAS, sobreposicaoMax: +$('vmMeta').value || 0.3 };
@@ -3924,7 +3950,7 @@ async function vmRevisar(nome, comp, grupo, outros, it) {
     novo.conf = VM.conferir(novo, grupo, outros, metas);
     return novo;
   } catch (e) {
-    if (e && e.code === 'cancelled') throw e;
+    if (VMS.cancelado || (e && e.code === 'cancelled')) throw e;
     revFalhou(e, 'vmSt'); VMS.revFalhas = (VMS.revFalhas || 0) + 1; it.revFalhou = ehSemCreditos(e) ? 'sem créditos' : errorText(e).replace(/\.$/, '').slice(0, 80);
     // só para de revisar quando não tem como (sem créditos, sem permissão); falha passageira: o próximo criativo tenta de novo
     if (ehSemCreditos(e) || (e && ['not_granted', 'images_unavailable', 'needs_reauth'].includes(e.code))) { VMS.revisar = false; toast('O Claude não está disponível (sem créditos ou sem acesso): os outros criativos saem com a seleção das regras.', 'warn'); }
@@ -4074,7 +4100,7 @@ async function vmRodar({ simular = false, so = null } = {}) {
   }
   const modoAntes = await iaParaGerar(); // a IA escolhida para gerar (Claude ou grátis) vale durante a geração
   VMS.modoAntes = modoAntes;
-  VMS.rodando = true; VMS.pausado = false; VMS.cancelado = false; VMS.revisar = podeRevisar(); VMS.revFalhas = 0; VMS.revOk = 0; VMS.revTent = 0; vmTotal();
+  VMS.rodando = true; VMS.pausado = false; VMS.cancelado = false; VMS.trocaIa = false; VMS.abRev = null; VMS.revisar = podeRevisar(); VMS.revFalhas = 0; VMS.revOk = 0; VMS.revTent = 0; vmTotal();
   // v83: o próximo áudio NÃO é transcrito enquanto este grava (os dois juntos travavam a página); ele é transcrito
   // na vez dele, depois que os vídeos do áudio anterior ficam prontos
   $('vmPausa').hidden = simular; $('vmParar').hidden = false; $('vmPausa').textContent = 'Pausar';
@@ -4126,6 +4152,7 @@ async function vmRodar({ simular = false, so = null } = {}) {
         const musica = await vmAplicarPerfil(perfil, simular ? j : base[iv] + j, matriz);
         if (VMS.ultimoVisual) it.perfil = `${VMS.ultimoVisual}${musica ? ' · ♪ ' + musica.replace(/\.[a-z0-9]+$/i, '') : ''} · ${perfil.nome} · ${voz.name}`;
         let comp = await vmCompor(nome, grupo, outros); comp.voz = voz.voice_id;
+        if (!simular) await vmIaAtual();
         if (!simular && VMS.revisar) { VMS.revTent++; comp = await vmRevisar(nome, comp, grupo, outros, it); }
         resumo.aberturas.add(comp.abertura.map(a => a.shot).join('|')); resumo.sobre.push(comp.conf.maiorSobreposicao); resumo.ok.push(comp.conf.ok); resumo.faltou += S.plan.filter(p => !p || p.faltou).length;
         if (simular) {
@@ -4219,7 +4246,7 @@ function renderPronto() {
   const tot = vmModoQtd() === 'total', q = $(tot ? 'vmTotN' : 'vmN');
   if (document.activeElement !== $('pbQtd')) { $('pbQtd').value = q.value; $('pbQtd').max = q.max || 300; }
   $('pbQtd').previousElementSibling.textContent = tot ? 'Vídeos' : 'Vídeos por voz'; $('pbQtd').disabled = !!VMS.rodando;
-  iaGerarUi(); if ($('iaGerar')) $('iaGerar').querySelectorAll('button').forEach(b => { b.disabled = !!VMS.rodando; });
+  iaGerarUi(); // v97: dá para trocar com a leva andando (vmTrocarIa)
 }
 $('pbQtd').addEventListener('input', () => { const q = $(vmModoQtd() === 'total' ? 'vmTotN' : 'vmN'); q.value = $('pbQtd').value; q.dispatchEvent(new Event('input')); q.dispatchEvent(new Event('change')); });
 $('pbPausa').addEventListener('click', () => { $('vmPausa').click(); setTimeout(renderPronto, 30); });
@@ -4244,7 +4271,7 @@ function autoExportar() {
 
 $('vmPorque').addEventListener('click', e => { const b = e.target.closest('[data-ir]'); if (b) go(b.dataset.ir); });
 $('vmPausa').addEventListener('click', () => { VMS.pausado = !VMS.pausado; $('vmPausa').textContent = VMS.pausado ? 'Continuar' : 'Pausar'; $('vmPausa').setAttribute('aria-pressed', VMS.pausado ? 'true' : 'false'); if (VMS.pausado) status('vmSt', 'Pausado: termino o vídeo atual e paro.', ''); });
-$('vmParar').addEventListener('click', () => { VMS.cancelado = true; VMS.pausado = false; if (abort) abort.abort(); });
+$('vmParar').addEventListener('click', () => { VMS.cancelado = true; VMS.pausado = false; if (abort) abort.abort(); if (VMS.abRev) VMS.abRev.abort(); });
 $('vmRes').addEventListener('click', e => { const b = e.target.closest('[data-refaz]'); if (!b || VMS.rodando) return; const it = VMS.itens.find(x => x.nome === b.dataset.refaz); if (!it || /^Simulação/.test(it.nome)) return; vmRodar({ so: it }).catch(() => {}); });
 document.addEventListener('etapas', () => { vmTotal(); try { vmFonteUi(); } catch {} });
 vmCarregarMusicas(); vmTotal(); vmFonteUi();
