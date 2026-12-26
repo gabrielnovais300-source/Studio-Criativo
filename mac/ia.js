@@ -63,6 +63,7 @@ function criarIA({ bin, dados, origens = '*', avisar = () => {}, host = '127.0.0
       // memória: um modelo por vez, um pedido por vez, contexto de 4 mil tokens, cache em 8 bits e sai da memória 1 min
       // depois do último pedido (parado, o Ollama ocupa menos de 100 MB)
       env: { ...process.env, OLLAMA_HOST: `${host}:${porta}`, OLLAMA_ORIGINS: origens, OLLAMA_KEEP_ALIVE: '60s', OLLAMA_MAX_LOADED_MODELS: '1', OLLAMA_NUM_PARALLEL: '1',
+        LLAMA_ARG_CACHE_RAM: '0', // sem guardar cópia de cada folha lida (~140 MB cada, até 8 GB: travava o Mac)
         OLLAMA_CONTEXT_LENGTH: '4096', OLLAMA_FLASH_ATTENTION: '1', OLLAMA_KV_CACHE_TYPE: 'q8_0' },
     });
     proc.on('error', (e) => { proc = null; mudar({ fase: 'erro', msg: 'IA local: o Ollama não abriu (' + e.message + ').' }); });

@@ -22,6 +22,10 @@ Para gerar o app a partir do código (precisa do Node.js LTS): `cd mac && npm in
 (`npm run ollama` baixa o Ollama para Mac e deixa só a parte do Apple Silicon em `vendor/ollama`)
 (sai em `dist/`; no Mac, `npm run dist` gera o .dmg). Para testar sem gerar: `npm start`.
 
+## Versão 1.4.3
+- O Ollama abre sem guardar na memória uma cópia de cada folha analisada (`LLAMA_ARG_CACHE_RAM=0`). Antes eram ~140 MB
+  por folha, até 8 GB, o que enchia um Mac de 16 GB no meio da análise.
+
 ## Versão 1.4.2
 
 Corrige o aviso "Cannot create BrowserWindow before app is ready" (o macOS pedia a janela antes de o app terminar de abrir) e deixa uma cópia só do app aberta: abrir de novo traz a janela que já está aberta.

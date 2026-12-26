@@ -3,7 +3,7 @@
 // e deixa a página dizer quando está trabalhando (o Mac não põe o app para dormir no meio da geração).
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('__estudioApp', {
-  versao: process.versions.electron, mac: process.platform === 'darwin',
+  versao: process.versions.electron, mac: process.platform === 'darwin', memoriaLimpa: true, // 1.4.3: o Ollama abre sem guardar cópia de cada folha
   ocupado: (v) => ipcRenderer.send('ocupado', !!v),
   // VoxCPM: o app liga na hora de clonar a voz (não fica carregado à toa)
   vox: { estado: () => ipcRenderer.invoke('vox:estado'), ligar: () => ipcRenderer.invoke('vox:ligar') },
