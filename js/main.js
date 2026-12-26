@@ -12,7 +12,7 @@ import { marcarTextos, tratarTexto } from './textos.js?v=88';
 import { setProduto, produtoDaFala, PRODUTO, exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, chaveDoNome, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=96';
 import { analisarNoNavegador, pecaDaFala, soltarVisao } from './visao.js?v=96';
 import { analisarComQwen, responderNavegador, temWebGPU, soltarQwen } from './qwen.js?v=95';
-import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=97';
+import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=98';
 import * as el from './eleven.js?v=86';
 import * as gem from './gemini.js?v=86';
 import * as vox from './voxcpm.js?v=91';
@@ -1473,16 +1473,16 @@ $('vidList').addEventListener('change', e => {
   const sel = e.target.closest('[data-crop]'); if (!sel) return;
   const v = S.videos.find(x => x.id === sel.dataset.crop); if (v) { v.crop = sel.value; v.cropManual = sel.value !== 'A'; schedulePreview(); }
 });
-async function tagNow() {
+async function tagNow({ novo = false } = {}) { // novo = analisa tudo de novo, sem usar a memória dos takes
   $('btnTag').disabled = true; prog('pVid', 0.05); stepState('s3', 'work');
   try {
     const opts = { publico: S.publico, produto: prodIA(), onStep: m => status('stVid', m) };
-    const res = await tagShots(S.videos.filter(v => v.pool !== 'brinde'), opts);
+    const res = await tagShots(S.videos.filter(v => v.pool !== 'brinde'), { ...opts, novo });
     // takes que ficaram sem descrição (lote que não voltou, ID pulado): mais uma rodada só com eles, depois de uma pausa
     const faltam = () => S.videos.filter(v => v.pool !== 'brinde').map(v => ({ ...v, shots: v.shots.filter(x => !res[x.id]) })).filter(v => v.shots.length);
     if (Object.keys(res).length) for (let t = 0; t < 2 && faltam().length; t++) {
       const nf = faltam().reduce((a, v) => a + v.shots.length, 0);
-      status('stVid', `O Claude não descreveu ${nf} take${nf > 1 ? 's' : ''}; pedindo de novo só ${nf > 1 ? 'esses' : 'esse'}…`); await espera(2500 * (t + 1));
+      status('stVid', `${quemIA()} não descreveu ${nf} take${nf > 1 ? 's' : ''}; pedindo de novo só ${nf > 1 ? 'esses' : 'esse'}…`); await espera(2500 * (t + 1));
       try { Object.assign(res, await tagShots(faltam(), opts)); } catch (e) { if (e && e.code === 'cancelled') throw e; if (ehSemCreditos(e)) break; }
     }
     let n = 0;
@@ -1680,7 +1680,7 @@ if ($('iaGerar')) {
 const confMinima = () => iaFraca() ? 70 : (S.ia && S.ia.reserva) || modoIA() !== 'claude' ? 55 : 0;
 window.__qwenNavegador = { responder: responderNavegador, temWebGPU }; // a reserva sem chave do site (js/web.js) usa esta IA
 $('btnTag').addEventListener('click', () => descrever().catch(() => {}));
-$('btnTagClaude').addEventListener('click', () => tagNow().catch(() => {}));
+$('btnTagClaude').addEventListener('click', () => tagNow({ novo: S.videos.some(v => v.shots.some(x => x.claude)) }).catch(() => {})); // já descritos: o botão refaz do zero
 // Sem o Claude (site sem chave): os takes são analisados no próprio navegador, para a seleção saber o que
 // cada um mostra (várias peças, de costas, close, cós/cordão, bolso, fenda, homem/mulher…)
 var visaoBusy = null;

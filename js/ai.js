@@ -4,6 +4,7 @@
 import { TAGS, PROBLEMAS, PARTES, freeWindows, literalScore, exigencia, anguloDoTake, falaVisual } from './planner.js?v=96';
 import { contactSheet, thumbAt, quadroNitido, soltarQuadros, adiantarQuadros } from './video.js?v=95';
 import { CATEGORIAS } from './text.js?v=95';
+import { lembrar, guardar } from './memoria.js?v=98';
 const IA = () => (globalThis.__nomeIA ? globalThis.__nomeIA() : 'O Claude'), ia = () => IA().replace(/^A /, 'a ').replace(/^O /, 'o '), aoIA = () => (IA().startsWith('O ') ? 'ao ' : 'à ') + IA().slice(2), proIA = () => (IA().startsWith('O ') ? 'pro ' : 'para a ') + IA().slice(2);
 
 let _sample;
@@ -46,10 +47,78 @@ function caixaValida(c) {
   if (x1 - x0 < 0.08 || y1 - y0 < 0.08) return null;
   return [x0, y0, x1, y1].map(x => +x.toFixed(3));
 }
-export async function tagShots(videos, { publico = 'M', produto = '', onStep = () => {}, signal } = {}) {
+// v98: a análise com a IA do computador (Ollama). O tempo dela é quase todo o de ESCREVER a resposta, então:
+// 1) cada take vira uma linha curta (descrição | etiquetas | partes | quantidade | cores | pessoa | objetos), no lugar
+//    de um bloco com 12 campos por extenso; 2) as instruções vão no começo fixo do pedido, que o Ollama lê uma vez só;
+// 3) takes praticamente iguais (mesmo quadro e mesma cor) recebem a descrição do primeiro; 4) take já analisado antes,
+//    com o mesmo produto e o mesmo modelo, vem da memória do computador (js/memoria.js).
+const SO_DESCREVER = (produto, publico) => ` Neste trabalho você descreve trechos de vídeos crus para um editor de anúncios de ${produto || 'um produto'} (para ${publico === 'H' ? 'homens' : 'mulheres'}). A imagem é uma folha com células numeradas em amarelo; cada célula tem 2 quadros do mesmo trecho (início e meio). Para CADA número escreva uma linha com 7 campos separados por | nesta ordem:
+descrição | etiquetas | partes | quantidade | cores | pessoa | objetos
+descrição = até 10 palavras, só o que se vê: que parte do produto aparece e o que a mão ou a pessoa faz (close no cós com as mãos puxando, mão amassando o tecido, vestida de costas andando, vapor saindo do tecido, várias peças penduradas).
+etiquetas = 1 a 3 destas: corpo_inteiro, meio_corpo, close_tecido (tecido bem de perto), mao_no_tecido, esticando (mãos puxando), amassando (torcendo ou dobrando), cintura_cos, costas, lateral, detalhe (parte bem de perto), andando, movimento, kit_varias (2 ou mais peças juntas), dobrado_pilha, segurando_peca (peça na mão, fora do corpo), cabide, brinde, calcado, externo, forro.
+partes = as que estão em destaque, destas: ${Object.keys(PARTES).join(', ')}; ou -
+quantidade = quantas unidades do produto aparecem juntas (calçado conta em pares); 0 se só aparece um brinde.
+cores = cor do produto (até 3).
+pessoa = mulher, homem ou nenhum.
+objetos = brinde ou acessório em destaque que não é o produto (relógio, óculos, boné…); ou -
+Ignore legendas e letreiros escritos no vídeo.`;
+export function lerLinhaTake(x) { // uma linha da resposta → campos do take (null = não deu para ler)
+  if (Array.isArray(x)) x = x.join(' | '); if (x && typeof x === 'object') x = Object.values(x).join(' | ');
+  const c = String(x || '').split('|').map(t => t.trim()); if (c.length < 4 || !c[0]) return null;
+  const nada = (t) => !t || /^(-|—|nenhum[ao]?|n\/?a|0)$/i.test(t), lista = (t) => (nada(t) ? [] : t.toLowerCase().split(/[,;/]|\se\s/).map(q => q.trim()).filter(q => q && !nada(q)));
+  const chave = (q) => q.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, '_');
+  const tags = [...new Set(lista(c[1]).map(chave).filter(t => TAGS[t]))], lidas = [...new Set([...lista(c[2]), ...lista(c[1])].map(chave).filter(p => PARTES[p]))];
+  // às vezes o modelo despeja a lista inteira de partes: aí só valem as que a própria descrição confirma
+  const d = chave(c[0]), partes = lidas.length > 3 ? lidas.filter(p => (p === 'cos' ? /(^|_)(cos|cintura|elastico)/ : new RegExp('(^|_)' + p.slice(0, 5))).test(d)) : lidas;
+  const q = parseInt(c[3], 10), cores = lista(c[4]).map(q => q.slice(0, 20)).slice(0, 5), objetos = lista(c[6]).map(o => o.slice(0, 40)).slice(0, 6), pes = chave(c[5] || '');
+  return { desc: c[0].slice(0, 140), tags, partes, qtd: Number.isFinite(q) ? Math.max(0, Math.min(20, q)) : 1, cores, cor: cores[0] || '', objetos, genero: /^mulher/.test(pes) ? 'mulher' : /^homem/.test(pes) ? 'homem' : 'nenhum', quadro: 0 };
+}
+const distHash = (a, b) => { if (!a || !b || a.length !== b.length) return 999; let d = 0; for (let i = 0; i < a.length; i++) { let x = parseInt(a[i], 16) ^ parseInt(b[i], 16); while (x) { d += x & 1; x >>= 1; } } return d; };
+const corMeio = (s) => { const c = (s.corAm || []).filter(Boolean); return c.length ? c[c.length >> 1] : null; };
+// mesmo enquadramento (até 8 de 96 pontos diferentes) e mesma cor: nas referências, 37 de 37 cópias eram a mesma cena
+const mesmoTake = (a, b) => { if (distHash(a.hash, b.hash) > 8) return false; const x = corMeio(a), y = corMeio(b); return !!x && !!y && x.every((v, i) => Math.abs(v - y[i]) <= 25); };
+async function descreverLocal(sample, all, { publico, produto, onStep, signal, novo }) {
+  const results = {}, erros = [], tempos = s => [s.start + Math.min(0.15, (s.end - s.start) / 4), (s.start + s.end) / 2];
+  let modelo = ''; try { modelo = await window.__estudioWeb.iaLocal.modelo(); } catch {}
+  const chave = (s) => ['v98', modelo || 'navegador', publico, String(produto || '').toLowerCase().trim(), s.v.name, s.v.file ? s.v.file.size : 0, s.start.toFixed(2), s.end.toFixed(2)].join('|');
+  const ja = novo ? new Map() : await lembrar(all.map(chave)); let daMemoria = 0;
+  for (const s of all) { const r = ja.get(chave(s)); if (r) { results[s.id] = structuredClone(r); daMemoria++; } }
+  // um take de cada grupo de iguais vai para a IA; os outros recebem a descrição dele
+  const olhar = [], iguais = new Map();
+  for (const s of all) { if (results[s.id]) continue; const m = all.find(o => o !== s && results[o.id] && mesmoTake(o, s)) || olhar.find(o => mesmoTake(o, s)); if (!m) olhar.push(s); else if (results[m.id]) results[s.id] = structuredClone(results[m.id]); else iguais.set(s, m); }
+  const poupados = daMemoria ? ` ${daMemoria} já estavam na memória.` : '', t0 = performance.now(); let feitos = 0;
+  onStep(olhar.length ? `${IA()} vai descrever ${olhar.length} de ${all.length} takes.${poupados}` : `Os ${all.length} takes já estavam na memória: não precisei analisar de novo.`);
+  const rodada = async (lista, porFolha) => {
+    adiantarQuadros(lista.flatMap(s => tempos(s).map(t => [s.v, t])));
+    for (let i = 0, n = 0; i < lista.length; i += n) {
+      if (signal && signal.aborted) throw { code: 'cancelled' };
+      n = lista.length - i === porFolha + 1 ? porFolha + 1 : porFolha; // não deixa um take sozinho na última folha (ele sai pior)
+      const g = lista.slice(i, i + n), ns = g.map((_, j) => String(j + 1));
+      const cells = await Promise.all(g.map(async (s, j) => ({ id: ns[j], frames: (await Promise.all(tempos(s).map(t => quadroNitido(s.v, t)))).filter(Boolean) })));
+      const img = await contactSheet(cells, { cols: Math.min(4, g.length), fw: 144, fh: 256 }); let ans = null;
+      try { ans = await sample.json(`Descreva as células ${ns.join(', ')}. Responda só com JSON neste formato: {"1":"descrição | etiquetas | partes | quantidade | cores | pessoa | objetos"${ns.length > 1 ? ',"2":"…"' : ''}}`, { images: [img], modelTier: 'default', signal, sistema: SO_DESCREVER(produto, publico), maxTokens: 60 + 90 * g.length }); }
+      catch (e) { if ((signal && signal.aborted) || ['not_granted', 'sampling_disabled', 'session_expired', 'images_unavailable'].includes(e && e.code)) throw e; erros.push(e); }
+      const pares = [];
+      g.forEach((s, j) => { const r = ans && lerLinhaTake(Array.isArray(ans) ? ans[j] : ans[ns[j]]); if (r) { results[s.id] = r; pares.push([chave(s), r]); } });
+      if (pares.length) guardar(pares); // cada folha já fica guardada: se fechar no meio, continua de onde parou
+      feitos += g.length; const falta = Math.max(0, lista.length - feitos), seg = (performance.now() - t0) / 1000 / Math.max(1, feitos) * falta;
+      onStep(`${IA()} descreveu ${Math.min(feitos, lista.length)} de ${lista.length} takes${falta ? `, falta${seg < 75 ? ` ~${Math.max(5, Math.round(seg / 5) * 5)} s` : `m ~${Math.round(seg / 60)} min`}` : ''}.${poupados}`);
+    }
+  };
+  try {
+    await rodada(olhar, 6);
+    const faltam = olhar.filter(s => !results[s.id]); if (faltam.length && faltam.length < olhar.length) { feitos = 0; await rodada(faltam, 3); } // linha que não deu para ler: pede de novo em folha menor
+  } finally { soltarQuadros(); }
+  const copias = []; for (const [s, m] of iguais) if (results[m.id]) { results[s.id] = structuredClone(results[m.id]); copias.push([chave(s), results[s.id]]); }
+  guardar(copias);
+  if (!Object.keys(results).length && erros.length) throw erros[erros.length - 1];
+  return results;
+}
+export async function tagShots(videos, { publico = 'M', produto = '', onStep = () => {}, signal, novo = false } = {}) {
   const sample = await getSample(); if (!sample) throw { code: 'not_granted' };
   const lim = await imageLimits(); if (!lim) throw { code: 'images_unavailable' };
   const all = videos.flatMap(v => v.shots.map(s => ({ ...s, v })));
+  if (lim.local) return await descreverLocal(sample, all, { publico, produto, onStep, signal, novo });
   const perCall = Math.max(1, Math.min(lim.maxCount || 4, 4));
   const results = {}, erros = [];
   const tempos = s => [s.start + Math.min(0.15, (s.end - s.start) / 4), (s.start + s.end) / 2];
@@ -117,11 +186,11 @@ quadro = em qual dos 2 quadros aparece o que você contou em qtd e partes: 1 = s
       }
     }
   };
-  try { await rodada(all, lim.local ? 6 : 12, false); // IA local: folhas menores
+  try { await rodada(all, 12, false);
   // numa folha cheia o Claude às vezes pula um ID: pede de novo só os que faltaram, em folhas menores
   // (trecho sem descrição pode ser de pessoa do outro público ou ter letreiro — não dá pra usar às cegas)
   const faltam = all.filter(s => !results[s.id]);
-  if (faltam.length && !(signal && signal.aborted)) await rodada(faltam, lim.local ? 4 : 8, true).catch(() => {});
+  if (faltam.length && !(signal && signal.aborted)) await rodada(faltam, 8, true).catch(() => {});
   } finally { soltarQuadros(); }
   if (!Object.keys(results).length && erros.length) throw erros[erros.length - 1];
   return results;

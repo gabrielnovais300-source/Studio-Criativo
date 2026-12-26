@@ -75,6 +75,11 @@
   const FAMILIAS = ['qwen3-vl', 'qwen2.5vl', 'qwen3.5', 'gemma3', 'llama4', 'llama3.2-vision', 'minicpm-v', 'llava'];
   const SISTEMA_LOCAL = 'Você está substituindo o Claude nesta tarefa do Estúdio de Criativos (anúncios de produtos — roupa, calçado, roupa íntima, acessório — em vídeo vertical). Siga TODAS as regras do pedido ao pé da letra, na ordem de prioridade em que aparecem; elas vêm dos criativos de referência do anunciante. Olhe a imagem com atenção antes de responder: cada célula tem um rótulo amarelo (ex.: T7B ou V1-S3) e é esse rótulo que identifica a opção. Use exatamente os IDs, rótulos e valores permitidos que o pedido lista; não invente campos nem valores. Responda em português do Brasil.';
   let ollama = { t: 0, modelo: '' };
+  // o Ollama guarda na memória do computador uma cópia de cada folha que lê (~140 MB cada, até 8 GB): num Mac de 16 GB
+  // isso travava tudo no meio da análise. A cada 10 folhas o modelo sai da memória e volta limpo (~3 s). O app do Mac
+  // a partir da 1.4.3 já abre o Ollama sem essa cópia (memoriaLimpa) e não precisa disso.
+  let folhasLidas = 0;
+  const ficar = () => { if (window.__estudioApp && window.__estudioApp.memoriaLimpa && !ollama.externo) return '60s'; if (++folhasLidas < 10) return '60s'; folhasLidas = 0; return 0; };
   // no app do Mac o Ollama vem dentro do app: a página fala com ele pela ponte do app (sem CORS, sem liberar nada)
   const ponteApp = () => (window.__estudioApp && window.__estudioApp.ollama) || null;
   async function ollamaPedir(caminho, corpo = null, { signal, timeout = 2500 } = {}) {
@@ -99,7 +104,7 @@
     if (!forcar && Date.now() - ollama.t < 60e3) return ollama.modelo;
     let modelo = '', erro = '';
     try {
-      const p = ponteApp(); if (p) { try { const st = await p.estado(); if (st && (st.fase === 'baixando' || st.fase === 'iniciando')) { ollama = { t: Date.now() - 55e3, modelo: '', erro: st.fase }; return ''; } if (st && st.fase === 'pronto' && st.modelo) { ollama = { t: Date.now(), modelo: st.modelo, erro: '' }; return st.modelo; } } catch {} } // no app, vale o modelo escolhido no menu
+      const p = ponteApp(); if (p) { try { const st = await p.estado(); if (st && (st.fase === 'baixando' || st.fase === 'iniciando')) { ollama = { t: Date.now() - 55e3, modelo: '', erro: st.fase }; return ''; } if (st && st.fase === 'pronto' && st.modelo) { ollama = { t: Date.now(), modelo: st.modelo, erro: '', externo: !!st.externo }; return st.modelo; } } catch {} } // no app, vale o modelo escolhido no menu
       const j = await ollamaPedir('/api/tags');
       const L = (j.models || []).map(m => ({ nome: String(m.name || m.model || ''), tam: +m.size || 0 }));
       const querido = (() => { try { return localStorage.getItem('estudio-ia-local-modelo') || ''; } catch { return ''; } })();
@@ -116,13 +121,14 @@
     const modelo = await ollamaModelo(); if (!modelo) { const e = new Error('IA local não encontrada'); e.code = 'server'; throw e; }
     let img = null;
     if (url) { if (/^data:/.test(url)) img = String(url).replace(/^data:[^,]*,/, ''); else { const b = await (await fetch(url)).blob(); img = (await imagens([b]))[0].data; } }
-    const j = await ollamaPedir('/api/chat', { model: modelo, stream: false, think: false, keep_alive: '60s', options: { temperature: 0, num_ctx: 4096, num_predict: maxTokens },
+    const j = await ollamaPedir('/api/chat', { model: modelo, stream: false, think: false, keep_alive: img ? ficar() : '60s', options: { temperature: 0, num_ctx: 4096, num_predict: maxTokens },
       messages: [{ role: 'user', content: String(prompt), ...(img ? { images: [img] } : {}) }] });
     return String(j.message && j.message.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
   }
   const lerJsonSolto = (t) => {
     const x = String(t || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
     try { return JSON.parse(x); } catch {}
+    { const i = x.indexOf('{'), k = x.lastIndexOf('",'); if (i === 0 && k > 0 && !x.endsWith('}')) { try { return JSON.parse(x.slice(0, k + 1) + '}'); } catch {} } } // resposta cortada no fim: aproveita as linhas inteiras
     for (const [a, z] of [['[', ']'], ['{', '}']]) { const i = x.indexOf(a), k = x.lastIndexOf(z); if (i >= 0 && k > i) { try { return JSON.parse(x.slice(i, k + 1)); } catch {} } }
     return undefined;
   };
@@ -130,7 +136,7 @@
     const modelo = await ollamaModelo(); if (!modelo) { const e = new Error('IA local não encontrada'); e.code = 'server'; throw e; }
     for (let t = 0; t < 2; t++) {
       // think: false = responde direto (os modelos que "pensam" escreviam centenas de palavras antes de cada resposta)
-      const j = await ollamaPedir('/api/chat', { model: modelo, stream: false, think: false, keep_alive: '60s', options: { temperature: 0.1, num_ctx: 4096, ...(maxTokens ? { num_predict: maxTokens } : {}) }, // sai da memória 1 min depois do último pedido
+      const j = await ollamaPedir('/api/chat', { model: modelo, stream: false, think: false, keep_alive: imgs.length ? ficar() : '60s', options: { temperature: 0.1, num_ctx: 4096, ...(maxTokens ? { num_predict: maxTokens } : {}) }, // sai da memória 1 min depois do último pedido
           messages: [{ role: 'system', content: SISTEMA_LOCAL + sistema + (json ? ' Responda somente com o JSON pedido, sem texto antes ou depois e sem bloco de código.' : '') }, { role: 'user', content: String(prompt), images: imgs.map(i => i.data) }] }, { signal });
       const text = String(j.message && j.message.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
       const info = { modelo: 'Ollama · ' + modelo, reserva: { provedor: 'IA local (Ollama)', modelo, motivo } };
