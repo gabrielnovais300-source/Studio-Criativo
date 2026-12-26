@@ -97,9 +97,12 @@
     return r.json();
   }
   // modo da IA: 'claude' (padrão, com reserva automática), 'gratis' (nunca o Claude) ou 'local' (só no computador, sem chave)
-  const modo = () => { try { const m = localStorage.getItem(LOCAL_K); return m === 'gratis' || m === 'local' ? m : 'claude'; } catch { return 'claude'; } };
+  // v99: a escolha do começo ("Quem analisa?") vale para TUDO e é a única usada: 'claude' (só o Claude, sem reserva),
+  // 'pc' (só a IA deste computador: Ollama ou, sem ele, a do navegador) ou 'logica' (nenhuma IA: as regras do estúdio)
+  const motor = () => { try { const m = localStorage.getItem('estudio-motor'); return m === 'claude' || m === 'pc' || m === 'logica' ? m : ''; } catch { return ''; } };
+  const modo = () => { const q = motor(); if (q) return q === 'pc' ? 'local' : 'claude'; try { const m = localStorage.getItem(LOCAL_K); return m === 'gratis' || m === 'local' ? m : 'claude'; } catch { return 'claude'; } };
   const sempreLocal = () => modo() === 'local';
-  const localAtivo = () => { if (sempreLocal()) return true; try { return Date.now() < +(sessionStorage.getItem(LOCAL_ATE) || 0); } catch { return false; } };
+  const localAtivo = () => { if (sempreLocal()) return true; if (motor()) return false; try { return Date.now() < +(sessionStorage.getItem(LOCAL_ATE) || 0); } catch { return false; } };
   async function ollamaModelo(forcar = false) { // o melhor modelo de visão instalado ('' = Ollama fechado, bloqueado ou sem modelo de visão)
     if (!forcar && Date.now() - ollama.t < 60e3) return ollama.modelo;
     let modelo = '', erro = '';
@@ -172,6 +175,13 @@
   function criarSample() {
     const pedir = async (input, opts = {}, json = false) => {
       const imgs = await imagens(opts.images), op = { sistema: opts.sistema || '', maxTokens: opts.maxTokens || 0 };
+      const so = motor();
+      if (so === 'logica') { const e = new Error('Você escolheu só a lógica: nenhuma IA é usada.'); e.code = 'sem_ia'; throw e; }
+      if (so === 'claude') { // só o Claude: se ele falhar, o erro volta (nenhuma outra IA entra no lugar)
+        const r = await api('claude', { prompt: (op.sistema ? op.sistema.trim() + '\n\n' : '') + String(input), json, nivel: opts.modelTier || 'default', imagens: imgs, soClaude: true }, { signal: opts.signal });
+        if (r && r.reserva) { const e = new Error('O Claude não respondeu.'); e.code = 'server'; throw e; } // site com a função antiga: não aceita a resposta de outra IA
+        avisarIA(r); return r;
+      }
       if (localAtivo()) {
         try { const r = await pedirSemChave(input, imgs, json, opts.signal, sempreLocal() ? 'escolha' : 'local', op); avisarIA(r); return r; }
         catch (e) { if (e && e.name === 'AbortError') throw e; if (sempreLocal()) throw e; try { sessionStorage.removeItem(LOCAL_ATE); } catch {} }
@@ -218,6 +228,8 @@
     catch (e) { return { ok: false, erro: e.message || String(e) }; }
   }
   async function testarReserva(imagem) {
+    if (motor() === 'claude' || motor() === 'logica') return { ok: false, erro: 'Só a IA escolhida é usada.' };
+    if (motor() === 'pc') return testarLocal(imagem);
     const st = await status;
     if ((st.reserva || []).length) { try { const r = await api('claude', { testeReserva: true, imagens: await imagens(imagem ? [imagem] : []) }); avisarIA(r); if (r && r.ok) return r; } catch {} }
     const l = await testarLocal(imagem); if (l.ok) avisarIA(l);
@@ -225,18 +237,20 @@
   }
   async function testarClaude(imagem) {
     const st = await status;
+    if (motor() === 'claude' && !st.claude) return { ok: false, erro: st.senha === false ? 'Falta a variável ACESSO na Vercel.' : 'O Claude não está ligado neste site (falta a chave ANTHROPIC_API_KEY na Vercel).' };
     if (sempreLocal()) { const r = await testarLocal(imagem); return r.ok ? { ...r, soReserva: true } : r; }
     if (!st.claude) { const r = await testarReserva(imagem); if (r.ok) return { ...r, soReserva: true }; if ((st.reserva || []).length) return r; }
     if (!st.claude) return { ok: false, erro: st.senha === false ? 'Falta a variável ACESSO na Vercel.' : 'Falta a variável ANTHROPIC_API_KEY na Vercel.' };
     try { return await api('claude', { teste: true, imagens: await imagens(imagem ? [imagem] : []) }); } catch (e) { return { ok: false, erro: e.message || String(e), codigo: e.code === 'sem_creditos' ? 'sem_creditos' : undefined, org: e.org, chave: e.chave }; }
   }
-  const iaLocal = { sempre: sempreLocal, modo, definirModo: (m) => { try { if (m === 'gratis' || m === 'local') localStorage.setItem(LOCAL_K, m); else localStorage.removeItem(LOCAL_K); sessionStorage.removeItem(LOCAL_ATE); sessionStorage.removeItem(FORA); } catch {} }, testar: testarLocal, modelo: ollamaModelo, responder: responderLocal, origem: location.origin };
+  const iaLocal = { sempre: sempreLocal, modo, motor, definirModo: (m) => { try { if (m === 'gratis' || m === 'local') localStorage.setItem(LOCAL_K, m); else localStorage.removeItem(LOCAL_K); sessionStorage.removeItem(LOCAL_ATE); sessionStorage.removeItem(FORA); } catch {} }, testar: testarLocal, modelo: ollamaModelo, responder: responderLocal, origem: location.origin };
   window.__estudioWeb = { status, api, testarClaude, testarReserva, iaLocal };
   window.claude = {
     use: async (nome) => {
       const st = await status;
       if (nome === 'downloads') return downloads;
       // sem o Claude, a IA reserva faz o mesmo trabalho; sem nenhuma chave no site, a IA local (Ollama), se estiver aberta
+      if (nome === 'sample' && motor()) return motor() === 'logica' ? null : motor() === 'claude' ? (st.claude ? criarSample() : null) : criarSample();
       if (nome === 'sample') return st.claude || (st.reserva || []).length || sempreLocal() || (await semChaveOk()) ? criarSample() : null;
       return null; // 'mcp': o ElevenLabs vai pela função /api/eleven (ver js/eleven.js)
     },

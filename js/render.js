@@ -54,7 +54,7 @@ export function framingFor(vid, shot, cfg, p) {
   const b = p && Number.isFinite(p.out) && p.out > a ? p.out : shot ? Math.max(shot.end, a + 0.5) : a + 1;
   const lets = textosNoTrecho(vid, a, b);
   if (!lets.length) return fr;
-  const manual = !!(p && p.frame && p.frame.z);
+  const manual = !!(p && ((p.frame && p.frame.z) || (p.brinde && shot && shot.recorte)));
   // imagem inteira: nada de zoom nem deslocamento para fugir do texto; a legenda/letreiro do vídeo cru é camuflado
   // com o fundo ao redor, só nos quadros em que aparece
   const inteiro = !manual && !!cfg && cfg.enquadrar === 'inteiro' && !(vid.cropManual && vid.crop && vid.crop !== 'C');
@@ -69,6 +69,8 @@ export function framingFor(vid, shot, cfg, p) {
 }
 function janelaBase(vid, shot, cfg, p) {
   if (p && p.frame && p.frame.z) return p.frame;                               // ajuste manual do take
+  // v99: um vídeo só com vários brindes: a janela que mostra apenas o brinde falado (recorte achado pelo detector)
+  if (p && p.brinde && shot && shot.recorte && shot.recorte.z) return shot.recorte;
   // corte "lado limpo" do vídeo: escolhido à mão, ou o automático antigo quando o detector de texto não rodou
   if (vid && vid.crop && vid.crop !== 'C' && (vid.cropManual || !Array.isArray(vid.textos))) return cropFor(vid.crop);
   if (!cfg || cfg.enquadrar === 'inteiro') return cropFor('C');
@@ -567,12 +569,16 @@ export async function renderVideo(o) {
       try {
       const crop = framingFor(vid, (vid.shots || []).find(x => x.id === p.shotId), o.stickers, p);
       let emitted = 0; const fonte = await rapido(vid);
+      // v99: o take do brinde nunca passa do ponto em que o vídeo cru muda para outro brinde
+      const teto = p.ate > p.in ? Math.max(0, Math.floor((p.ate - p.in) * fps - 0.5) - off) : Infinity;
+      // se faltar pouco vídeo para a palavra, ele passa um pouco mais devagar (até 0,4×) em vez de congelar
+      const passoQ = teto < need - 1 ? Math.max(0.4, teto / Math.max(1, need - 1)) : 1, qual = i => teto === Infinity ? i : Math.min(teto, Math.floor(i * passoQ));
       if (fonte) {
         let L = meu ? meu.L : null, base = off;
         try {
           if (!L) { L = await abrirTake(fonte, p.in + off / fps, need, fps); base = 0; }
           while (emitted < need) {
-            const im = await L.quadro(base + emitted); if (prox && emitted === need - prox.n) armarFade();
+            const im = await L.quadro(base + qual(emitted)); if (prox && emitted === need - prox.n) armarFade();
             await emit(im, crop); emitted++; await vaga(); if (emitted % 12 === 0) await respiro();
             if (signal && signal.aborted) throw new Error('Cancelado.');
             if (emitted === need) { // cópia do último quadro, para o caso de o próximo take não abrir
@@ -588,7 +594,7 @@ export async function renderVideo(o) {
       } else if (meu) meu.L.fechar();
       const v = await getEl(vid);
       await seek(v, p.in + (off + emitted) / fps);
-      if ('requestVideoFrameCallback' in v) {
+      if ('requestVideoFrameCallback' in v && teto >= need) {
         const fim = p.in + (off + need) / fps; // ponto de saída do take no vídeo cru
         // termina o take buscando quadro a quadro (lento, só quando o navegador pulou quadros ou travou)
         let fdSrc = 1 / 30, ultBusca = -1;
@@ -633,7 +639,7 @@ export async function renderVideo(o) {
         });
         while (emitted < need) { if (prox && emitted === need - prox.n) armarFade(); await emit(v, crop); emitted++; } // segura o último quadro se faltou
       } else {
-        for (let i = emitted; i < need; i++) { await seek(v, p.in + (off + i) / fps); if (prox && i === need - prox.n) armarFade(); await emit(v, crop); }
+        for (let i = emitted; i < need; i++) { await seek(v, p.in + (off + qual(i)) / fps); if (prox && i === need - prox.n) armarFade(); await emit(v, crop); }
       }
       ultimoOk = { v, crop };
       } catch (e) {

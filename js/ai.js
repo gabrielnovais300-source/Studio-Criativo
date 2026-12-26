@@ -1,7 +1,7 @@
 // Claude dentro do app (capacidade "sample"): olha as miniaturas dos planos e descreve cada um;
 // depois monta o plano de takes (grupos de 5 blocos, vídeo + segundos exatos), com justificativa por take.
 // Tudo que vem do Claude é validado no código (sem repetição, dentro do trecho limpo, duração certa).
-import { TAGS, PROBLEMAS, PARTES, freeWindows, literalScore, exigencia, anguloDoTake, falaVisual } from './planner.js?v=96';
+import { TAGS, PROBLEMAS, PARTES, freeWindows, literalScore, exigencia, anguloDoTake, falaVisual } from './planner.js?v=99';
 import { contactSheet, thumbAt, quadroNitido, soltarQuadros, adiantarQuadros } from './video.js?v=95';
 import { CATEGORIAS } from './text.js?v=95';
 import { lembrar, guardar } from './memoria.js?v=98';
@@ -10,6 +10,7 @@ const IA = () => (globalThis.__nomeIA ? globalThis.__nomeIA() : 'O Claude'), ia 
 let _sample;
 export async function getSample() {
   if (_sample !== undefined) return _sample;
+  try { if (localStorage.getItem('estudio-motor') === 'logica') return (_sample = null); } catch {} // v99: a pessoa escolheu "só a lógica": nenhuma IA
   try { _sample = (window.claude && typeof window.claude.use === 'function') ? await window.claude.use('sample') : null; }
   catch { _sample = null; }
   return _sample;
@@ -34,7 +35,7 @@ export function errorText(e) {
     cancelled: 'Cancelado.',
     refused: 'O Claude recusou este pedido.',
     sem_creditos: `A conta da API do Claude${e && e.org && e.org.nome ? ` («${e.org.nome}»)` : ''} está sem créditos.`,
-  })[c] || ('Falha ao falar com o Claude' + (e && e.message ? ': ' + e.message : '.'));
+  })[c] || ('Falha ao falar com ' + ia() + (e && e.message ? ': ' + e.message : '.'));
 }
 
 // ---------- 1) descrever os planos ----------
