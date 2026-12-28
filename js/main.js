@@ -7,27 +7,28 @@ import * as PM from './podcast.js?v=99';
 import { toMono, resample } from './audio.js?v=99';
 import * as asr from './asr.js?v=99';
 import * as ui from './ui.js?v=86';
-import { analyzeVideo, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=95';
-import { marcarTextos, tratarTexto } from './textos.js?v=88';
+import { analyzeVideo, procurarEscrita, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=101';
+import { marcarTextos, tratarTexto, mudouTratarTexto, provarTextos } from './textos.js?v=101';
+import { provar, ouvirApagador } from './apagador.js?v=101';
 import { lerMusicas, publicoDoCaminho, nomeLimpo, chaveMusica } from './musicas.js?v=100';
 import { montarPassos } from './passos.js?v=99';
 import { brindesDaFala } from './brindes.js?v=99';
-import { acharBrindes, soltarDetector } from './detector.js?v=99';
-import { setProduto, produtoDaFala, PRODUTO, exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, chaveDoNome, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=99';
-import { analisarNoNavegador, pecaDaFala, soltarVisao } from './visao.js?v=96';
-import { analisarComQwen, responderNavegador, temWebGPU, soltarQwen } from './qwen.js?v=95';
-import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=99';
+import { acharBrindes, soltarDetector } from './detector.js?v=101';
+import { setProduto, produtoDaFala, PRODUTO, exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, chaveDoNome, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=101';
+import { analisarNoNavegador, pecaDaFala, soltarVisao } from './visao.js?v=101';
+import { analisarComQwen, responderNavegador, temWebGPU, soltarQwen } from './qwen.js?v=101';
+import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=101';
 import * as el from './eleven.js?v=86';
 import * as gem from './gemini.js?v=86';
 import * as vox from './voxcpm.js?v=99';
 import { promptRoteiros, lerRoteiros } from './roteiros.js?v=86';
-import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=99';
+import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=101';
 import * as PR from './presets.js?v=86';
 import { valorPorMenos } from './mov.js?v=95';
-import { Preview } from './preview.js?v=99';
-import { renderTimeline, setPlayhead } from './timeline.js?v=99';
+import { Preview } from './preview.js?v=101';
+import { renderTimeline, setPlayhead } from './timeline.js?v=101';
 import { makeZip, emPartes } from './zip.js?v=86';
-import { montarProjeto } from './ponte.js?v=99';
+import { montarProjeto } from './ponte.js?v=101';
 import * as VM from './variacoes.js?v=93';
 
 const $ = (id) => document.getElementById(id);
@@ -198,7 +199,7 @@ const FIELDS = ['produto', 'roteiro', 'rtBrief', 'gTag', 'maxChars', 'advMs', 'p
 const manual = new Set(); // ajustes que a pessoa fez à mão (não sobrescrevo)
 function save() {
   try {
-    const o = { migr10: true, migr31: true, migr36: true, migr40: true, migr57: true, migr70: true, migr73: true, migr75: true, migr88: true, migr91: true, fadeTakes: $('fadeTakes').checked, tirarLeg: segVal('tirarLeg'), tratarVoz: $('tratarVoz').checked, brinde: S.brinde ? { tem: S.brinde.tem, nome: S.brinde.itens.map(i => i.nome).filter(Boolean).join(' e ') || S.brinde.nome, itens: S.brinde.itens.map(i => ({ id: i.id, nome: i.nome })), modo: S.brinde.modo, frase: S.brinde.frase || '' } : null, tirarPausas: $('tirarPausas').checked, usarQwen: $('usarQwen').checked, pedacos: $('pedacos').checked, roteiros: S.roteiros || [], rotExtras: S.rotExtras || [], rotVozes: S.rotVozes || [], gSexo: S.gSexo || 'F', legModo: S.legModo, blocosColados: S.legModo === 'colar' ? $('blocos').value : '', publico: S.publico, publicoManual: !!S.publicoManual, versao: S.versao, legenda: segVal('legenda'), paleta: segVal('paleta'), quemAnalisa: segVal('quemAnalisa'), enquadrar: segVal('enquadrar'), cortarSil: $('cortarSil').checked, modeloAsr: $('modeloAsr').value, motorVoz: S.motorVoz || 'gemini', gVoz: $('gVoz') ? $('gVoz').value : '', gModelo: $('gModelo') ? $('gModelo').value : '', gEstilo: $('gEstilo') ? $('gEstilo').value : '', compactar: $('compactar').checked, cta: $('cta').checked, descOn: $('descOn').checked, moldura: $('moldura').checked, selosMov: $('selosMov').checked, autoTag: $('autoTag').checked, voz: $('voz').value, tab: narrTab, manual: [...manual], lastGen: S.lastGen };
+    const o = { migr10: true, migr31: true, migr36: true, migr40: true, migr57: true, migr70: true, migr73: true, migr75: true, migr88: true, migr91: true, migr101: true, fadeTakes: $('fadeTakes').checked, tirarLeg: segVal('tirarLeg'), tratarVoz: $('tratarVoz').checked, brinde: S.brinde ? { tem: S.brinde.tem, nome: S.brinde.itens.map(i => i.nome).filter(Boolean).join(' e ') || S.brinde.nome, itens: S.brinde.itens.map(i => ({ id: i.id, nome: i.nome })), modo: S.brinde.modo, frase: S.brinde.frase || '' } : null, tirarPausas: $('tirarPausas').checked, usarQwen: $('usarQwen').checked, pedacos: $('pedacos').checked, roteiros: S.roteiros || [], rotExtras: S.rotExtras || [], rotVozes: S.rotVozes || [], gSexo: S.gSexo || 'F', legModo: S.legModo, blocosColados: S.legModo === 'colar' ? $('blocos').value : '', publico: S.publico, publicoManual: !!S.publicoManual, versao: S.versao, legenda: segVal('legenda'), paleta: segVal('paleta'), quemAnalisa: segVal('quemAnalisa'), enquadrar: segVal('enquadrar'), cortarSil: $('cortarSil').checked, modeloAsr: $('modeloAsr').value, motorVoz: S.motorVoz || 'gemini', gVoz: $('gVoz') ? $('gVoz').value : '', gModelo: $('gModelo') ? $('gModelo').value : '', gEstilo: $('gEstilo') ? $('gEstilo').value : '', compactar: $('compactar').checked, cta: $('cta').checked, descOn: $('descOn').checked, moldura: $('moldura').checked, selosMov: $('selosMov').checked, autoTag: $('autoTag').checked, voz: $('voz').value, tab: narrTab, manual: [...manual], lastGen: S.lastGen };
     for (const f of FIELDS) o[f] = $(f).value;
     localStorage.setItem('estudio-v3', JSON.stringify(o));
   } catch {}
@@ -313,9 +314,14 @@ segInit('legenda', v => { manual.add('legenda'); segSet('legendaSync', v); sched
 segInit('legendaSync', v => { manual.add('legenda'); segSet('legenda', v); schedulePreview(); save(); });
 segInit('paleta', () => { manual.add('paleta'); schedulePreview(); save(); });
 segInit('enquadrar', () => { schedulePreview(); save(); });
-// v85: legenda queimada no vídeo bruto — reconstruir o fundo atrás das letras (padrão) ou cobrir com a cor ao redor
-const tirarLegAplicar = () => { try { localStorage.setItem('estudio-legenda-cor', segVal('tirarLeg') === 'cor' ? '1' : '0'); localStorage.setItem('estudio-legenda-bruta', segVal('tirarLeg') || 'nada'); } catch {} };
-segInit('tirarLeg', () => { tirarLegAplicar(); schedulePreview(); save(); });
+// v101: escrita queimada no vídeo bruto (legenda chinesa, letreiro): apagar com a IA (padrão) ou não mexer
+const tirarLegAplicar = () => { try { localStorage.setItem('estudio-escrita', segVal('tirarLeg') === 'nada' ? 'nada' : 'ia'); for (const k of ['estudio-legenda-bruta', 'estudio-legenda-cor']) localStorage.removeItem(k); } catch {} mudouTratarTexto(); };
+segInit('tirarLeg', () => { tirarLegAplicar(); for (const v of S.videos) { marcarTextos(v); if (tratarTexto() && v.file && !Array.isArray(v.textos) && !v.lendoTextos) { v.lendoTextos = true; esperarTextos(v, procurarEscrita(v.file, v.shots).finally(() => { v.lendoTextos = false; })); } } renderVideos(); schedulePreview(); save(); });
+let avisouIA = false;
+ouvirApagador(e => {
+  const el = $('pvEscrita'); if (el) { el.hidden = !e.fazendo; el.textContent = e.baixando ? `Baixando a IA que apaga a escrita (só na primeira vez) · ${Math.round(e.baixando * 100)}%` : 'Apagando a escrita dos vídeos…'; }
+  if (e.semIA && !avisouIA) { avisouIA = true; toast('Não consegui baixar a IA que apaga a escrita (precisa de internet na primeira vez). Usei um fundo simples no lugar.', 'warn'); }
+});
 
 // ---------- 1) narração ----------
 let narrTab = 'up';
@@ -831,7 +837,7 @@ function receberBrindes(files, itemId) {
         const a = await analyzeVideo(f, fr => prog('pBrinde', (done + fr) / vids.length));
         const { textosP, ...info } = a;
         // cada take do brinde já vem "descrito": é ESTE brinde, sem a peça (a análise da IA não precisa olhar)
-        out.push({ ...info, limpos: info.shots, file: f, pool: 'brinde', brindeItem: dono, crop: info.overlay ? info.overlay.crop : 'C' });
+        const nv = { ...info, limpos: info.shots, file: f, pool: 'brinde', brindeItem: dono, crop: info.overlay ? info.overlay.crop : 'C' }; out.push(nv); if (textosP) esperarTextos(nv, textosP);
       } catch (e) { toast(`Não li ${f.name}: ${e.message}`, 'err'); }
       done++; prog('pBrinde', done / vids.length);
     }
@@ -1450,21 +1456,23 @@ $('descOn').addEventListener('change', () => { manual.add('descOn'); descTxt(); 
 $('descQuando').addEventListener('change', () => schedulePreview());
 
 // ---------- 3) vídeos e takes ----------
-const CROPS = [['A', 'Automático (tira o texto)'], ['C', 'Centro'], ['L', 'Cortar esquerda (texto)'], ['R', 'Cortar direita (texto)'], ['Z', 'Zoom no centro']];
+const CROPS = [['A', 'Automático'], ['C', 'Centro'], ['L', 'Cortar esquerda (texto)'], ['R', 'Cortar direita (texto)'], ['Z', 'Zoom no centro']];
 // texto queimado (letreiro chinês, legenda): o detector roda em segundo plano, um vídeo por vez, enquanto o
 // próximo vídeo é separado; a seleção e a gravação esperam ele terminar
 const textosPend = new Set();
 function esperarTextos(v, p) {
-  const job = p.then(tx => {
+  const mostrar = () => { marcarTextos(v); if (S.videos.includes(v)) { renderVideos(); schedulePreview(); } };
+  const job = p.then(async tx => {
     if (!Array.isArray(tx)) return;
-    v.textos = tx; if (!v.cropManual) v.crop = 'A';
-    marcarTextos(v); if (S.videos.includes(v)) { renderVideos(); schedulePreview(); }
+    v.textos = tx; if (!v.cropManual) v.crop = 'A'; mostrar();
+    // texto no meio da tela: legenda ou marca da roupa? a prova é tirada no próprio vídeo
+    try { await provarTextos(v, provar); mostrar(); } catch (e) { console.warn('prova dos textos:', e && e.message || e); }
   }).finally(() => textosPend.delete(job));
   textosPend.add(job);
 }
 async function textosProntos(onde) {
   if (!textosPend.size || !tratarTexto()) return;
-  if (onde) status(onde, 'Procurando letreiros e legendas queimados nos vídeos (para tirar do vídeo final)…');
+  if (onde) status(onde, 'Procurando legendas e letreiros escritos nos vídeos…');
   await Promise.allSettled([...textosPend]);
 }
 let vidFilesSel = [];
@@ -1492,7 +1500,7 @@ async function analyzeNow() {
         try {
           const a = await analyzeVideo(f, fr => { prog('pVid', (done + fr) / total); status('stVid', `Separando os takes de ${f.name} (${done + 1} de ${total})…`); });
           const { textosP, ...info } = a; const nv = { ...info, file: f, crop: info.overlay ? info.overlay.crop : 'C' };
-          out.push(nv); if (textosP) esperarTextos(nv, textosP); else if (!tratarTexto()) nv.textos = []; // "Não mexer": nada a procurar
+          out.push(nv); if (textosP) esperarTextos(nv, textosP); // "Não mexer": nada a procurar
         } catch (e) { fails.push(`${f.name}: ${e.message}`); }
         done++; prog('pVid', done / total);
       }
@@ -1524,9 +1532,9 @@ function renderVideos() {
   $('vidList').innerHTML = S.videos.map(v => {
     const rej = v.rejeitados || []; const aprove = v.shots.reduce((m, s) => m + s.end - s.start, 0);
     const itens = [...v.shots.map(s => ({ t: s.start, html: `<div class="shot" title="${esc(s.desc || '')}"><img src="${thumbAt(v, (s.start + s.end) / 2) || ''}" alt="Take ${esc(s.id)}" loading="lazy"><b>${esc(s.id.split('-')[1])}</b> ${num(s.start, 1)}–${num(s.end, 1)} s<br>
-      ${s.qtd > 1 ? `<span class="tag">${s.qtd} peças</span>` : ''}${(s.partes || []).slice(0, 2).map(q => `<span class="tag">${esc(PARTES[q] || q)}</span>`).join('')}${(s.tags || []).slice(0, 2).map(t => `<span class="tag">${esc(TAGS[t] || t)}</span>`).join('')}${s.letreiro && s.letreiro.tipo !== 'nenhum' ? `<span class="tag" title="Texto queimado neste take: ${s.letreiro.tipo === 'corte' ? 'o enquadramento corta' : 'é coberto com o fundo ao redor'} no vídeo final">${s.letreiro.tipo === 'corte' ? 'texto: cortado' : 'texto: coberto'}</span>` : ''}${(s.problemas || []).map(q => `<span class="tag bad">${esc(PROBLEMAS[q] || q)}</span>`).join('')}${ex(s)}</div>` })),
+      ${s.qtd > 1 ? `<span class="tag">${s.qtd} peças</span>` : ''}${(s.partes || []).slice(0, 2).map(q => `<span class="tag">${esc(PARTES[q] || q)}</span>`).join('')}${(s.tags || []).slice(0, 2).map(t => `<span class="tag">${esc(TAGS[t] || t)}</span>`).join('')}${s.letreiro && s.letreiro.tipo !== 'nenhum' ? `<span class="tag warn" title="${s.letreiro.tipo === 'todo' ? 'Tem legenda ou letreiro escrito na tela: só entra se nenhum take parecido estiver limpo, e a escrita é apagada' : 'Parte deste take tem escrita na tela: uso o pedaço limpo'}">${s.letreiro.tipo === 'todo' ? 'com escrita' : 'escrita em parte'}</span>` : ''}${(s.problemas || []).map(q => `<span class="tag bad">${esc(PROBLEMAS[q] || q)}</span>`).join('')}${ex(s)}</div>` })),
       ...rej.map(r => ({ t: r.start, html: `<div class="shot off"><img src="${thumbAt(v, (r.start + r.end) / 2) || ''}" alt="Trecho descartado" loading="lazy"><b>${num(r.start, 1)}–${num(r.end, 1)} s</b><br><span class="why">${esc(r.motivos.map(m => MOTIVOS[m] || m).join(', '))}</span></div>` }))].sort((a, b) => a.t - b.t);
-    return `<div class="vcard${v.pool === 'brinde' ? ' vbrinde' : ''}"><div class="vhead"><div><b>${esc(v.id)}</b>${v.pool === 'brinde' ? ' <span class="tag" style="background:#c56bd6;color:#fff">brinde</span>' : ''} · ${esc(v.name)} <span class="meta">· ${num(v.duration, 1)} s · ${v.shots.length} takes usáveis (${num(aprove, 1)} s) · ${rej.length} trechos descartados${Array.isArray(v.textos) ? (v.textos.length ? ` · ${v.textos.length} texto${v.textos.length > 1 ? 's' : ''} queimado${v.textos.length > 1 ? 's' : ''} (letreiro/legenda): some no vídeo final` : ' · sem texto queimado') : v.overlay && v.overlay.crop !== 'C' ? ' · letreiro na borda: enquadrei no lado limpo' : ''}</span></div>
+    return `<div class="vcard${v.pool === 'brinde' ? ' vbrinde' : ''}"><div class="vhead"><div><b>${esc(v.id)}</b>${v.pool === 'brinde' ? ' <span class="tag" style="background:#c56bd6;color:#fff">brinde</span>' : ''} · ${esc(v.name)} <span class="meta">· ${num(v.duration, 1)} s · ${v.shots.length} takes usáveis (${num(aprove, 1)} s) · ${rej.length} trechos descartados${Array.isArray(v.textos) ? ((n) => n ? ` · escrita na tela em ${n} take${n > 1 ? 's' : ''}` : ' · sem escrita na tela')(v.shots.filter(s => s.letreiro && s.letreiro.tipo !== 'nenhum').length) : v.overlay && v.overlay.crop !== 'C' ? ' · letreiro na borda: enquadrei no lado limpo' : ''}</span></div>
     <label class="inl m0">Enquadramento <select data-crop="${esc(v.id)}" style="width:auto">${CROPS.map(([k, n]) => `<option value="${k}"${v.crop === k ? ' selected' : ''}>${n}</option>`).join('')}</select></label></div>
     <div class="shots">${itens.map(x => x.html).join('')}</div></div>`;
   }).join('');
@@ -1895,7 +1903,7 @@ function produtoAtual() {
   if (vi !== produtoAtual.vi) { produtoAtual.vi = vi; try { updateProj(); } catch {} }
   return r;
 }
-function planDet(...a) { produtoAtual(); return planDeterministic(...a); }
+function planDet(...a) { produtoAtual(); for (const v of S.videos) marcarTextos(v); return planDeterministic(...a); }
 const ensureSlots = () => { produtoAtual(); S.slots = segmentSlots(blocosDeCorte(), S.narration.duration, $('ritmo').value || 'auto', S.videos, { produto: prodIA() }); };
 // takes travados pelo usuário continuam na nova seleção quando o trecho da fala é o mesmo
 function travadosPara(slots, antes = S.slots, plano = S.plan) {
@@ -2503,11 +2511,12 @@ function qaItens() {
     add('ok', `${S.slots.length} takes${rep ? '' : ', nenhum repetido'}`, auto ? `${auto} take${auto > 1 ? 's' : ''} sem vídeo ou fora do trecho: ao gravar, o estúdio coloca o melhor take disponível para a fala.` : 'Tudo coberto do início ao fim da narração.');
     if (rep) add('info', `${rep} trecho${rep > 1 ? 's' : ''} reaproveitado${rep > 1 ? 's' : ''}`, 'Não havia takes novos suficientes; com mais vídeos crus o estúdio usa só takes inéditos.');
     const r = syncResumo(); add(r.ba + r.wa ? 'info' : 'ok', `Sincronia: ${r.ok} de ${r.n} cortes no tempo da fala`, r.ba + r.wa ? 'Se quiser, "Corrigir cortes fora do tempo" (etapa 5) recoloca esses cortes.' : `Maior desvio ${Math.round(r.max * 1000)} ms.`);
-    // texto queimado (letreiro chinês, legenda): o estúdio tira sozinho ao gravar
-    let txCorte = 0, txCobre = 0; const cfgQ = stickerCfg();
-    S.plan.forEach(p => { if (!p || p.faltou) return; const x = shotById(p.shotId); if (!x) return; const f = framingFor(x.v, x.s, cfgQ, p); if (f && f.semTexto) f.cobrir ? txCobre++ : txCorte++; });
-    if (txCorte + txCobre) add('ok', `Texto queimado tirado de ${txCorte + txCobre} take${txCorte + txCobre > 1 ? 's' : ''}`, `${txCorte ? `${txCorte} pelo enquadramento (zoom leve para o lado limpo)` : ''}${txCorte && txCobre ? ' e ' : ''}${txCobre ? `${txCobre} coberto${txCobre > 1 ? 's' : ''} com o fundo ao redor` : ''}. Vale também na prévia.`);
-    else if (tratarTexto() && S.videos.some(v => v.textos === undefined) && textosPend.size) add('info', 'Procurando texto queimado nos vídeos…', 'Ao gravar, o estúdio espera terminar e tira o que achar.');
+    // escrita na tela (legenda chinesa, letreiro): os takes limpos passam na frente; o que sobrar é apagado pela IA
+    const cfgQ = stickerCfg(), txE = S.plan.map((p, k) => { const x = p && !p.faltou && shotById(p.shotId); return x && framingFor(x.v, x.s, cfgQ, p).escrita ? k + 1 : 0; }).filter(Boolean);
+    const comTx = S.videos.reduce((n, v) => n + v.shots.filter(s => s.letreiro && s.letreiro.tipo !== 'nenhum').length, 0);
+    if (txE.length) add('ok', `Escrita apagada em ${txE.length} take${txE.length > 1 ? 's' : ''}`, `Take${txE.length > 1 ? 's' : ''} ${txE.join(', ')}: não havia outro parecido sem legenda. A IA apaga as letras e refaz o que está atrás, na prévia e na gravação.`);
+    else if (comTx) add('ok', 'Só takes sem escrita na tela', `${comTx} take${comTx > 1 ? 's' : ''} dos vídeos brutos ${comTx > 1 ? 'têm' : 'tem'} legenda ou letreiro, e nenhum pedaço com escrita entrou.`);
+    else if (tratarTexto() && S.videos.some(v => v.textos === undefined) && textosPend.size) add('info', 'Procurando escrita nos vídeos…', 'Ao gravar, o estúdio espera terminar e apaga o que achar.');
     const prob = S.plan.filter(p => p && !p.faltou && ((shotById(p.shotId)?.s.problemas) || []).filter(q => q !== 'texto_na_tela' && q !== 'marca_dagua').length).length;
     if (prob) add('info', `${prob} take${prob > 1 ? 's' : ''} com pessoa do outro público ou borrão`, 'Dá para trocar na faixa logo abaixo da linha do tempo.');
     // padrão do .mov: corte casado (mesmo ângulo, troca de cor) e cores alternando
@@ -3099,12 +3108,12 @@ async function renderNow() {
       plan: S.plan, slots: S.slots, videos: S.videos, narration: S.narration, music: S.music, blocks: S.blocks, fps,
       legenda: segVal('legenda'), musicaDb: +$('musVol').value, stickers: stickerCfg(), fade: $('fadeTakes').checked ? 0.2 : 0,
       canvas: $('renderCanvas'), signal: abort.signal,
-      onProgress: (f, m) => { prog('pRender', f); status('stRender', m); if (pipeRunning) prog('pPipe', 5 / 6 + f / 6); },
+      onProgress: (f, m) => { prog('pRender', f); status('stRender', m); if (VMS.rodando && VMS.gravando) status('vmSt', `${VMS.gravando}: ${/^Apagando/.test(m) ? m[0].toLowerCase() + m.slice(1) : 'gravando…'}`); if (pipeRunning) prog('pPipe', 5 / 6 + f / 6); },
     });
     if (S.render) URL.revokeObjectURL(S.render.url);
     S.render = { blob: r.blob, url: URL.createObjectURL(r.blob) }; setTimeout(renderProntos, 0);
     $('outVideo').src = S.render.url;
-    $('outInfo').textContent = `${num(S.narration.duration)} s · 1080×1920 · ${fps} fps · H.264 + ${r.audioCodec === 'aac' ? 'AAC' : 'Opus'} · ${num(r.blob.size / 1048576, 1)} MB · gravado em ${num((performance.now() - t0) / 1000, 0)} s${trocados ? ` · ${trocados} take${trocados > 1 ? 's' : ''} sem vídeo trocado${trocados > 1 ? 's' : ''} pelo melhor disponível` : ''}${r.falhas && r.falhas.length ? ` · ${r.falhas.length} take${r.falhas.length > 1 ? 's' : ''} que não abriu ficou com o quadro anterior` : ''}`;
+    $('outInfo').textContent = `${num(S.narration.duration)} s · 1080×1920 · ${fps} fps · H.264 + ${r.audioCodec === 'aac' ? 'AAC' : 'Opus'} · ${num(r.blob.size / 1048576, 1)} MB · gravado em ${num((performance.now() - t0) / 1000, 0)} s${trocados ? ` · ${trocados} take${trocados > 1 ? 's' : ''} sem vídeo trocado${trocados > 1 ? 's' : ''} pelo melhor disponível` : ''}${r.falhas && r.falhas.length ? ` · ${r.falhas.length} take${r.falhas.length > 1 ? 's' : ''} que não abriu ficou com o quadro anterior` : ''}${r.escritaFicou && r.escritaFicou.length ? ` · a escrita ficou no take ${r.escritaFicou.join(', ')} (não consegui apagar)` : ''}`;
     status('stRender', 'Vídeo pronto.', 'ok'); stepState('s6', 'done'); refreshButtons(); toast('Vídeo final pronto.', 'ok'); renderReport(); cmpPronto();
   } catch (e) { stepState('s6', 'err'); status('stRender', 'Falha ao gravar: ' + e.message, 'err'); throw e; }
   finally { $('btnRender').disabled = !S.plan.length || !encOk; $('btnCancel').hidden = true; abort = null; gravandoAgora = false; }
@@ -3482,8 +3491,8 @@ function chipsResumo() {
   pv = new Preview($('pv'), { onTime: onPvTime, onState: onPvState }); pv.drawBlank('A prévia aparece quando a seleção estiver pronta'); window.__pv = pv; // ajuda a testar
   S.publicoManual = !!o?.publicoManual; setPublico(o?.publico === 'H' ? 'H' : 'M'); setVersao('C1'); setLegModo(o?.legModo || 'transcrever');
   if (o?.legenda && manual.has('legenda')) segSet('legenda', o.legenda); if (o?.paleta) segSet('paleta', o.paleta); if (o?.quemAnalisa) segSet('quemAnalisa', o.migr57 ? o.quemAnalisa : 'claude'); // o Claude analisa os takes por padrão
-  segSet('enquadrar', o?.migr70 && o.enquadrar ? o.enquadrar : 'inteiro'); // padrão: imagem inteira (texto do vídeo cru camuflado)
-  segSet('tirarLeg', o?.migr88 && ['nada', 'textura', 'cor'].includes(o.tirarLeg) ? o.tirarLeg : 'nada'); tirarLegAplicar(); // v88: por padrão não mexe na legenda do vídeo cru
+  segSet('enquadrar', o?.migr70 && o.enquadrar ? o.enquadrar : 'inteiro'); // padrão: imagem inteira 
+  segSet('tirarLeg', o?.migr101 && o.tirarLeg === 'nada' ? 'nada' : 'ia'); tirarLegAplicar(); // v101: por padrão a IA apaga a escrita do vídeo cru
   setModoAudio(o?.cortarSil ? 'takes' : 'pronto');
   // dentro do Claude a página não baixa modelos de fora: o Turbo só roda no site (Vercel)
   if (!window.__estudioWeb) { for (const v of ['turbo', 'large-v3']) { const op = $('modeloAsr').querySelector(`option[value="${v}"]`); op.disabled = true; op.textContent += ' · só no site (Vercel)'; } }
@@ -4312,7 +4321,7 @@ async function vmRodar({ simular = false, so = null } = {}) {
           it.txt = `${Math.round(100 * comp.conf.maiorSobreposicao)}% em comum no máximo · abre com ${comp.abertura.length} take${comp.abertura.length > 1 ? 's' : ''}${comp.conf.ok ? '' : ' · ' + vmProblema(comp.conf.problemas[0])}`;
           if (!comp.conf.ok) resumo.aviso++;
         } else {
-          it.txt = 'gravando'; vmRenderRes(); status('vmSt', `${nome}: gravando…`);
+          it.txt = 'gravando'; VMS.gravando = nome; vmRenderRes(); status('vmSt', `${nome}: gravando…`);
           await vmGravarVersao(it, voz, perfil, musica, comp, chaveMatriz);
           if (it.estado === 'aviso') resumo.aviso++;
         }
@@ -4381,11 +4390,11 @@ function renderPronto() {
   $('pbResumo').textContent = !N ? 'Escolha quantos vídeos gerar em "Mudar a quantidade e os ajustes".' : arq && nAud > 1 && vmModoQtd() === 'total' ? $('vmModoNota').textContent
     : `${N} vídeo${N > 1 ? 's' : ''}${arq ? (nAud > 1 ? ` · ${nAud} áudios` : ' com a voz do áudio enviado') : ` · ${F.length} voz${F.length > 1 ? 'es' : ''} do ${vmFonte() === 'gem' ? 'Gemini' : 'ElevenLabs'}`}.`;
   // só o que importa: o material está pronto? quem analisa? tem música? (o resto fica em "Ajustes")
-  const procTx = tratarTexto() && (textosPend.size || S.videos.some(v => v.pool !== 'brinde' && v.textos === undefined));
+  const procTx = tratarTexto() && textosPend.size > 0;
   const iaNome = vmQuemRevisa() === 'Ollama' ? 'O Ollama (IA do seu computador)' : iaGerar() === 'claude' && modoIA() === 'claude' ? 'Claude' : iaGerar() === 'claude' ? 'Claude (só na geração)' : 'IA grátis';
   const linhas = [
     arq ? (levaN > 1 ? `${ok(prep >= 1 ? true : null)} ${prep >= 1 ? `C1 pronto · ${levaN > 2 ? `os outros ${levaN - 1} áudios são transcritos na vez deles` : 'o outro áudio é transcrito na vez dele'}, um por um` : 'Preparando o C1…'}` : `${ok(prep >= 1)} ${prep ? 'Áudio pronto' : 'Preparando o áudio…'}`) : `${ok(true)} ${F.length} voz${F.length > 1 ? 'es' : ''} do ${vmFonte() === 'gem' ? 'Gemini' : 'ElevenLabs'}${vmVozNova() ? ', geradas de novo nesta leva' : ''}`,
-    `${ok(shots.length ? (procTx ? null : true) : false)} ${nVids} vídeo${nVids > 1 ? 's' : ''} brutos · ${shots.length} takes${procTx ? ' · procurando legendas queimadas…' : ''}`,
+    `${ok(shots.length ? (procTx ? null : true) : false)} ${nVids} vídeo${nVids > 1 ? 's' : ''} brutos · ${shots.length} takes${procTx ? ' · procurando legendas escritas nos vídeos…' : ''}`,
     `${ok(vmRevisa() ? true : revLigado() ? false : null)} ${vmRevisa() ? `${iaNome} confere os takes de cada vídeo` : revLigado() ? 'Sem IA agora: os vídeos saem pela seleção das regras' : 'Revisão por IA desligada'}`,
     VMS.travas.has('musica') || musicasDoPublico().length ? `${ok(true)} ${VMS.travas.has('musica') ? 'Música travada na do criativo' : `${musicasDoPublico().length} música${musicasDoPublico().length > 1 ? 's' : ''} do ${pubMusica(S.publico)}`}` : `${ok(false)} <span>Sem música do ${pubMusica(S.publico)}. <label for="vmMus" class="btn ghost sm lnk">Guardar músicas</label></span>`,
   ];
