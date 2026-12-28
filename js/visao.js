@@ -4,7 +4,7 @@
 // que junta a comparação com frases-modelo (zero-shot) e uma sonda linear calibrada em criativos de moda.
 // A nota é relativa ao projeto (z): "este take mostra o bolso mais que os outros". O planner usa essa nota
 // contínua para dar a cada fala o take que mais mostra o que ela cita.
-import { quadroNitido, soltarQuadros } from './video.js?v=95';
+import { quadroNitido, soltarQuadros } from './video.js?v=101';
 
 const PARTES = new Set(['bolso', 'cordao', 'cos', 'fenda', 'tecido', 'barra']);
 const NOME = { amassando: 'amassando/torcendo o tecido', cintura_cos: 'mãos na cintura', detalhe: 'detalhe de perto', acao: 'levantando o joelho', barra: 'barra', close_tecido: 'close no tecido', corpo_inteiro: 'corpo inteiro', meio_corpo: 'meio corpo', costas: 'de costas', lateral: 'de lado',

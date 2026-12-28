@@ -1,8 +1,8 @@
 // Claude dentro do app (capacidade "sample"): olha as miniaturas dos planos e descreve cada um;
 // depois monta o plano de takes (grupos de 5 blocos, vídeo + segundos exatos), com justificativa por take.
 // Tudo que vem do Claude é validado no código (sem repetição, dentro do trecho limpo, duração certa).
-import { TAGS, PROBLEMAS, PARTES, freeWindows, literalScore, exigencia, anguloDoTake, falaVisual } from './planner.js?v=99';
-import { contactSheet, thumbAt, quadroNitido, soltarQuadros, adiantarQuadros } from './video.js?v=95';
+import { TAGS, PROBLEMAS, PARTES, freeWindows, literalScore, exigencia, anguloDoTake, falaVisual, temEscrita, soComEscrita } from './planner.js?v=101';
+import { contactSheet, thumbAt, quadroNitido, soltarQuadros, adiantarQuadros } from './video.js?v=101';
 import { CATEGORIAS } from './text.js?v=95';
 import { lembrar, guardar } from './memoria.js?v=98';
 const IA = () => (globalThis.__nomeIA ? globalThis.__nomeIA() : 'O Claude'), ia = () => IA().replace(/^A /, 'a ').replace(/^O /, 'o '), aoIA = () => (IA().startsWith('O ') ? 'ao ' : 'à ') + IA().slice(2), proIA = () => (IA().startsWith('O ') ? 'pro ' : 'para a ') + IA().slice(2);
@@ -202,7 +202,7 @@ export async function planWithClaude(slots, blocks, videos, { publico = 'M', pro
   const sample = await getSample(); if (!sample) throw { code: 'not_granted' };
   const catalog = videos.flatMap(v => v.shots.map(s => ({
     id: s.id, video: v.name, inicio: +s.start.toFixed(2), fim: +s.end.toFixed(2), dur: +(s.end - s.start).toFixed(2),
-    desc: s.desc || '', tags: s.tags || [], qtd: s.qtd || null, cores: s.cores || (s.cor ? [s.cor] : []), partes: s.partes || [], nota: s.nota ?? null, problemas: s.problemas || [],
+    desc: s.desc || '', tags: s.tags || [], qtd: s.qtd || null, cores: s.cores || (s.cor ? [s.cor] : []), partes: s.partes || [], nota: s.nota ?? null, problemas: s.problemas || [], ...(s.letreiro && s.letreiro.trechos ? { escrita_na_tela: s.letreiro.tipo === 'todo' ? 'o tempo todo' : s.letreiro.trechos } : {}),
   })));
   const linhas = slots.map(s => { const ex = exigencia(falaVisual(s)); const pede = ex.itens.map(i => i.rotulo).join(' + '); return `T${s.k + 1} | ${s.t0.toFixed(2)}–${s.t1.toFixed(2)}s (${s.dur.toFixed(2)}s) | blocos ${s.b0 + 1}${s.b1 > s.b0 ? '–' + (s.b1 + 1) : ''} | "${s.fala}"${pede ? ` | precisa mostrar: ${pede}` : ''}`; }).join('\n');
   const guia = Object.values(CATEGORIAS).map(c => `- ${c.nome}: ${c.mostrar}`).join('\n');
@@ -223,7 +223,7 @@ Regras:
 3. CTA (último take): produto de frente, melhor cor, plano estável.
 4. NUNCA repita trecho: a mesma janela de tempo de um vídeo não pode aparecer duas vezes (deixe 0,25 s de folga entre janelas do mesmo plano).
 5. Evite dois takes seguidos do mesmo vídeo e da mesma cor. O padrão do criativo de referência do anunciante é o "corte casado": o take seguinte mantém o MESMO ângulo e a mesma posição da pessoa do take anterior e só troca a COR da peça (o shorts muda de cor no mesmo lugar, o movimento continua). Use isso sempre que houver takes assim; troque de ângulo quando a fala pede outra coisa (close, costas, várias peças).
-6. Evite trechos com problemas (texto na tela, pessoa do outro público, borrado).
+6. Evite trechos com problemas (texto na tela, pessoa do outro público, borrado). "escrita_na_tela" diz em que segundos há legenda ou letreiro (chinês ou outro) queimado na imagem: use um trecho sem escrita sempre que outro parecido fizer sentido para a fala.
 7. A janela precisa caber no trecho: inicio_no_video + duração do take <= fim do trecho.
 
 Pense em grupos de 5 takes, mas responda tudo de uma vez: APENAS um array JSON, um objeto por take, em ordem:
@@ -249,7 +249,10 @@ export async function escolherVendo(slots, plan, videos, { publico = 'M', produt
   const grupos = []; for (let i = 0; i < slots.length; i += grupo) grupos.push(slots.slice(i, i + grupo).map(sl => sl.k).filter(k => opcoes[k].length > 1));
   const perCall = Math.max(1, Math.min(lim.maxCount || 4, 4));
   const jobs = []; for (let g = 0; g < grupos.length; g += perCall) jobs.push(grupos.slice(g, g + perCall).filter(x => x.length));
-  const descr = (o) => { const x = sv.get(o.shotId); const s = x.s; const bits = [s.desc || (s.tags || []).map(t => TAGS[t] || t).join(', ') || 'sem descrição']; if (s.qtd > 1) bits.push(`${s.qtd} peças`); if ((s.partes || []).length) bits.push('close: ' + s.partes.map(q => PARTES[q] || q).join('/')); if ((s.problemas || []).length) bits.push('problema: ' + s.problemas.map(q => PROBLEMAS[q] || q).join('/')); return `${o.shotId} — ${bits.join('; ')} (nota ${o.nota ?? '?'})`; };
+  const comEscrita = (k, o) => temEscrita(sv.get(o.shotId).s, o.in, o.in + slots[k].dur);
+  // v101: a opção escolhida tem escrita na tela e outra, limpa, mostra a mesma coisa: fica a limpa
+  const limpa = (k, i) => { const o = opcoes[k][i], l = (q) => literalScore(sv.get(q.shotId).s, slots[k]); if (!comEscrita(k, o)) return i; const j = opcoes[k].findIndex(q => !comEscrita(k, q) && l(q) >= l(o) - 1); return j < 0 ? i : j; };
+  const descr = (k, o) => { const x = sv.get(o.shotId); const s = x.s; const bits = [s.desc || (s.tags || []).map(t => TAGS[t] || t).join(', ') || 'sem descrição']; if (s.qtd > 1) bits.push(`${s.qtd} peças`); if ((s.partes || []).length) bits.push('close: ' + s.partes.map(q => PARTES[q] || q).join('/')); if ((s.problemas || []).length) bits.push('problema: ' + s.problemas.map(q => PROBLEMAS[q] || q).join('/')); if (comEscrita(k, o)) bits.push('TEM ESCRITA NA TELA: só se nenhuma outra opção mostrar o que a fala pede'); return `${o.shotId} — ${bits.join('; ')} (nota ${o.nota ?? '?'})`; };
   const res = {}; let feitos = 0;
   // começo e meio da janela exata que entra no vídeo; já pede todos os quadros na ordem dos lotes
   const temposOp = (sl, o) => [o.in + Math.min(0.15, sl.dur / 4), o.in + sl.dur / 2];
@@ -265,7 +268,7 @@ export async function escolherVendo(slots, plan, videos, { publico = 'M', produt
           return x ? { id: `T${k + 1}${LET[i]}`, frames: (await Promise.all(temposOp(sl, o).map(t => quadroNitido(x.v, t)))).filter(Boolean) } : { id: '', frames: [] };
         })));
         const ex = exigencia(falaVisual(sl)); const pede = ex.itens.map(i => i.rotulo).join(' + ');
-        linhas.push(`T${k + 1} | ${sl.t0.toFixed(2)}–${sl.t1.toFixed(2)} s (${sl.dur.toFixed(2)} s) | fala: "${sl.fala}"${pede ? ` | A IMAGEM PRECISA MOSTRAR: ${pede}${ex.angulo ? ` (ângulo ${ex.angulo})` : ''}` : ''}\n` + ops.map((o, i) => `   ${LET[i]}${i === 0 ? ' (atual)' : ''}: ${descr(o)} · ângulo ${anguloDoTake(sv.get(o.shotId).s)}`).join('\n'));
+        linhas.push(`T${k + 1} | ${sl.t0.toFixed(2)}–${sl.t1.toFixed(2)} s (${sl.dur.toFixed(2)} s) | fala: "${sl.fala}"${pede ? ` | A IMAGEM PRECISA MOSTRAR: ${pede}${ex.angulo ? ` (ângulo ${ex.angulo})` : ''}` : ''}\n` + ops.map((o, i) => `   ${LET[i]}${i === 0 ? ' (atual)' : ''}: ${descr(k, o)} · ângulo ${anguloDoTake(sv.get(o.shotId).s)}`).join('\n'));
       }
       imgs.push(await contactSheet(cells, { cols: 4, fw: 128, fh: 228 }));
       linhas.push('');
@@ -283,7 +286,7 @@ Escolha a melhor opção para CADA take, olhando as imagens:
 2. O primeiro take do vídeo (T1) prende no 1º segundo: o plano mais forte, nítido, produto em uso e com movimento.
 3. O último take (chamada "Clique em Saiba Mais") mostra o produto de frente, estável e bonito.
 4. Corte casado (o padrão do criativo de referência do anunciante): compare com a linha de cima (take anterior). Quando a fala não pede outra coisa, prefira a opção com o MESMO ângulo e a mesma posição da pessoa, mas com a peça de OUTRA COR — o shorts troca de cor no mesmo lugar e o movimento continua. Nunca dois takes seguidos iguais (mesmo vídeo, mesma cor e mesma pose).
-5. Fuja de texto na tela, pessoa do outro público, imagem borrada, escura ou parada.
+5. Fuja de escrita na tela (legenda ou letreiro, em chinês ou qualquer língua): só escolha uma opção com escrita se nenhuma outra mostrar o que a fala pede. Fuja também de pessoa do outro público, imagem borrada, escura ou parada.
 6. Sincronize com o movimento: prefira a opção em que a ação da pessoa (mão tocando, esticando, amassando, girando, andando) acontece junto com a fala, e em que o ângulo continua natural em relação ao take anterior.
 7. Nenhuma opção repete um take já usado no vídeo: escolha pela imagem, sem medo de trocar.
 8. Se nenhuma opção mostra o que a fala cita, escolha a mais próxima e dê confiança baixa.
@@ -293,8 +296,7 @@ Responda APENAS um array JSON, um objeto por take listado:
     const ksAll = job.flat();
     for (const r of Array.isArray(ans) ? ans : []) {
       const k = (+r.take) - 1; if (!ksAll.includes(k)) continue;
-      const i = LET.indexOf(String(r.escolha || '').trim().toUpperCase()[0]); const o = opcoes[k][i];
-      if (!o) continue;
+      let i = LET.indexOf(String(r.escolha || '').trim().toUpperCase()[0]); if (!opcoes[k][i]) continue; i = limpa(k, i); const o = opcoes[k][i];
       res[k] = { shotId: o.shotId, videoId: o.videoId, in: o.in, opcao: LET[i], confClaude: Math.max(0, Math.min(100, Math.round(+r.confianca || 60))), motivo: String(r.motivo || '').slice(0, 180) };
     }
     feitos += ksAll.length; onStep(`${IA()} escolheu ${feitos} de ${slots.length} takes olhando as opções…`); onParcial(res);
@@ -355,6 +357,8 @@ async function escolherVendoLocal(slots, plan, videos, { publico = 'M', produto 
   const decidir = (k) => {
     const n = chaves[k].map(c => notasLocais.get(c)); if (!Number.isFinite(n[0])) return;
     let m = 0; n.forEach((x, i) => { if (Number.isFinite(x) && x > n[m]) m = i; });
+    // v101: trocar um take limpo por um com escrita na tela só quando ele mostra muito melhor
+    const comE = (i) => { const o = opcoes[k][i]; return temEscrita(sv.get(o.shotId).s, o.in, o.in + slots[k].dur); }; if (m && comE(m) && !comE(0)) { m = 0; n.forEach((x, i) => { if (Number.isFinite(x) && x > n[m] && !comE(i)) m = i; }); let t = -1; n.forEach((x, i) => { if (comE(i) && Number.isFinite(x) && x - n[m] >= 45 && (t < 0 || x > n[t])) t = i; }); if (t >= 0) m = t; }
     if (m && n[m] - n[0] < MARGEM) m = 0;
     const o = opcoes[k][m];
     res[k] = { shotId: o.shotId, videoId: o.videoId, in: o.in, opcao: LET[m], confClaude: m ? Math.min(99, 55 + n[m] - n[0]) : Math.max(50, n[0]), motivo: m ? `Mostra melhor o que a fala pede: nota ${n[m]} contra ${n[0]} do take das regras` : `Conferido pela fala (nota ${n[0]})` };
@@ -402,6 +406,7 @@ export function acceptClaudePlan(ans, slots, videos, margem = 0.25) {
     if (best - lit >= 3) { rejeitados.push({ k, msg: 'não mostra o que a fala cita' }); continue; }
     const wins = freeWindows(sh, used, slot.dur, margem);
     if (!wins.length) { rejeitados.push({ k, msg: 'repetiria trecho' }); continue; }
+    if (soComEscrita(sh, slot.dur) && [...shots.values()].some(o => o !== sh && !soComEscrita(o, slot.dur) && literalScore(o, slot) >= lit - 0.5 && freeWindows(o, used, slot.dur, margem).length)) { rejeitados.push({ k, msg: 'tem escrita na tela e há um take parecido sem' }); continue; }
     if (!wins.some(w => Math.abs(w - x) < 0.051)) x = wins.reduce((a, b) => Math.abs(b - x) < Math.abs(a - x) ? b : a);
     (used[sh.videoId] = used[sh.videoId] || []).push([x, x + slot.dur]);
     locked[k] = { shotId: sh.id, in: +x.toFixed(3), fonte: 'Claude', motivo: String(r.motivo || '').slice(0, 200) };

@@ -515,11 +515,19 @@ function needWeights(slot, isFirst, isLast) {
 let EVITAR = {}, EVITAR_SHOTS = new Set();
 export function evitarTrechos(porVideo = null, shots = null) { EVITAR = porVideo || {}; EVITAR_SHOTS = new Set(shots || []); }
 export const trechosEvitados = () => ({ porVideo: EVITAR, shots: EVITAR_SHOTS });
+// v101: escrita na tela (legenda chinesa, letreiro): shot.letreiro.trechos diz em que pedaços do take ela aparece. A janela de
+// um take sai sempre de um pedaço limpo, se houver um que caiba; só sem nenhum vale a janela com escrita (aí a IA apaga).
+export const temEscrita = (shot, a, b) => { const L = shot.letreiro; return !!(L && L.trechos && L.trechos.some(([x, y]) => a < y - 0.02 && b > x + 0.02)); };
+export function soComEscrita(shot, D) {
+  const L = shot.letreiro; if (!L || !L.trechos || !L.trechos.length) return false; let x = shot.start;
+  for (const [a, b] of L.trechos) { if (a + 0.02 - x >= D) return false; x = Math.max(x, b - 0.02); } return shot.end - x < D;
+}
+const limpasPrimeiro = (shot, out, D) => { if (!shot.letreiro || !shot.letreiro.trechos) return out; const l = out.filter(x => !temEscrita(shot, x, x + D)); return l.length ? l : out; };
 // janelas livres SEM contar os trechos dos outros criativos (só os deste)
 function janelasSoDeste(shot, used, D, margin) {
   const out = [], iv = (used[shot.videoId] || []);
   for (let x = shot.start; x + D <= shot.end + 1e-6; x += 0.1) { const a = x - margin, b = x + D + margin; if (!iv.some(([u0, u1]) => a < u1 && b > u0)) out.push(+x.toFixed(3)); }
-  return out;
+  return limpasPrimeiro(shot, out, D);
 }
 const sobrepoe = (iv, a, b) => iv.reduce((s, [u0, u1]) => s + Math.max(0, Math.min(b, u1) - Math.max(a, u0)), 0);
 export function freeWindows(shot, used, D, margin = 0.25) {
@@ -529,7 +537,7 @@ export function freeWindows(shot, used, D, margin = 0.25) {
     const a = x - margin, b = x + D + margin;
     if (!iv.some(([u0, u1]) => a < u1 && b > u0)) out.push(+x.toFixed(3));
   }
-  return out;
+  return limpasPrimeiro(shot, out, D);
 }
 
 // correspondência literal fala ↔ imagem: quantidade de peças, cor e parte da peça citadas
@@ -869,6 +877,10 @@ export function entradaNoMomento(shot, wins, slot, x) {
 // A nota do take vale pelo melhor momento dele; se o trecho que sobrou livre não é esse momento, a diferença sai
 // da nota (o take não ganha a fala por um momento que não vai para a tela).
 function ajusteDoTrecho(shot, slot, x) {
+  // o take tem pedaço limpo, mas ele já foi usado: a janela que sobrou tem escrita e paga por isso
+  return (temEscrita(shot, x, x + slot.dur) && !soComEscrita(shot, slot.dur) ? -4.5 : 0) + ajusteDoItem(shot, slot, x);
+}
+function ajusteDoItem(shot, slot, x) {
   const lt = literalNoTrecho(shot, slot, x); if (lt == null) return 0;
   const P = pedidoDe(falaVisual(slot)); if (!(P.q || P.partes.length || P.ex.itens.length || P.ex.textura)) return 0;
   return 1.3 * Math.max(-6, Math.min(1, lt - literalScore(shot, slot)));
@@ -1056,9 +1068,11 @@ export function descreverFluxo(f) {
 //   vida      = movimento real (prende mais, principalmente no gancho)
 //   variedade = não repetir vídeo, cor, enquadramento quase igual nem trecho já usado
 const TEXTO = new Set(['texto_na_tela', 'marca_dagua']);
-export function custoLetreiro(sh) {
+// quanto a escrita na tela tira da nota: mais do que qualquer preferência de variedade ou corte bonito (um take parecido sem
+// escrita sempre ganha), e menos do que mostrar o item que a fala cita (se só ele mostra, entra, e a escrita é apagada)
+export function custoLetreiro(sh, D = 0) {
   const L = sh.letreiro; if (!L) return 2;
-  return L.tipo === 'nenhum' ? 0.4 : L.tipo === 'corte' ? 0.3 : Math.min(2.5, 0.8 + 25 * (L.area || 0));
+  return L.tipo === 'nenhum' ? 0.4 : !soComEscrita(sh, D) ? 0.2 : 4.5 + Math.min(1.5, 8 * (L.area || 0));
 }
 export function scoreParts(shot, slot, ctx) {
   const w = needWeights(slot, ctx.isFirst, ctx.isLast); const tags0 = shot.tags || [];
@@ -1080,16 +1094,16 @@ export function scoreParts(shot, slot, ctx) {
   for (const t of tags) fala += w[t] || 0;
   const nota = shot.nota ?? (shot.sharp > 14 ? 3.5 : 3);
   let visual = 0.7 * (nota - 3);
-  // letreiro/legenda queimada (texto chinês): o estúdio corta no enquadramento ou cobre com o fundo, então só
-  // pesa quando precisa cobrir uma área grande; sem o detector (shot.letreiro ausente), vale o peso antigo
-  for (const p of shot.problemas || []) visual -= p === 'pessoa_oposta' ? 12 : p === 'borrado' ? 3 : p === 'transicao' ? 4 : TEXTO.has(p) ? custoLetreiro(shot) : 2;
-  if (!(shot.problemas || []).some(p => TEXTO.has(p)) && shot.letreiro && shot.letreiro.tipo !== 'nenhum') visual -= custoLetreiro(shot);
+  // escrita na tela (legenda chinesa, letreiro): pesa quando nenhum pedaço limpo do take cabe nesta fala; sem o detector
+  // (shot.letreiro ausente), vale o que a IA que descreveu os takes disse
+  for (const p of shot.problemas || []) visual -= p === 'pessoa_oposta' ? 12 : p === 'borrado' ? 3 : p === 'transicao' ? 4 : TEXTO.has(p) ? custoLetreiro(shot, slot.dur) : 2;
+  if (!(shot.problemas || []).some(p => TEXTO.has(p)) && shot.letreiro && shot.letreiro.tipo !== 'nenhum') visual -= custoLetreiro(shot, slot.dur);
   if (shot.exposicao && shot.exposicao !== 'ok') visual -= 1.5;                    // escuro ou estourado
   if (shot.semDesc) visual -= 4; // o Claude não descreveu: pode ser pessoa do outro público ou ter letreiro
   if (ctx.isFirst) {
-    // abertura limpa: letreiro que o enquadramento corta não conta; o que precisa ser coberto conta
-    visual += (nota - 3) * 1.2; if ((shot.problemas || []).filter(p => !(TEXTO.has(p) && shot.letreiro && shot.letreiro.tipo !== 'cobre')).length) visual -= 3;
-    if (shot.letreiro && shot.letreiro.tipo === 'cobre') visual -= 1.5;
+    // abertura limpa: escrita na tela pesa mais aqui
+    visual += (nota - 3) * 1.2; if ((shot.problemas || []).filter(p => !(TEXTO.has(p) && shot.letreiro)).length) visual -= 3;
+    if (soComEscrita(shot, slot.dur)) visual -= 3;
     // nenhum dos 22 criativos abre com detalhe de perto: a abertura é a peça inteira (vestida ou na mão)
     if ((tags.includes('close_tecido') || tags.includes('detalhe')) && !tags.includes('corpo_inteiro') && !tags.includes('meio_corpo') && !tags.includes('kit_varias')) visual -= 2.5;
   }
@@ -1229,7 +1243,7 @@ export function reservarItens(slots, shots, locked) {
       if (sh.end - sh.start < sl.dur - 0.01) return -50; // não cabe
       const l = literalScore(sh, sl);
       // empate: a 1ª vez que a fala cita o item (o gancho "kit de 6") vale um pouco mais que as repetições
-      return peso * ((l >= lim ? 10 : 0) + Math.max(-4, Math.min(l, 9))) + 0.4 * (1 - k / slots.length);
+      return peso * ((l >= lim ? 10 : 0) + Math.max(-4, Math.min(l, 9))) + 0.4 * (1 - k / slots.length) - (soComEscrita(sh, sl.dur) ? 2 : 0); // dois mostram: o sem escrita
     });
   });
   const r = atribuirMax(V), res = new Map();
