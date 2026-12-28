@@ -4,12 +4,11 @@
 
 import { SW, SH, BW, BH, THUMB_W, THUMB_H, coverRect, blockMeans, amostra } from './quadro.js?v=86';
 import { lendoQuadros } from './vez.js?v=86';
-import { detectarTextos, PASSO, tratarTexto } from './textos.js?v=88';
+import { detectarTextos, PASSO, tratarTexto } from './textos.js?v=101';
 // os quadros vão para o detector de texto em segundo plano (não seguram a separação do próximo vídeo)
-function textosDe(ocr) {
-  if (ocr && ocr.length && !tratarTexto()) { for (const q of ocr) try { q.bmp.close(); } catch {} return null; }
-  if (!ocr || !ocr.length) return null;
-  return detectarTextos(ocr).catch(e => { console.warn('detector de texto:', e && e.message || e); return null; });
+function textosDe(ocr, shots) {
+  if (!ocr || !ocr.length || !tratarTexto()) return null;
+  return detectarTextos(ocr, shots).catch(e => { console.warn('detector de texto:', e && e.message || e); return null; });
 }
 
 function waitEvent(el, ev, timeoutMs = 20000) {
@@ -66,7 +65,7 @@ async function sampleByPlayback(v, onProgress, rate = 2) {
   const th = document.createElement('canvas'); th.width = THUMB_W; th.height = THUMB_H;
   const tctx = th.getContext('2d', { willReadFrequently: true });
   const samples = []; const thumbs = []; let nextThumb = 0;
-  // 1 quadro por segundo, maior, para o detector de texto queimado
+  // 2 quadros por segundo, maiores, para o detector de escrita (em JPEG, para não encher a memória)
   const oc = document.createElement('canvas'); oc.width = 320; oc.height = 576; const octx = oc.getContext('2d', { willReadFrequently: true });
   const ocrP = []; let nextOcr = 0; const comOcr = tratarTexto();
   const dur = v.duration;
@@ -101,10 +100,10 @@ async function sampleByPlayback(v, onProgress, rate = 2) {
         thumbs.push({ t, url: th.toDataURL('image/jpeg', 0.72) });
         nextThumb = t + 0.5;
       }
-      if (comOcr && mediaTime >= nextOcr && ocrP.length < 400 && typeof createImageBitmap === 'function') {
+      if (comOcr && mediaTime >= nextOcr && ocrP.length < 2400) {
         const [ox, oy, ow, oh] = coverRect(v.videoWidth, v.videoHeight, 320, 576);
         octx.drawImage(v, ox, oy, ow, oh); const t = mediaTime;
-        ocrP.push(createImageBitmap(oc).then(bmp => ({ t, bmp }), () => null)); nextOcr = t + PASSO;
+        ocrP.push(new Promise(r => oc.toBlob(blob => r(blob ? { t, blob } : null), 'image/jpeg', 0.9))); nextOcr = Math.max(nextOcr + PASSO, t + PASSO * 0.6);
       }
       onProgress && onProgress(Math.min(1, mediaTime / dur));
     };
@@ -336,7 +335,7 @@ export async function detectOverlay(thumbs) {
 let QW = null, qseq = 0; const qpend = new Map();
 function quadrosWorker() {
   if (QW) return QW;
-  QW = new Worker(new URL('./quadros-worker.js?v=88', import.meta.url), { type: 'module' });
+  QW = new Worker(new URL('./quadros-worker.js?v=101', import.meta.url), { type: 'module' });
   QW.onmessage = (e) => { const m = e.data, p = qpend.get(m.id); if (!p) return; if ('prog' in m) { p.onProg && p.onProg(m.prog); return; } qpend.delete(m.id); m.ok ? p.res(m.r) : p.rej(Object.assign(new Error(m.err), { naoSuporta: m.naoSuporta })); };
   QW.onerror = (e) => { for (const p of qpend.values()) p.rej(Object.assign(new Error(e.message || 'worker'), { naoSuporta: true })); qpend.clear(); QW = null; };
   return QW;
@@ -348,6 +347,9 @@ function quadrosNoWorker(file, onProg) {
   return new Promise((res, rej) => { const id = ++qseq; qpend.set(id, { res, rej, onProg }); quadrosWorker().postMessage({ id, file, ocr: tratarTexto() }); });
 }
 
+// a escrita passou a ser tratada depois de o vídeo já ter sido separado: lê o arquivo de novo só para procurar texto
+export async function procurarEscrita(file, shots) { try { const q = await quadrosNoWorker(file, () => {}); return await textosDe(q.ocr, shots); } catch (e) { console.warn('procurar escrita:', e && e.message || e); return null; } }
+
 export async function analyzeVideo(file, onProgress) {
   if (!semWorker && typeof Worker !== 'undefined' && 'VideoDecoder' in self) {
     try {
@@ -355,7 +357,7 @@ export async function analyzeVideo(file, onProgress) {
       ultimas = q.samples;
       const { cuts, unstable, shots, rejeitados } = detectShots(q.samples, q.duration);
       const overlay = await detectOverlay(q.thumbs).catch(() => ({ crop: 'C', score: {} }));
-      return { name: file.name, duration: q.duration, width: q.width, height: q.height, cuts, unstable, shots, rejeitados, thumbs: q.thumbs, overlay, via: 'webcodecs', textosP: textosDe(q.ocr) };
+      return { name: file.name, duration: q.duration, width: q.width, height: q.height, cuts, unstable, shots, rejeitados, thumbs: q.thumbs, overlay, via: 'webcodecs', textosP: textosDe(q.ocr, shots) };
     } catch (e) {
       if (!e.naoSuporta) throw e;
       console.info('separação de takes: usando o leitor do navegador para', file.name, '—', e.message);
@@ -371,7 +373,7 @@ export async function analyzeVideo(file, onProgress) {
     ultimas = samples;
     const { cuts, unstable, shots, rejeitados } = detectShots(samples, dur);
     const overlay = await detectOverlay(thumbs).catch(() => ({ crop: 'C', score: {} }));
-    return { name: file.name, duration: dur, width: v.videoWidth, height: v.videoHeight, cuts, unstable, shots, rejeitados, thumbs, overlay, via: 'reproducao', textosP: textosDe(ocr) };
+    return { name: file.name, duration: dur, width: v.videoWidth, height: v.videoHeight, cuts, unstable, shots, rejeitados, thumbs, overlay, via: 'reproducao', textosP: textosDe(ocr, shots) };
   } finally {
     v.pause(); URL.revokeObjectURL(v.src); v.remove();
   }

@@ -6,11 +6,11 @@
 //  · os selos (preço, desconto, oferta, CTA) viram imagens com a mesma entrada e saída;
 //  · a narração (já sem as pausas) entra em zero; a música entra baixa e some no fim.
 // Nada aqui grava vídeo: só descreve a edição para a timeline abrir.
-import { W, H, paletaDe, MOLDURA, cropFor, cover, frameRect, framingFor, stickerDrawers, stickerTimeline, captionGroups, pop, loadFonts, legendaEscondida } from './render.js?v=99';
+import { W, H, paletaDe, MOLDURA, cropFor, cover, frameRect, framingFor, stickerDrawers, stickerTimeline, captionGroups, pop, loadFonts, legendaEscondida } from './render.js?v=101';
 import { stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov } from './mov.js?v=95';
 import { selosNovos, movimentoDoSelo, LEGENDAS_NOVAS } from './presets.js?v=86';
-import { TOL } from './textos.js?v=88';
-import { ESTILOS, idDoEstilo, faixa, ehKaraoke } from './ponte-legenda.js?v=99';
+import { clipeLimpo } from './apagador-clipe.js?v=101';
+import { ESTILOS, idDoEstilo, faixa, ehKaraoke } from './ponte-legenda.js?v=101';
 
 export const VERSAO_PONTE = 1;
 const P = (v) => ({ v, k: [] });
@@ -64,16 +64,15 @@ export function transformDoTake(vw, vh, crop, destino = [0, 0, W, H]) {
   const k = dw / sw, f = Math.max(W / vw, H / vh);
   return { escala: 100 * k / f, x: dx + (vw / 2 - sx) * k - W / 2, y: dy + (vh / 2 - sy) * k - H / 2, k, visivel: [sx, sy, sw, dh / k] };
 }
-// letreiros a cobrir (caixas no quadro 9:16 de base) → regiões no vídeo cru, só a parte que aparece na janela
+// escrita que não deu para apagar (caixas no quadro 9:16 de base) → regiões no vídeo cru, só a parte que aparece na janela
 export function regioesDoLetreiro(vw, vh, crop, destino, visivel) {
-  if (!crop || !crop.cobrir || !crop.cobrir.length) return [];
+  if (!crop || !crop.escrita) return [];
   const [, , dw, dh] = destino, s0 = Math.max(dw / vw, dh / vh), bw = dw / s0, bh = dh / s0, bx = (vw - bw) / 2, by = (vh - bh) / 2, m = 0.012;
   const [vx, vy, vW, vH] = visivel, out = [];
-  crop.cobrir.forEach((c, i) => {
-    const b = c.box;
+  crop.escrita.caixas.forEach((b, i) => {
     const x0 = Math.max(vx, bx + (b[0] - m) * bw), y0 = Math.max(vy, by + (b[1] - m) * bh), x1 = Math.min(vx + vW, bx + (b[2] + m) * bw), y1 = Math.min(vy + vH, by + (b[3] + m) * bh);
     if (x1 - x0 < 1 || y1 - y0 < 1) return;
-    out.push({ id: 'rg_e' + i, t0: r4(Math.max(0, c.t0 - TOL)), t1: r4(c.t1 + TOL), x: x0 / vw, y: y0 / vh, w: (x1 - x0) / vw, h: (y1 - y0) / vh, label: 'Letreiro do vídeo' });
+    out.push({ id: 'rg_e' + i, t0: r4(Math.max(0, crop.escrita.a - 0.1)), t1: r4(crop.escrita.b + 0.1), x: x0 / vw, y: y0 / vh, w: (x1 - x0) / vw, h: (y1 - y0) / vh, label: 'Escrita do vídeo' });
   });
   return out;
 }
@@ -259,18 +258,21 @@ export async function montarProjeto(e) {
     const { start, duration } = intervalo(tk.f0, tk.f1, fps);
     if (!vid) { semTake++; markers.push({ id: 'mk_e_falta' + tk.k, time: start, type: 'marker', label: `Take ${tk.k + 1} sem vídeo`, color: '#ff5252' }); continue; }
     if (!medidas.has(vid.id)) medidas.set(vid.id, await medidasDoVideo(vid));
-    const m = medidas.get(vid.id), aid = idArquivo(vid.file);
+    const shot = (vid.shots || []).find(x => x.id === p.shotId), crop = framingFor(vid, shot, cfg, p); let m = medidas.get(vid.id), aid = idArquivo(vid.file), entrada = p.in, limpo = false;
+    if (crop.escrita) { // v101: o take vai para a timeline já sem a escrita (um arquivo só dele, no lugar do vídeo cru)
+      try { const c = await clipeLimpo(crop.escrita, `take-${tk.k + 1}-sem-escrita`, fps); limpo = true; if (c) { m = { ...m, w: c.w, h: c.h, dur: c.dur }; aid = idArquivo(c.file); entrada = 0; assets[aid] = { id: aid, name: c.file.name, kind: 'video', mime: 'video/mp4', size: c.file.size, duration: c.dur, width: c.w, height: c.h, hasAudio: false, internal: false, createdAt: 0, semAudio: true }; media.set(aid, c.file); } }
+      catch (e) { console.warn('take sem escrita para a timeline:', e && e.message || e); }
+    }
     if (!assets[aid]) {
       assets[aid] = { id: aid, name: vid.name || vid.file.name, kind: 'video', mime: vid.file.type || 'video/mp4', size: vid.file.size, duration: m.dur, width: m.w, height: m.h, hasAudio: false, internal: false, createdAt: 0, semAudio: true };
       media.set(aid, vid.file);
     }
-    const shot = (vid.shots || []).find(x => x.id === p.shotId);
-    const crop = framingFor(vid, shot, cfg, p), tr = transformDoTake(m.w, m.h, crop, destino);
-    const regs = regioesDoLetreiro(m.w, m.h, crop, destino, tr.visivel);
+    const tr = transformDoTake(m.w, m.h, crop, destino);
+    const regs = limpo ? [] : regioesDoLetreiro(m.w, m.h, crop, destino, tr.visivel);
     const effects = regs.length ? [{ id: 'fx_e_let' + tk.k, type: 'redact', enabled: true, params: { size: P(24), pad: P(0) }, data: { mode: 'fill', regions: regs } }] : [];
     if (regs.length) cobertos++;
     const id = 'clp_e_tk' + String(tk.k + 1).padStart(3, '0');
-    clips[id] = clipe(id, 'video', { trackId: 'trk_e_takes', assetId: aid, name: `${tk.k + 1} · ${curto(sl.fala || (e.blocks[sl.b0] || {}).text)}`, start, duration, in: p.in, fit: 'fill',
+    clips[id] = clipe(id, 'video', { trackId: 'trk_e_takes', assetId: aid, name: `${tk.k + 1} · ${curto(sl.fala || (e.blocks[sl.b0] || {}).text)}`, start, duration, in: entrada, fit: 'fill',
       props: { scaleX: P(tr.escala), scaleY: P(tr.escala), x: P(tr.x), y: P(tr.y) }, effects, audio: { muted: true },
       extra: { estudio: { take: tk.k + 1, shot: p.shotId, f0: tk.f0, f1: tk.f1 } } });
     // fade entre os takes (o mesmo do vídeo final): fusão na entrada de cada take, menos o primeiro

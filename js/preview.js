@@ -5,8 +5,9 @@
 // atual e os dois seguintes). No corte é só dar play. Antes a prévia usava um <video> por vídeo cru e buscava o
 // ponto de entrada na hora do corte — a imagem parava uns décimos de segundo, principalmente quando dois takes
 // seguidos vinham do mesmo vídeo cru, e o corte parecia atrasado em relação à fala.
-import { W, H, framingFor, makeOverlay, loadFonts, drawVideoLayer } from './render.js?v=99';
-import { openVideo, seek } from './video.js?v=95';
+import { W, H, framingFor, makeOverlay, loadFonts, drawVideoLayer } from './render.js?v=101';
+import { openVideo, seek } from './video.js?v=101';
+import { remendosDoTake } from './apagador.js?v=101';
 
 const SCALE = 0.5;      // a prévia desenha em 540×960 (metade), a gravação em 1080×1920
 const ADIANTE = 3;      // takes seguintes já posicionados
@@ -57,7 +58,7 @@ export class Preview {
   }
   soltar(k) {
     const u = this.uso.get(k); if (!u) return;
-    this.uso.delete(k);
+    this.uso.delete(k); u.solto = true; if (u.rem) { u.rem.fechar(); u.rem = null; }
     u.el.then(e => {
       try { e.pause(); e.playbackRate = 1; } catch {}
       const l = this.livres.get(u.vid.id) || []; this.livres.set(u.vid.id, l);
@@ -74,7 +75,7 @@ export class Preview {
     if (!s || !pl || pl.faltou) return null;
     const vid = this.p.videos.find(v => v.id === pl.videoId); if (!vid || !vid.file) return null;
     const shot = (vid.shots || []).find(x => x.id === pl.shotId);
-    return { k, s, pl, vid, crop: framingFor(vid, shot, this.p.stickers, pl) };
+    return { k, s, pl, vid, crop: framingFor(vid, shot, this.p.stickers, { ...pl, out: Math.max(pl.out || 0, pl.in + s.t1 - s.t0) }) };
   }
   // posiciona (sem tocar) o <video> do take k no ponto de entrada
   preparar(k, at) {
@@ -88,6 +89,8 @@ export class Preview {
     u.el = Promise.resolve(this.pegar(i.vid)).then(async e => { try { e.pause(); await seek(e, ponto); } catch {} if (this.uso.get(k) === u) { u.e = e; u.ok = true; } return e; });
     u.el.catch(() => {});
     this.uso.set(k, u);
+    // take com escrita na tela: apaga em segundo plano (o mesmo resultado serve para a gravação) e troca assim que ficar pronto
+    if (u.crop && u.crop.escrita) remendosDoTake(u.crop.escrita).then(r => { if (!r) return; if (u.solto) { r.fechar(); return; } u.rem = r; u.crop = { ...u.crop, remendos: r }; if (!this.playing && this.p && u.ok && this.slotAt(this.t) === k) this.paint(u.e, u.crop, this.t); }, e => console.warn('prévia sem apagar a escrita:', e && e.message || e));
     return u;
   }
   // mantém só o take atual e os próximos; o resto volta para a reserva
@@ -203,7 +206,7 @@ export class Preview {
   }
   destroy() {
     this.pause();
-    for (const u of this.uso.values()) this.fechar(u.el);
+    for (const u of this.uso.values()) { u.solto = true; if (u.rem) u.rem.fechar(); this.fechar(u.el); }
     for (const l of this.livres.values()) for (const e of l) this.fechar(e);
     this.uso.clear(); this.livres.clear();
   }

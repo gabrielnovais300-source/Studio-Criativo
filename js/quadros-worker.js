@@ -3,13 +3,13 @@
 // param quando a aba fica em segundo plano ou a janela é minimizada) e não pula quadro nenhum.
 import { createFile, DataStream, Endianness } from '../vendor/mp4box.min.mjs';
 import { SW, SH, THUMB_W, THUMB_H, coverRect, amostra } from './quadro.js?v=86';
-const OCR_W = 320, OCR_H = 576, OCR_PASSO = 1.0;
+const OCR_W = 320, OCR_H = 576, OCR_PASSO = 0.5;
 
 self.onmessage = async (e) => {
   const { id, file, ocr = true } = e.data;
   try {
     const r = await analisar(file, p => self.postMessage({ id, prog: p }), ocr);
-    self.postMessage({ id, ok: true, r }, (r.ocr || []).map(q => q.bmp));
+    self.postMessage({ id, ok: true, r });
   } catch (err) {
     self.postMessage({ id, ok: false, err: String(err && err.message || err), naoSuporta: !!(err && err.naoSuporta) });
   }
@@ -79,7 +79,7 @@ async function analisar(file, onProg, comOcr = true) {
 
   const small = new OffscreenCanvas(SW, SH), sctx = small.getContext('2d', { willReadFrequently: true });
   const th = new OffscreenCanvas(THUMB_W, THUMB_H), tctx = th.getContext('2d');
-  // 1 quadro por segundo, maior (320×576), para o detector de texto queimado (js/textos.js)
+  // 2 quadros por segundo, maiores (320×576), para o detector de escrita (js/textos.js); em JPEG: ocupam ~25× menos memória
   const oc = new OffscreenCanvas(OCR_W, OCR_H), octx = oc.getContext('2d');
   const desenhar = (g, fr, W, H) => {
     const fw = fr.displayWidth, fh = fr.displayHeight;
@@ -110,7 +110,7 @@ async function analisar(file, onProg, comOcr = true) {
           const p = th.convertToBlob({ type: 'image/jpeg', quality: 0.72 }).then(b => thumbs.push({ t, url: paraDataURL(b) }));
           pend.push(p); nextThumb = t + 0.5;
         }
-        if (comOcr && t >= nextOcr && ocr.length < 400) { desenhar(octx, fr, OCR_W, OCR_H); ocr.push({ t, bmp: oc.transferToImageBitmap() }); nextOcr = t + OCR_PASSO; }
+        if (comOcr && t >= nextOcr - 1e-3 && ocr.length < 2400) { desenhar(octx, fr, OCR_W, OCR_H); pend.push(oc.convertToBlob({ type: 'image/jpeg', quality: 0.9 }).then(blob => ocr.push({ t, blob }))); nextOcr = Math.max(nextOcr + OCR_PASSO, t + OCR_PASSO * 0.6); }
       } catch (err) { erro = erro || err; }
       finally { fr.close(); }
       if (++n % 15 === 0) onProg(Math.min(0.99, n / total));
@@ -127,8 +127,8 @@ async function analisar(file, onProg, comOcr = true) {
   if (!erro) await dec.flush().catch(err => { erro = erro || err; });
   try { dec.close(); } catch {}
   await Promise.all(pend);
-  if (erro) { for (const q of ocr) try { q.bmp.close(); } catch {} throw erro; }
-  if (samples.length < 5) { for (const q of ocr) try { q.bmp.close(); } catch {} throw new Error('Não consegui ler os quadros deste vídeo.'); }
+  if (erro) throw erro;
+  if (samples.length < 5) { throw new Error('Não consegui ler os quadros deste vídeo.'); }
   samples.sort((a, b) => a.t - b.t); thumbs.sort((a, b) => a.t - b.t); ocr.sort((a, b) => a.t - b.t);
   onProg(1);
   return { samples, thumbs, ocr, duration: dur, width: largura, height: altura };

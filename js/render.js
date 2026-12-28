@@ -2,10 +2,11 @@
 // Cada take toca o trecho escolhido do vídeo cru, recortado pra 9:16; por cima, legenda e selos
 // opcionais no estilo dos criativos; por baixo, narração (+ música opcional, mais baixa).
 import { Muxer, ArrayBufferTarget } from '../vendor/mp4-muxer.mjs';
-import { openVideo, seek } from './video.js?v=95';
+import { openVideo, seek } from './video.js?v=101';
 import { fonteRapida, abrirTake, semRapido } from './leitor.js?v=97';
 import { matchTokens } from './text.js?v=95';
-import { textosNoTrecho, semTexto, cobrirLetreiros } from './textos.js?v=88';
+import { escritaNoTrecho, limparTrecho, remendosDoTake } from './apagador.js?v=101';
+import { colarRemendos } from './remendo.js?v=101';
 import { drawCaptionMov, stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov, MOV_POS } from './mov.js?v=95';
 import { CORES, paletaDe, legendaNova, ehLegendaNova, legendaPorPalavra, selosNovos, movimentoDoSelo, FONTES_NOVAS, precoNum, partesDoPreco } from './presets.js?v=86';
 
@@ -44,28 +45,16 @@ export function framingFromBox(b, zMax = 1.35) {
 // janela de cada take: caixa do produto (Claude) > tipo de plano (tags) > padrão "produto em destaque"
 // {zoom, ax, ay} (corte do "cover") → {z, cx, cy} (janela no quadro 9:16)
 const comoJanela = c => c.z ? c : { z: c.zoom, cx: 0.5 + (c.ax - 0.5) * (1 - 1 / c.zoom), cy: 0.5 + (c.ay - 0.5) * (1 - 1 / c.zoom) };
-const cacheJanela = new Map();
-// Enquadramento do take já sem o texto queimado (letreiro chinês, legenda, etiqueta): o detector acha os
-// letreiros fixos do vídeo cru; aqui a janela foge deles com o mínimo de zoom e, se não der, eles são cobertos
-// com o fundo ao redor (cobrir) só nos quadros em que aparecem.
+// Enquadramento do take. Se no trecho usado há escrita na tela (legenda chinesa, letreiro, etiqueta) dentro da janela, ela vai
+// anotada em "escrita": quem desenha (gravação, prévia) apaga antes com a IA. O enquadramento em si não muda por causa dela.
 export function framingFor(vid, shot, cfg, p) {
   const fr = janelaBase(vid, shot, cfg, p);
   const a = p && Number.isFinite(p.in) ? p.in : shot ? shot.start : 0;
   const b = p && Number.isFinite(p.out) && p.out > a ? p.out : shot ? Math.max(shot.end, a + 0.5) : a + 1;
-  const lets = textosNoTrecho(vid, a, b);
-  if (!lets.length) return fr;
-  const manual = !!(p && ((p.frame && p.frame.z) || (p.brinde && shot && shot.recorte)));
-  // imagem inteira: nada de zoom nem deslocamento para fugir do texto; a legenda/letreiro do vídeo cru é camuflado
-  // com o fundo ao redor, só nos quadros em que aparece
-  const inteiro = !manual && !!cfg && cfg.enquadrar === 'inteiro' && !(vid.cropManual && vid.crop && vid.crop !== 'C');
-  const k = `${vid.id}|${a.toFixed(3)}|${b.toFixed(3)}|${fr.z},${fr.cx},${fr.cy},${fr.zoom},${fr.ax},${fr.ay}|${manual}|${inteiro}|${vid.textos.length}`;
-  let r = cacheJanela.get(k);
-  if (!r) {
-    r = semTexto(comoJanela(fr), lets, manual || inteiro ? { zMax: comoJanela(fr).z, fixo: true } : {});
-    if (cacheJanela.size > 400) cacheJanela.clear();
-    cacheJanela.set(k, r);
-  }
-  return r;
+  const x = escritaNoTrecho(vid, shot, a, b + 0.04); if (!x) return fr;
+  const j = comoJanela(fr), m = 0.5 / Math.max(1, j.z || 1), cx = Math.max(m, Math.min(1 - m, j.cx ?? 0.5)), cy = Math.max(m, Math.min(1 - m, j.cy ?? 0.5));
+  if (!x.caixas.some(q => q[2] > cx - m && q[0] < cx + m && q[3] > cy - m && q[1] < cy + m)) return fr; // já fica fora da tela
+  return { ...j, escrita: x };
 }
 function janelaBase(vid, shot, cfg, p) {
   if (p && p.frame && p.frame.z) return p.frame;                               // ajuste manual do take
@@ -84,11 +73,7 @@ function janelaBase(vid, shot, cfg, p) {
 function drawFramed(g, v, crop, dx, dy, dw, dh) {
   if (crop && crop.z) {
     const [sx, sy, sw, sh] = frameRect(v.videoWidth, v.videoHeight, crop, dw, dh); g.drawImage(v, sx, sy, sw, sh, dx, dy, dw, dh);
-    if (crop.cobrir && crop.cobrir.length) {
-      // janela em frações do quadro 9:16 de base (o mesmo em que o detector achou os letreiros)
-      const s0 = Math.max(dw / v.videoWidth, dh / v.videoHeight), bw = dw / s0, bh = dh / s0, bx = (v.videoWidth - bw) / 2, by = (v.videoHeight - bh) / 2;
-      try { cobrirLetreiros(g, crop.cobrir, v.currentTime, { x0: (sx - bx) / bw, y0: (sy - by) / bh, s: sw / bw }, dx, dy, dw, dh); } catch {}
-    }
+    if (crop.remendos) colarRemendos(g, crop.remendos.em(v.currentTime), v.videoWidth, v.videoHeight, sx, sy, dw / sw, dh / sh, dx, dy); // a escrita do vídeo cru, já apagada
     return;
   }
   const [x, y, w, h] = cover(v.videoWidth, v.videoHeight, crop || cropFor('C'), dw, dh); g.drawImage(v, dx + x, dy + y, w, h);
@@ -503,6 +488,16 @@ export async function renderVideo(o) {
   // v97: leitura direta do arquivo (js/leitor.js), na velocidade do computador; sem ela, o vídeo toca em 1× como antes
   const rapido = o.lento ? async () => null : (vid) => fonteRapida(vid.file);
   const fimDe = (k) => k === slots.length - 1 ? nFrames : Math.round(slots[k].t1 * fps);
+  // v101: takes com escrita na tela: a limpeza de todos começa já, em segundo plano; cada um é aberto na vez dele
+  const cropDe = (k) => { const p = plan[k], vid = p && !p.faltou ? videos.find(v => v.id === p.videoId && v.file) : null; return vid ? framingFor(vid, (vid.shots || []).find(x => x.id === p.shotId), o.stickers, { ...p, out: Math.max(p.out || 0, p.in + (fimDe(k) - (k ? fimDe(k - 1) : 0)) / fps) }) : null; };
+  const limpando = new Map(), comEscrita = []; for (let k = 0; k < slots.length; k++) { const c = cropDe(k); if (c && c.escrita) { comEscrita.push(k); limparTrecho(c.escrita).catch(() => {}); } }
+  const escritaFicou = [];
+  const semEscrita = async (k, crop) => {
+    if (!crop || !crop.escrita) return crop;
+    if (!limpando.has(k)) limpando.set(k, remendosDoTake(crop.escrita, f => onProgress(fi / nFrames * 0.92, `Apagando a escrita do take ${k + 1} (${comEscrita.indexOf(k) + 1} de ${comEscrita.length}) · ${Math.round(f * 100)}%`)).catch(e => { console.warn('apagar escrita, take', k + 1, e && e.message || e); escritaFicou.push(k + 1); return null; }));
+    const r = await limpando.get(k); return r ? { ...crop, remendos: r } : crop;
+  };
+  const fecharAntes = (k) => { for (const [j, p] of limpando) if (j < k) { limpando.delete(j); p.then(r => r && r.fechar()); } };
   const respiro = () => new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r(); }; c.port2.postMessage(0); }); // deixa a tela responder (sem o atraso do setTimeout em segundo plano)
   const vaga = async () => { while (venc.encodeQueueSize > 12 && !encErr) await new Promise(r => { const t = setTimeout(ok, 250); function ok() { clearTimeout(t); venc.removeEventListener('dequeue', ok); r(); } venc.addEventListener('dequeue', ok); }); };
   let seguinte = null; // leitor do próximo take, já aberto por causa do fade: {k, L, n}
@@ -513,7 +508,7 @@ export async function renderVideo(o) {
     const p = plan[k]; if (!p || p.faltou) return null; const vid = videos.find(v => v.id === p.videoId && v.file); if (!vid) return null;
     const fonte = await rapido(vid); if (!fonte) return undefined; // undefined = capture do jeito antigo
     try {
-      const L = await abrirTake(fonte, p.in, F + Math.max(0, fimDe(k) - fimDe(k - 1)), fps), crop = framingFor(vid, (vid.shots || []).find(x => x.id === p.shotId), o.stickers, p);
+      const L = await abrirTake(fonte, p.in, F + Math.max(0, fimDe(k) - fimDe(k - 1)), fps), crop = await semEscrita(k, cropDe(k));
       await L.quadro(0); seguinte = { k, L };
       return { n: F, pintar: async (i) => { drawVideoLayer(pool[0].g, await L.quadro(i), crop, o.stickers); return pool[0].c; } };
     } catch (e) { console.warn('fade pela leitura direta:', e && e.message || e); semRapido(vid.file); soltarSeguinte(); return undefined; }
@@ -523,7 +518,7 @@ export async function renderVideo(o) {
     const p = plan[k]; if (!p || p.faltou) return null;
     const vid = videos.find(v => v.id === p.videoId && v.file); if (!vid) return null;
     try {
-      const v = await getEl(vid); const crop = framingFor(vid, (vid.shots || []).find(x => x.id === p.shotId), o.stickers, p);
+      const v = await getEl(vid), crop = await semEscrita(k, cropDe(k));
       v.pause();
       // busca de 2 em 2 quadros (o quadro do meio repete): metade das buscas, movimento ainda contínuo no fade
       const passo = F >= 4 ? 2 : 1;
@@ -567,7 +562,7 @@ export async function renderVideo(o) {
       if (!vid) { if (meu) meu.L.fechar(); while (fi < fEnd) { if (prox && fi === fEnd - prox.n) armarFade(); await emit(ultimoOk ? ultimoOk.v : null, ultimoOk && ultimoOk.crop); } continue; }
       const fi0 = fi;
       try {
-      const crop = framingFor(vid, (vid.shots || []).find(x => x.id === p.shotId), o.stickers, p);
+      const crop = await semEscrita(k, cropDe(k)); fecharAntes(k - 1);
       let emitted = 0; const fonte = await rapido(vid);
       // v99: o take do brinde nunca passa do ponto em que o vídeo cru muda para outro brinde
       const teto = p.ate > p.in ? Math.max(0, Math.floor((p.ate - p.in) * fps - 0.5) - off) : Infinity;
@@ -582,8 +577,8 @@ export async function renderVideo(o) {
             await emit(im, crop); emitted++; await vaga(); if (emitted % 12 === 0) await respiro();
             if (signal && signal.aborted) throw new Error('Cancelado.');
             if (emitted === need) { // cópia do último quadro, para o caso de o próximo take não abrir
-              const c = ultimoQ || (ultimoQ = document.createElement('canvas')); c.width = im.videoWidth; c.height = im.videoHeight; c.getContext('2d', { alpha: false }).drawImage(im, 0, 0, c.width, c.height);
-              c.videoWidth = c.width; c.videoHeight = c.height; c.currentTime = im.currentTime; ultimoOk = { v: c, crop };
+              const c = ultimoQ || (ultimoQ = document.createElement('canvas')); c.width = im.videoWidth; c.height = im.videoHeight; const cg = c.getContext('2d', { alpha: false }); cg.drawImage(im, 0, 0, c.width, c.height); if (crop && crop.remendos) colarRemendos(cg, crop.remendos.em(im.currentTime), c.width, c.height, 0, 0, 1, 1);
+              c.videoWidth = c.width; c.videoHeight = c.height; c.currentTime = im.currentTime; ultimoOk = { v: c, crop: crop && crop.remendos ? { ...crop, remendos: null } : crop };
             }
           }
           continue;
@@ -668,9 +663,9 @@ export async function renderVideo(o) {
     await aenc.flush(); if (aerr) throw aerr;
     muxer.finalize();
     onProgress(1, 'Pronto');
-    return { blob: new Blob([target.buffer], { type: 'video/mp4' }), audioCodec: acodec.mux, videoCodec: vcodec, frames: fi, falhas };
+    return { blob: new Blob([target.buffer], { type: 'video/mp4' }), audioCodec: acodec.mux, videoCodec: vcodec, frames: fi, falhas, escritaFicou };
   } finally {
-    soltarSeguinte();
+    soltarSeguinte(); fecharAntes(Infinity);
     for (const v of els.values()) { v.pause(); URL.revokeObjectURL(v.src); v.remove(); }
     try { venc.state !== 'closed' && venc.close(); } catch {}
   }
