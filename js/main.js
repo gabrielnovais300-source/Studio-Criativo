@@ -6,31 +6,32 @@ import { ritmoDeReferencia, RITMO } from './ritmo.js?v=103';
 import { Montagem, ligarFora } from './podcast-ui.js?v=103';
 import * as PM from './podcast.js?v=103';
 import { toMono, resample } from './audio.js?v=103';
-import * as asr from './asr.js?v=103';
+import * as asr from './asr.js?v=105';
 import * as ui from './ui.js?v=103';
-import { analyzeVideo, procurarEscrita, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=104';
-import { marcarTextos, tratarTexto, mudouTratarTexto, provarTextos } from './textos.js?v=101';
-import { provar, ouvirApagador } from './apagador.js?v=104';
+import { analyzeVideo, procurarEscrita, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=105';
+import * as vez from './vez.js?v=105';
+import { marcarTextos, tratarTexto, mudouTratarTexto, provarTextos } from './textos.js?v=105';
+import { provar, ouvirApagador } from './apagador.js?v=105';
 import { lerMusicas, publicoDoCaminho, nomeLimpo, chaveMusica } from './musicas.js?v=100';
 import { montarPassos } from './passos.js?v=103';
 import { brindesDaFala } from './brindes.js?v=99';
-import { acharBrindes, soltarDetector } from './detector.js?v=104';
+import { acharBrindes, soltarDetector } from './detector.js?v=105';
 import { setProduto, produtoDaFala, PRODUTO, DE_VESTIR, exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, chaveDoNome, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=104';
-import { analisarNoNavegador, pecaDaFala, soltarVisao } from './visao.js?v=104';
-import { analisarComQwen, responderNavegador, temWebGPU, soltarQwen } from './qwen.js?v=104';
-import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=104';
+import { analisarNoNavegador, pecaDaFala, soltarVisao } from './visao.js?v=105';
+import { analisarComQwen, responderNavegador, temWebGPU, soltarQwen } from './qwen.js?v=105';
+import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=105';
 import * as el from './eleven.js?v=86';
 import * as gem from './gemini.js?v=86';
 import * as vox from './voxcpm.js?v=103';
 import { promptRoteiros, lerRoteiros } from './roteiros.js?v=86';
 import { separarRoteiros, lerArquivoDeRoteiro, ARQ_ROT, COMO } from './separar.js?v=103';
-import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=104';
+import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=105';
 import * as PR from './presets.js?v=86';
 import { valorPorMenos } from './mov.js?v=103';
-import { Preview } from './preview.js?v=104';
-import { renderTimeline, setPlayhead } from './timeline.js?v=104';
+import { Preview } from './preview.js?v=105';
+import { renderTimeline, setPlayhead } from './timeline.js?v=105';
 import { makeZip, emPartes } from './zip.js?v=86';
-import { montarProjeto } from './ponte.js?v=104';
+import { montarProjeto } from './ponte.js?v=105';
 import * as VM from './variacoes.js?v=93';
 
 const $ = (id) => document.getElementById(id);
@@ -1419,13 +1420,13 @@ async function alignNow() {
         const usarRoteiro = S.narrGerada && rot;
         let texto = usarRoteiro ? rot : S.transcript; $('trocasNote').hidden = true; let viaClaude = false;
         if (aiOk && $('revisar').checked) {
-          status('stAlign', usarRoteiro ? 'O Claude está dividindo a legenda…' : 'O Claude está revisando e dividindo a legenda…'); prog('pAlign', 0.96);
+          status('stAlign', `${quemIA()} está ${usarRoteiro ? '' : 'revisando e '}dividindo a legenda…`); prog('pAlign', 0.96);
           try {
             const r = await legendaComClaude(texto, { produto: prodIA(), publico: S.publico, revisar: !usarRoteiro });
             if (r.ok) {
               $('blocos').value = r.blocos.join('\n'); viaClaude = true; S.transcriptFix = !usarRoteiro;
               const n = r.trocas.length; $('trocasNote').hidden = !n;
-              $('trocasNote').textContent = n ? `O Claude corrigiu ${n} trecho${n > 1 ? 's' : ''} que o reconhecimento ouviu errado: ${r.trocas.slice(0, 12).map(([a, b]) => `"${a}" → "${b}"`).join(', ')}${n > 12 ? '…' : ''}.` : '';
+              $('trocasNote').textContent = n ? `${quemIA()} corrigiu ${n} trecho${n > 1 ? 's' : ''} que o reconhecimento ouviu errado: ${r.trocas.slice(0, 12).map(([a, b]) => `"${a}" → "${b}"`).join(', ')}${n > 12 ? '…' : ''}.` : '';
             }
           } catch (e) {
             if (ehSemCreditos(e)) { marcarSemCreditos(e); toast('O Claude está sem créditos de API: fiz a legenda sem ele. Em "Testar o Claude" está como resolver.', 'warn'); }
@@ -1575,6 +1576,7 @@ async function analyzeNow() {
         const f = queue.shift(); const old = keep.get(f.name + f.size);
         if (old) { out.push(old); done++; continue; }
         try {
+          if (vez.estado().dono === 'transcrição') status('stVid', 'A voz está sendo transcrita. Os takes começam a ser separados logo em seguida: um trabalho pesado por vez, para não travar o computador.');
           const a = await analyzeVideo(f, fr => { prog('pVid', (done + fr) / total); status('stVid', `Separando os takes de ${f.name} (${done + 1} de ${total})…`); });
           const { textosP, ...info } = a; const nv = { ...info, file: f, crop: info.overlay ? info.overlay.crop : 'C' };
           out.push(nv); if (textosP) esperarTextos(nv, textosP); // "Não mexer": nada a procurar
@@ -1705,7 +1707,7 @@ async function descreverAgora() {
     if (motor() === 'logica' || (!motor() && !comClaude())) break;
     // v92: a IA local (Ollama) só descreve os takes depois que a transcrição termina: as duas juntas na placa de vídeo
     // passam da memória de um Mac de 16 GB e ele trava
-    if (motor() === 'pc') lido = await leituraRapida(); // leve: roda junto com a transcrição
+    if (motor() === 'pc') lido = await leituraRapida(); // na fila das tarefas pesadas (js/vez.js): espera a transcrição acabar
     if (modoIA() === 'local' && alignBusy) {
       status('stVid', `${lido ? 'Takes lidos' : 'Takes separados'}. A IA do computador confere ${lido ? 'os que disputam lugar no vídeo' : 'cada um'} assim que a transcrição terminar (as duas juntas pesam demais)…`);
       await alignBusy.catch(() => {});
@@ -1950,6 +1952,7 @@ async function visaoNow({ base = false } = {}) { // base = a primeira passada da
   $('btnTag').disabled = true; prog('pVid', 0.02); stepState('s3', 'work');
   visaoBusy = (async () => {
     try {
+      if (alignBusy) { status('stVid', 'Takes separados. Começo a olhar cada um assim que a transcrição terminar…'); await alignBusy.catch(() => {}); } // v105: a transcrição e a leitura dos takes nunca abertas juntas
       // v96: a peça é lida da fala no FIM da análise: a transcrição costuma terminar depois que ela começa, e a calça
       // era analisada como "shorts" (o padrão). Sem transcrição em andamento, vale o que já existe
       const peca = async () => { for (let i = 0; i < 360 && !falaTexto() && (alignBusy || preT); i++) await new Promise(ok => setTimeout(ok, 500)); produtoAtual(); S.peca = pecaDaFala(`${prodIA()} ${falaTexto() || $('roteiro').value}`); return S.peca; };
@@ -4777,11 +4780,15 @@ try { new PerformanceObserver(l => { for (const e of l.getEntries()) if (e.durat
   setInterval(() => { const t = performance.now(), d = t - ult - 1000; const v = document.visibilityState === 'visible'; if (d >= 3000 && v && vis) registrarTravada(d, 'relógio'); ult = t; vis = v; }, 1000);
 }
 function travUi() {
-  const L = travadas(); $('travBox').hidden = !L.length; if (!L.length) return;
+  const L = travadas(); $('modoLeve').checked = vez.modoLeve();
+  if (vez.caiuEm) { $('caiuTxt').hidden = false; $('caiuTxt').textContent = `Da última vez, o computador ou o navegador parou durante: ${vez.caiuEm.etapa} (${new Date(vez.caiuEm.quando).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })}).`; }
+  $('travLinha').hidden = !L.length && !vez.caiuEm; if (!L.length) { $('travTxt').textContent = ''; return; }
   const pior = L.reduce((a, x) => x.s > a.s ? x : a, L[0]);
   $('travTxt').textContent = `${L.length} parada${L.length > 1 ? 's' : ''} registrada${L.length > 1 ? 's' : ''} neste navegador; a maior foi de ${num(pior.s, 1)} s (${pior.fase}). Copie o registro e me mande para eu corrigir.`;
 }
-$('travCopiar').addEventListener('click', async () => { const txt = JSON.stringify({ versao: 'v78', navegador: navigator.userAgent, nucleos: navigator.hardwareConcurrency, memoria: navigator.deviceMemory, paradas: travadas() }, null, 1); try { await navigator.clipboard.writeText(txt); toast('Registro copiado.', 'ok'); } catch { toast('Não consegui copiar: selecione o texto e copie.', 'err'); } });
+$('travCopiar').addEventListener('click', async () => { const txt = JSON.stringify({ versao: 'v105', navegador: navigator.userAgent, nucleos: navigator.hardwareConcurrency, memoria: navigator.deviceMemory, paradas: travadas(), queda: vez.caiuEm, caixaPreta: vez.caixaPreta() }, null, 1); try { await navigator.clipboard.writeText(txt); toast('Registro copiado.', 'ok'); } catch { toast('Não consegui copiar: selecione o texto e copie.', 'err'); } });
+$('modoLeve').addEventListener('change', () => { vez.definirModoLeve($('modoLeve').checked); toast($('modoLeve').checked ? 'Modo leve ligado: mesmo resultado, com mais pausas entre uma conta e outra.' : 'Modo leve desligado.', 'ok'); });
+if (vez.caiuEm) setTimeout(() => toast(`Da última vez o computador parou durante: ${vez.caiuEm.etapa}. Liguei o modo leve: mesmo resultado, com mais pausas. O que já foi lido não é lido de novo.`, 'warn'), 1500);
 $('travLimpar').addEventListener('click', () => { try { localStorage.removeItem(TRAV_K); } catch {} travUi(); });
 new MutationObserver(() => { if ($('dlgAtalhos').open) travUi(); }).observe($('dlgAtalhos'), { attributes: true, attributeFilter: ['open'] });
 
