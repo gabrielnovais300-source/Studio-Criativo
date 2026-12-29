@@ -1,7 +1,7 @@
 {
   "name": "estudio-de-criativos",
   "productName": "Estúdio de Criativos",
-  "version": "1.4.4",
+  "version": "1.4.5",
   "description": "Estúdio de Criativos para Mac: o estúdio numa janela própria, com a IA local (Ollama + Qwen3-VL) para analisar os takes e o VoxCPM rodando no seu Mac para clonar a voz.",
   "main": "main.js",
   "license": "UNLICENSED",
@@ -27,6 +27,7 @@
       "preload.js",
       "menu.js",
       "ia.js",
+      "queda.js",
       "voxcpm_server.py",
       "instalar_voxcpm.sh",
       "icon.png"

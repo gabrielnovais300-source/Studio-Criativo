@@ -5,8 +5,10 @@ const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
+const os = require('os');
 const montarMenu = require('./menu.js');
 const { criarIA } = require('./ia.js');
+const { criarRegistro, criarFreio } = require('./queda.js');
 
 const SITE = process.env.ESTUDIO_URL || 'https://studio-criativo-zeta.vercel.app/app';
 
@@ -46,6 +48,16 @@ function janela() {
   // página ocupada demais por um instante (vídeo grande): espera em silêncio, sem a janela "a página não responde"
   win.on('unresponsive', () => { console.warn('o estúdio está ocupado; esperando'); });
   win.webContents.on('did-finish-load', () => { win.webContents.insertCSS(CSS_APP).catch(() => {}); });
+  // 1.4.5: a página caiu (falta de memória, por exemplo): antes a janela ficava em branco. Agora abre de novo sozinha, e o estúdio
+  // avisa que parou no meio e liga o "Modo leve"
+  win.webContents.on('render-process-gone', async (_e, d) => {
+    if (!d || d.reason === 'clean-exit') return;
+    registro.anotar(`!!! a página caiu (${d.reason}, código ${d.exitCode})`); registro.parar(true); soltarIA();
+    const abrir = () => { if (win && !win.isDestroyed()) win.loadURL(SITE); };
+    if (freio.podeAbrir()) { setTimeout(abrir, 1500); return; }
+    const r = await dialog.showMessageBox({ type: 'warning', buttons: ['Abrir de novo', 'Ver o registro'], defaultId: 0, message: 'O estúdio parou de novo.', detail: 'Feche os outros programas pesados e ligue o "Modo leve" em Como usar, no estúdio. O registro mostra quanta memória cada parte usava.' }).catch(() => ({ response: 0 }));
+    if (r.response === 1) abrirRegistroMemoria(); abrir();
+  });
   win.loadURL(SITE);
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
   win.on('closed', () => { win = null; });
@@ -56,6 +68,7 @@ let bloqueio = null;
 ipcMain.on('ocupado', (_e, v) => {
   if (v && bloqueio == null) bloqueio = powerSaveBlocker.start('prevent-app-suspension');
   else if (!v && bloqueio != null) { try { powerSaveBlocker.stop(bloqueio); } catch {} bloqueio = null; }
+  if (v) registro.comecar(); else registro.parar();
 });
 function abrirSite() { if (win) win.loadURL(SITE); }
 function abrirLocal() { if (win && fs.existsSync(LOCAL)) win.loadFile(LOCAL); else dialog.showMessageBox({ message: 'A versão local não está nesta cópia do app. Use o site.' }); }
@@ -95,6 +108,18 @@ const ia = criarIA({
   bin: path.join(process.resourcesPath || __dirname, 'ollama', 'ollama'), dados: path.join(app.getPath('userData'), 'ia-local'), origens: ORIGENS,
   avisar: (st) => { atualizarMenu(); if (win && !win.isDestroyed()) win.webContents.send('ollama-estado', st); },
 });
+// ---- 1.4.5: registro de memória (menu › Abrir o registro de memória) ----
+const ARQ_MEM = () => path.join(app.getPath('userData'), 'memoria.log'), freio = criarFreio();
+async function medirMemoria() {
+  const mb = {}; for (const m of app.getAppMetrics()) { const k = m.type === 'Tab' ? 'página' : m.type === 'GPU' ? 'placa de vídeo' : m.type === 'Browser' ? 'app' : 'outros'; mb[k] = (mb[k] || 0) + ((m.memory && m.memory.workingSetSize) || 0) / 1024; }
+  let il = 'parada'; const p = ia.estado().fase === 'pronto' ? await ia.pedirDaPagina('/api/ps', null, 2500) : null;
+  if (p && p.ok && p.json && (p.json.models || []).length) il = p.json.models.map(x => `${x.name || x.model} ${Math.round((+x.size || 0) / 1048576)} MB`).join(' + ');
+  return Object.entries(mb).map(([k, v]) => `${k} ${Math.round(v)} MB`).join(' | ') + ` | IA local ${il} | Mac ${Math.round(os.totalmem() / 1073741824)} GB`;
+}
+const registro = criarRegistro({ get arquivo() { return ARQ_MEM(); }, medir: medirMemoria });
+function abrirRegistroMemoria() { const f = ARQ_MEM(); if (fs.existsSync(f)) shell.openPath(f); else dialog.showMessageBox({ message: 'Ainda não há registro de memória.', detail: 'Ele começa quando o estúdio transcreve, analisa ou gera vídeos.' }); }
+function soltarIA() { const m = ia.estado().modelo; if (m && ia.estado().fase === 'pronto') ia.pedirDaPagina('/api/generate', { model: m, keep_alive: 0 }, 15000).catch(() => {}); } // a página caiu: a IA sai da memória
+app.on('child-process-gone', (_e, d) => { if (d && d.reason !== 'clean-exit') registro.anotar(`!!! ${d.type === 'GPU' ? 'a placa de vídeo' : d.type} parou (${d.reason})`); });
 // ---- músicas que vêm dentro do app (Resources/musicas/Masculino e Feminino): o estúdio guarda na biblioteca dele na 1ª vez ----
 const PASTA_MUS = path.join(process.resourcesPath || __dirname, 'musicas');
 function listarMusicas() {
@@ -126,7 +151,7 @@ async function apagarModelosIA() {
   const x = await ia.apagarOutros().catch(() => ({ apagados: [], gb: 0 }));
   dialog.showMessageBox({ message: x.apagados.length ? `Apaguei ${x.apagados.join(', ')} (${x.gb.toFixed(1)} GB liberados).` : 'Não havia outro modelo para apagar.' });
 }
-function atualizarMenu() { montarMenu({ recarregar, abrirSite, abrirLocal, estadoVox: () => voxEstado, ligarVox, estadoIA: () => ia.estado().msg, ligarIA, abrirRegistroIA, tamanhoIA: () => ia.tamanho(), escolherTamanhoIA, apagarModelosIA, desligarVox }); }
+function atualizarMenu() { montarMenu({ abrirRegistroMemoria, recarregar, abrirSite, abrirLocal, estadoVox: () => voxEstado, ligarVox, estadoIA: () => ia.estado().msg, ligarIA, abrirRegistroIA, tamanhoIA: () => ia.tamanho(), escolherTamanhoIA, apagarModelosIA, desligarVox }); }
 
 // o que o estúdio baixa (o .zip com todos os criativos, vídeos soltos) vai direto para a pasta Downloads, sem a janela
 // "Salvar como" — a leva inteira sai sozinha, mesmo com ninguém na frente do Mac. Nome repetido ganha (2), (3)…
@@ -159,4 +184,4 @@ app.whenReady().then(async () => {
 });
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 app.on('activate', () => { if (app.isReady() && !win) janela(); });
-app.on('before-quit', () => { if (vox) { try { vox.kill(); } catch {} } ia.parar(); });
+app.on('before-quit', () => { registro.parar(); if (vox) { try { vox.kill(); } catch {} } ia.parar(); });

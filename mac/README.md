@@ -22,6 +22,11 @@ Para gerar o app a partir do código (precisa do Node.js LTS): `cd mac && npm in
 (`npm run ollama` baixa o Ollama para Mac e deixa só a parte do Apple Silicon em `vendor/ollama`)
 (sai em `dist/`; no Mac, `npm run dist` gera o .dmg). Para testar sem gerar: `npm start`.
 
+## Versão 1.4.5
+
+- Se a página cair por falta de memória, o app abre de novo sozinho e tira a IA local da memória (antes a janela ficava em branco). Três quedas em 10 minutos: ele pergunta antes.
+- Registro de memória (menu › Abrir o registro de memória): enquanto o estúdio trabalha, anota a cada 5 s quanto a página, a placa de vídeo e a IA local usam. Só números, só neste Mac.
+
 ## Versão 1.4.4
 
 - As músicas do masculino e do feminino podem vir dentro do app (`mac/musicas/Masculino` e `mac/musicas/Feminino`, fora do repositório). O estúdio guarda na biblioteca dele na 1ª vez que abre.
