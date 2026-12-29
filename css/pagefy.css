@@ -7,6 +7,20 @@ html:root .pgm>* svg{flex:none;display:block;width:17px;height:17px;fill:none;st
 html:root .pgm>*:hover{background:var(--px-s3);color:var(--px-ink)}
 html:root .pgm>*[aria-current]{background:var(--px-acc);color:#fff;box-shadow:0 4px 14px -6px rgba(51,102,240,.8)}
 html:root .pgm>*:focus-visible{outline:2px solid var(--px-acc-tx);outline-offset:2px}
+/* número da etapa no lugar do ícone; o traço separa o que é opcional */
+html:root .pgm .pgm-n{flex:none;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--px-s3);color:var(--px-ink);font:700 12px/1 var(--px-ff);font-variant-numeric:tabular-nums}
+html:root .pgm .pgm-n+svg{display:none}
+html:root .pgm>*[aria-current] .pgm-n{background:rgba(255,255,255,.22);color:#fff}
+@media (min-width:900px){html:root .pgm>.pgm-op{position:relative;margin-left:12px}html:root .pgm>.pgm-op::before{content:"";position:absolute;left:-8px;top:9px;bottom:9px;width:1px;background:var(--px-line2)}}
+/* público: Feminino ou Masculino, dentro de cada tela */
+html:root .pgm-pub{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0;padding:0;border:0}
+html:root .pgm-pub>span{color:var(--px-mute);font:600 14px/1.4 var(--px-ff)}
+html:root .pgm-pub>div{display:inline-flex;gap:3px;padding:4px;border:1px solid var(--px-line);border-radius:999px;background:var(--px-s2)}
+html:root .pgm-pub button{min-height:38px;margin:0;padding:8px 16px;border:0;border-radius:999px;background:none;box-shadow:none;color:var(--px-mute);font:600 14px/1.2 var(--px-ff-d);cursor:pointer;transition:background .2s var(--px-ease),color .2s var(--px-ease)}
+html:root .pgm-pub button:hover{color:var(--px-ink)}
+html:root .pgm-pub button[aria-pressed=true]{background:var(--px-acc);color:#fff;box-shadow:0 4px 14px -6px rgba(51,102,240,.8)}
+html:root .pgm-pub button:focus-visible{outline:2px solid var(--px-acc-tx);outline-offset:2px}
+@media (max-width:399px){html:root .pgm-pub button{padding:8px 12px;font-size:13.5px}}
 /* marca e botão de tema iguais em todas */
 html:root .pgm-marca{display:flex;flex:none;align-items:center;gap:10px;height:44px;margin:0;padding:4px 10px 4px 4px;border-radius:9999px;color:var(--px-ink);font:800 16px/1.5 var(--px-ff);letter-spacing:-.01em;text-decoration:none;white-space:nowrap}
 html:root .pgm-marca:hover{background:var(--px-s2)}
@@ -16,10 +30,10 @@ html:root .pgm-marca>i svg path{fill:#fff;stroke:none}
 html:root .pgm-tema{flex:none;display:grid;place-items:center;width:44px;height:44px;min-height:44px;margin:0;padding:0;border:1px solid var(--px-line);border-radius:999px;background:var(--px-s1);color:var(--px-ink);cursor:pointer}
 html:root .pgm-tema:hover{background:var(--px-s2);border-color:var(--px-line2)}
 html:root .pgm-tema svg{display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-@media (min-width:900px) and (max-width:1419px){html:root .pgm>* svg{display:none}html:root .pgm>*{padding:0 11px;font-size:13.5px}}
+@media (min-width:900px) and (max-width:1419px){html:root .pgm>*>svg{display:none}html:root .pgm>*{padding:0 11px;font-size:13.5px}}
 @media (min-width:900px) and (max-width:1079px){html:root .pgm-marca{padding-right:4px}html:root .pgm-marca>span{display:none}html:root .pgm>*{padding:0 9px;font-size:13px}}
 @media (max-width:899px){
-  html:root .pgm{order:5;flex:1 0 100%;display:grid;grid-template-columns:repeat(6,auto);gap:2px;margin:0;padding:4px;border-radius:20px}
+  html:root .pgm{order:5;flex:1 0 100%;display:grid;grid-template-columns:repeat(5,auto);gap:2px;margin:0;padding:4px;border-radius:20px}
   html:root .pgm>*{flex-direction:column;gap:4px;height:50px;padding:0 2px;border-radius:16px;font:600 11px/1 var(--px-ff);letter-spacing:-.015em}
   html:root .pgm>* svg{width:19px;height:19px}
   html:root .pgm>*[aria-current]{color:#fff}
