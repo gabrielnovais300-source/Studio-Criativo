@@ -18,6 +18,7 @@
   if (m) {
     try {
       const o = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0))));
+      if (o.auto === true) try { sessionStorage.setItem('pagefy-auto', '1'); } catch {}
       const L = lista_produtos(o); if (L.length) { por(K_TODOS, L); por(K, L[0]); } else { try { localStorage.removeItem(K_TODOS); localStorage.removeItem(K); } catch {} }
       if (o.tema === 'claro' || o.tema === 'escuro') por('estudio-tema', o.tema === 'claro' ? 'light' : 'dark');
     } catch {}
@@ -74,6 +75,9 @@
       } catch (e) { dizer('Não consegui usar os roteiros: ' + (e.message || e)); usar.disabled = false; }
     };
     $('main').prepend(cx); if (scrollY < 400) scrollTo(0, 0);
+    // aberto pelo piloto do Copy Studio: com o estúdio sem roteiro nenhum, eles entram sozinhos, todos
+    let auto = false; try { auto = sessionStorage.getItem('pagefy-auto') === '1'; sessionStorage.removeItem('pagefy-auto'); } catch {}
+    if (auto && n && !todos().replace(/\u0000/g, '').trim()) { qtd.value = String(n); usar.click(); }
   }
   const todos = () => [$('roteiro').value, ...[...document.querySelectorAll('#rotExtras textarea')].map(t => t.value)].join('\u0000');
   const ate = async (f, ms) => { for (const t = Date.now(); Date.now() - t < ms;) { if (f()) return true; await new Promise(r => setTimeout(r, 150)); } return false; };
