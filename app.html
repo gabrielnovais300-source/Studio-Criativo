@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="icones/icone-192.png">
 <link rel="stylesheet" href="css/app.css?v=101">
 <link rel="stylesheet" href="css/hud.css?v=93">
-<link rel="stylesheet" href="css/casa.css?v=86">
+<link rel="stylesheet" href="css/casa.css?v=103">
 <link rel="stylesheet" href="css/v77.css?v=86">
 <link rel="stylesheet" href="css/pulso.css?v=87">
 <link rel="stylesheet" href="css/passos.css?v=99">
@@ -252,7 +252,7 @@
       <p class="xs mute m0 mt6">Pode soltar o áudio e os vídeos juntos em qualquer uma das caixas: cada arquivo vai para o lugar certo.</p>
       <div class="row mt8"><button class="btn pri big" id="btnTudoUp" type="button">Gerar os criativos</button><span class="mute sm">Um clique: legenda, takes, revisão do Claude, vídeo e o .zip. Com vários áudios, um criativo por áudio.</span></div>
       <label class="opt-sil" for="tratarVoz"><input type="checkbox" id="tratarVoz" checked><span><b>Tratar a voz</b> <span class="mute">· automático</span><small>Tira ruído e sopro e deixa o volume igual em todas as vozes.</small></span></label>
-      <div class="opt-sil"><input type="checkbox" id="tirarPausas" checked hidden><span><b>Sem silêncios, sempre</b><small>Todo áudio perde as pausas sozinho: enviado, importado ou voz gerada, agora e nas próximas levas.</small></span></div>
+      <div class="opt-sil"><input type="checkbox" id="tirarPausas" checked hidden><span><b>Fala no ritmo das referências, sempre</b><small>Quase nenhum silêncio entre uma frase e outra, e a fala lenta acelera até o ritmo dos criativos de referência, sem mudar o tom. Acontece sozinho, logo depois da transcrição.</small></span></div>
       <div class="brinde" id="brindeBox">
         <div class="brinde-t"><b>Este produto tem brinde?</b><div class="seg sm" id="temBrinde" role="group" aria-label="Este produto tem brinde?"><button data-v="nao" aria-pressed="true">Não</button><button data-v="sim" aria-pressed="false">Sim</button></div><span class="mute sm" id="brindeResumo">Sem brinde: todos os takes são do produto.</span></div>
         <div id="brindeSim" hidden>
@@ -297,11 +297,15 @@
         <div class="status" id="stRot" role="status"></div>
         <div id="rtLista" class="rt-lista"></div>
       </details>
-      <label for="roteiro" class="t0">Roteiro 1 (o texto exato que a voz vai falar)</label>
-      <textarea id="roteiro" aria-describedby="rotStats" placeholder="Mulher! Você vai arrasar com esse kit de compre 3 e leve 6 shorts por apenas noventa e quatro e noventa! … Clique em Saiba Mais e garanta os seus!"></textarea>
+      <div class="rot-cola" id="rotCola">
+      <div class="rot-topo"><label for="roteiro" class="t0">Roteiro 1 <span class="mute">(ou cole todos de uma vez)</span></label><button class="btn sm" type="button" id="btnRotArq">Abrir Word ou TXT</button><input type="file" id="rotArq" accept=".txt,.md,.csv,.tsv,.json,.rtf,.docx,text/plain" multiple hidden></div>
+      <textarea id="roteiro" aria-describedby="rotDica rotStats" placeholder="ROTEIRO 1&#10;Mulher! Você vai arrasar com esse kit de compre 3 e leve 6 shorts por apenas noventa e quatro e noventa! … Clique em Saiba Mais!&#10;&#10;ROTEIRO 2&#10;Amiga, olha só essa novidade! … Clique em Saiba Mais!"></textarea>
+      <div class="rot-aviso" id="stColar" role="status" hidden><span></span><button class="btn sm" type="button" id="btnRotDesfaz" hidden>Desfazer</button></div>
+      <p class="mute sm rot-dica" id="rotDica">Pode colar quantos quiser: cada um vai para a sua caixa. Separo por título (ROTEIRO 1, Copy 2), por número, por linha de traços ou por linha em branco.</p>
+      </div>
       <div class="stats" id="rotStats" aria-live="polite"></div>
       <div id="rotExtras" class="rot-extras"></div>
-      <div class="row mt8"><button class="btn" type="button" id="btnMaisRot">+ Adicionar roteiro (outro criativo)</button><button class="btn" type="button" id="btnDistVozes">Uma voz diferente por roteiro</button><span class="mute sm" id="vozesNota" hidden></span><span class="mute sm">Cada roteiro vira um criativo com a própria voz: todas são geradas de uma vez.</span></div>
+      <div class="row mt8"><button class="btn" type="button" id="btnMaisRot">+ Adicionar roteiro (outro criativo)</button><button class="btn" type="button" id="btnDistVozes">Uma voz diferente por roteiro</button><button class="btn" type="button" id="btnRotLimpa" hidden>Tirar todos</button><span class="mute sm" id="vozesNota" hidden></span><span class="mute sm">Cada roteiro vira um criativo com a própria voz: todas são geradas de uma vez.</span></div>
       <div id="genGemini">
         <div class="voz-sexo" hidden><span id="lblSexo" class="t0">Mostrar vozes</span><div class="seg" id="gSexo" role="group" aria-labelledby="lblSexo"><button type="button" data-v="F" aria-pressed="true">Femininas</button><button type="button" data-v="M" aria-pressed="false">Masculinas</button><button type="button" data-v="T" aria-pressed="false">Todas</button></div></div>
         <div class="row mt4"><div class="f2"><label for="gVoz" class="t0">Voz do roteiro 1</label><select id="gVoz"></select></div><div class="f1"><label for="gModelo">Modelo</label><select id="gModelo"></select></div></div>
@@ -749,13 +753,16 @@
     <div class="card"><h3>Ritmo da voz</h3>
       <label class="inl" hidden><input type="checkbox" id="compactar"> Cortar pausas longas (narração mais corrida)</label>
       <div class="row" hidden><div class="f1"><label for="pausaMin">Pausa mínima (ms)</label><input type="number" id="pausaMin" value="120" min="80" max="1000" step="10"></div><div class="f1"><label for="respiro">Respiro (ms)</label><input type="number" id="respiro" value="60" min="0" max="400" step="10"></div></div>
+      <label id="lblRitmoFala">Ritmo da fala</label>
+      <div class="seg" id="ritmoFala" role="group" aria-labelledby="lblRitmoFala"><button type="button" data-v="ref" aria-pressed="true">Das referências</button><button type="button" data-v="gravado" aria-pressed="false">Original</button></div>
+      <p class="note">Nas referências a pessoa fala de 6 a 7 sílabas por segundo e quase não para entre as frases. O programa mede a sua narração e chega nesse ritmo sem mudar o tom. Quem já fala rápido não é acelerado.</p>
       <label for="atropeloFr">Atropelamento entre as frases: <b id="atropeloVal">60 ms</b></label>
       <input type="range" id="atropeloFr" min="0" max="150" step="10" value="60">
-      <p class="note">Com “Tirar todos os silêncios” ligado: a pausa entre uma frase e outra sai inteira e a frase seguinte entra este tanto por cima do fim da anterior (a anterior some suave, para a 1ª sílaba da seguinte não sumir). 0 = encostadas, sem sobrepor.</p>
+      <p class="note">No fim de cada frase, a pausa sai inteira e a frase seguinte entra este tanto por cima do fim da anterior (a anterior some suave, para a 1ª sílaba da seguinte não sumir). 0 = encostadas, sem sobrepor.</p>
       <label for="velocidade">Velocidade: <b id="velVal">1,00×</b> <span class="mute">(sem mudar o tom)</span></label>
       <input type="range" id="velocidade" min="0.85" max="1.45" step="0.01" value="1">
       <div class="row mt8"><button class="btn sm" id="btnReprocess" disabled>Aplicar</button></div>
-      <p class="note">Sem ajuste, o áudio entra exatamente como você enviou.</p>
+      <p class="note">Em 1,00× vale o ritmo escolhido acima. Aumente para ficar mais rápido que as referências.</p>
     </div>
   </div>
   <div class="ipane" data-for="s2" hidden>
@@ -823,6 +830,6 @@
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="anuncio" class="sr" aria-live="polite"></div>
 <script src="js/web.js?v=99"></script>
-<script type="module" src="js/main.js?v=101"></script>
+<script type="module" src="js/main.js?v=103"></script>
 </body>
 </html>
