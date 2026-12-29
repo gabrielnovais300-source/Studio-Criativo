@@ -7,7 +7,7 @@ const naoDa = (m) => { const e = new Error(m); e.naoSuporta = true; return e; };
 const abertos = new WeakMap(); // arquivo → Promise com o índice dos quadros (null = este vídeo vai pelo jeito antigo)
 
 // só o cabeçalho (ftyp + moov): o arquivo inteiro nunca entra na memória
-async function cabecalho(file) {
+export async function cabecalho(file) {
   let p = 0, ftyp = null, moov = null;
   for (let i = 0; i < 200 && p + 8 <= file.size && !(ftyp && moov); i++) {
     const h = new DataView(await file.slice(p, Math.min(file.size, p + 16)).arrayBuffer());

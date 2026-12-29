@@ -80,29 +80,34 @@ function assinatura(h, k, L, D, razao) { // h: [n, L, D]; razao = largura/altura
 const mini = new OffscreenCanvas(18, 32), gm = mini.getContext('2d', { willReadFrequently: true, alpha: false });
 const reduzir = (b) => { gm.imageSmoothingQuality = 'medium'; gm.drawImage(b, 0, 0, 18, 32); const d = gm.getImageData(0, 0, 18, 32).data, g = new Uint8Array(576); for (let i = 0; i < 576; i++) g[i] = (d[i * 4] * 77 + d[i * 4 + 1] * 150 + d[i * 4 + 2] * 29) >> 8; return g; };
 const igualzinho = (a, b) => { let s = 0; for (let i = 0; i < 576; i++) { const d = Math.abs(a[i] - b[i]); if (d > 26) return false; s += d; } return s / 576 < 2.6; };
-let vezModelo = Promise.resolve(); // o modelo roda um lote por vez; preparar o próximo não espera
-async function lote({ quadros: todos, modelo, host }) {
-  const { model } = await load(modelo, host), bmpsT = await Promise.all(todos.map(async q => createImageBitmap(q.blob || await (await fetch(q.url)).blob())));
+// v105: em duas partes. "preparar" (recortar e encolher, no processador) não ocupa a placa; "rodar" espera a vez dela (js/vez.js). A placa
+// recebe sempre a mesma porção, 1 quadro (3 recortes) por vez, com um respiro entre uma e outra: na v104 iam até 8 quadros juntos, de
+// tamanhos diferentes a cada take, e ela guardava memória para cada tamanho (medido: 2,5 GB no pico; assim, 0,7 GB)
+const prontos = new Map(), dormir = (ms) => new Promise(r => setTimeout(r, ms));
+async function preparar({ quadros: todos, modelo, host }) {
+  await load(modelo, host); const bmpsT = await Promise.all(todos.map(async q => createImageBitmap(q.blob || await (await fetch(q.url)).blob())));
   const quadros = [], bmps = [], minis = [], de = todos.map((q, i) => { const m = reduzir(bmpsT[i]), k = minis.findIndex((x, j) => quadros[j].crops.length === q.crops.length && igualzinho(x, m)); if (k >= 0) { if (q.sig) quadros[k] = { ...quadros[k], sig: true }; bmpsT[i].close && bmpsT[i].close(); return k; } quadros.push(q); bmps.push(bmpsT[i]); minis.push(m); return quadros.length - 1; });
   const nC = quadros.reduce((s, q) => s + q.crops.length, 0), N = 3 * T * T, dados = new Float32Array(nC * N), razao = []; let o = 0;
   quadros.forEach((q, i) => { const b = bmps[i]; razao.push(b.width / b.height); for (const c of q.crops) { noTamanho(b, c, dados, o); o += N; } b.close && b.close(); });
-  const rodar = async () => {
-    const vecs = [], sigs = []; let ini = 0, qi = 0, ci = 0; const LOTE = 24;
-    while (ini < nC) { const n = Math.min(LOTE, nC - ini), out = await model({ pixel_values: new Tensor('float32', dados.subarray(ini * N, (ini + n) * N), [n, 3, T, T]) }), t = out.pooler_output || out.image_embeds, D = t.dims[t.dims.length - 1], h = out.last_hidden_state;
+  return { quadros, de, nC, N, dados, razao };
+}
+async function rodar({ quadros, de, nC, N, dados, razao }, { porcao = 3, respiro = 0.15 }) {
+    const { model } = M, vecs = [], sigs = []; let ini = 0, qi = 0, ci = 0;
+    while (ini < nC) { const t0 = performance.now(), n = Math.min(porcao, nC - ini), out = await model({ pixel_values: new Tensor('float32', dados.subarray(ini * N, (ini + n) * N), [n, 3, T, T]) }), t = out.pooler_output || out.image_embeds, D = t.dims[t.dims.length - 1], h = out.last_hidden_state;
       for (let k = 0; k < n; k++) { const f = new Float32Array(D); let m = 0; for (let i = 0; i < D; i++) { const v = t.data[k * D + i]; m += v * v; } m = Math.sqrt(m) || 1; for (let i = 0; i < D; i++) f[i] = t.data[k * D + i] / m; vecs.push(f);
         if (ci === 0) sigs.push(quadros[qi].sig && h ? assinatura(h.data, k, h.dims[1], h.dims[2], razao[qi]) : null); if (++ci === quadros[qi].crops.length) { ci = 0; qi++; } }
       for (const x of Object.values(out)) try { x.dispose && x.dispose(); } catch {}
-      ini += n; }
+      ini += n; if (respiro) await dormir(Math.min(400, Math.max(6, (performance.now() - t0) * respiro))); }
     let v = 0; const R = quadros.map((q, i) => ({ vecs: vecs.slice(v, v += q.crops.length), sig: sigs[i] })); return de.map(k => R[k]);
-  };
-  const p = vezModelo.then(rodar); vezModelo = p.catch(() => {}); return p;
 }
 
 self.onmessage = async (e) => {
   const { cmd, id } = e.data;
   try {
     if (cmd === 'load') { const m = await load(e.data.modelo, e.data.host, e.data.device); post('loaded', { id, device: m.device }); return; }
-    if (cmd === 'lote') { post('lote', { id, r: await lote(e.data) }); return; }
+    if (cmd === 'preparar') { prontos.set(id, await preparar(e.data)); post('preparado', { id }); return; }
+    if (cmd === 'rodar') { const p = prontos.get(e.data.de); prontos.delete(e.data.de); post('lote', { id, r: await rodar(p, e.data) }); return; }
+    if (cmd === 'largar') { prontos.delete(e.data.de); return; }
     if (cmd === 'embed') {
       const { proc, model } = await load(e.data.modelo, e.data.host);
       const bmp = await createImageBitmap(await (await fetch(e.data.url)).blob());

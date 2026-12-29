@@ -1,7 +1,7 @@
 // Lado da página: conversa com o worker de transcrição.
 import { resample, speechRegions } from './audio.js?v=103';
 import { alignBlocks } from './align.js?v=103';
-import { usandoGpu, revezar } from './vez.js?v=86';
+import { pesado, registrarModelo } from './vez.js?v=105';
 
 let worker = null, seq = 0;
 const pending = new Map();
@@ -39,6 +39,18 @@ const modeloLocal = () => MODELO === 'base' || soBase ? 'base' : 'turbo';
 let ocioso = null;
 function agendarSoltar() { clearTimeout(ocioso); ocioso = setTimeout(() => { if (!pending.size && worker) { try { worker.terminate(); } catch {} worker = null; } }, 30000); }
 export const carregado = () => !!worker; // testes
+// v105: a transcrição de um áudio inteiro é UMA tarefa pesada (js/vez.js): nada mais usa a placa de vídeo enquanto isso, e o modelo sai
+// da memória assim que outra etapa precisar dela (antes ficava mais 30 s, somando com a IA que olha os takes)
+// (medido: o Turbo aberto ocupa ~2,5 GB na página e ~1,6 GB na placa)
+const soltarJa = () => { clearTimeout(ocioso); if (!pending.size && worker) { try { worker.terminate(); } catch {} worker = null; } };
+registrarModelo('whisper', { grande: true, aberto: () => !!worker, emUso: () => pending.size > 0, soltar: soltarJa });
+let baixado = null; // na 1ª vez o modelo ainda vai baixar (~560 MB): isso não ocupa a placa, então não segura a fila
+async function garantirBaixado() {
+  if (baixado || modeloLocal() !== 'turbo' || (MODELO === 'large-v3' && servidorOk())) return;
+  try { const c = await caches.open('estudio-hf-v1'); baixado = (await c.keys()).some(r => /whisper-large-v3-turbo.*decoder_model_merged/.test(r.url)); } catch { baixado = true; }
+  if (!baixado) { await callSeguro({ cmd: 'load' }).catch(() => {}); baixado = true; }
+}
+const naVez = (fn) => async (...a) => { await garantirBaixado(); return pesado('transcrição', () => fn(...a), { modelo: 'whisper', prio: 3, limite: 600000 }); };
 function reiniciarWorker() {
   if (worker) { try { worker.terminate(); } catch {} worker = null; }
   for (const p of pending.values()) p.reject(new Error('reiniciado')); pending.clear();
@@ -65,8 +77,7 @@ async function callSeguro(msg) {
 function call(msg, transfer) {
   if (msg.cmd === 'load' || msg.cmd === 'transcribe' || msg.cmd === 'align') msg = { modelo: modeloLocal(), host: hfHost(), ...msg };
   const vai = () => { clearTimeout(ocioso); const id = ++seq; return new Promise((resolve, reject) => { pending.set(id, { resolve, reject }); getWorker().postMessage({ ...msg, id }, transfer || []); }); };
-  // com o Turbo na placa de vídeo, cada pedaço de áudio espera a vez (sem disputar a placa com a leitura de quadros)
-  return msg.modelo && revezar(msg.modelo) ? usandoGpu(vai) : vai();
+  return vai();
 }
 
 export function onProgress(cb) { progressCb = cb; }
@@ -122,7 +133,7 @@ export function planSegments(a16, sr = 16000, maxLen = 26) {
 }
 
 // samples: Float32 mono em sampleRate qualquer → { text, words: [{word, start, end}] } com tempo absoluto (s)
-export async function transcribe(samples, sampleRate) {
+export const transcribe = naVez(async function (samples, sampleRate) {
   largeFalhou = null;
   const a16 = await resample(samples, sampleRate, 16000);
   const D = a16.length / 16000;
@@ -188,7 +199,7 @@ export async function transcribe(samples, sampleRate) {
   const text = words.map(w => w.word).join(' ').replace(/\s+([-,.!?;:])/g, (m, c) => c === '-' ? '-' : c).replace(/\s+/g, ' ').trim();
   const sobra = voicedGaps(a16, words).reduce((s, [a, b]) => s + b - a, 0);
   return { text, words, partes: segs.length, segs, vozSemTexto: sobra };
-}
+});
 
 // nota de uma recuperação: quanto da voz do buraco ficou coberta, sem laço de repetição nem ritmo impossível
 function qualidadeRecuperacao(ws, g0, g1) {
@@ -241,7 +252,7 @@ function formaFalada(w, manterPontuacao = false) {
 }
 
 let cacheA16 = null;
-export async function encaixar(samples, sampleRate, lines, asrWords, onStep = () => {}) {
+export const encaixar = naVez(async function (samples, sampleRate, lines, asrWords, onStep = () => {}) {
   if (!cacheA16 || cacheA16.src !== samples) cacheA16 = { src: samples, a16: await resample(samples, sampleRate, 16000) };
   const a16 = cacheA16.a16, dur = a16.length / 16000;
   const segs = planSegments(a16, 16000);
@@ -359,4 +370,4 @@ export async function encaixar(samples, sampleRate, lines, asrWords, onStep = ()
   }
   const okFrac = words.filter(w => w.ok).length / words.length;
   return { blocks, words, okFrac, asrFrac: base.cobertura };
-}
+});

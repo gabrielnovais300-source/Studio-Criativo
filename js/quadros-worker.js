@@ -2,6 +2,7 @@
 // dentro deste worker. Não depende de a aba estar visível (tocar o vídeo ou requestVideoFrameCallback
 // param quando a aba fica em segundo plano ou a janela é minimizada) e não pula quadro nenhum.
 import { createFile, DataStream, Endianness } from '../vendor/mp4box.min.mjs';
+import { cabecalho } from './leitor.js?v=105';
 import { SW, SH, THUMB_W, THUMB_H, coverRect, amostra } from './quadro.js?v=86';
 import { Cortes, Fusoes, paraYuv, juntarCortes, CW, CH } from './cortes.js?v=104';
 const OCR_W = 320, OCR_H = 576, OCR_PASSO = 0.5, QUADRO_PASSO = 0.25;
@@ -60,10 +61,27 @@ function inicioMidia(mp4, tr, amostras) {
 
 const paraDataURL = (blob) => new FileReaderSync().readAsDataURL(blob);
 
+// v105: só o índice do vídeo entra na memória; os quadros comprimidos são lidos do disco aos poucos (até 6 MB por vez). Antes o arquivo
+// inteiro ficava na memória duas vezes: um vídeo cru de 300 MB ocupava 600 MB enquanto era separado
+const JANELA = 6e6;
+async function indice(file) {
+  try {
+    const buf = await cabecalho(file), mp4 = createFile(); let info = null; mp4.onReady = (i) => { info = i; }; buf.fileStart = 0; mp4.appendBuffer(buf); mp4.flush();
+    const tr = info && info.videoTracks && info.videoTracks[0], L = tr && mp4.getTrackSamplesInfo(tr.id); if (!L || !L.length || L.some(s => !(s.size > 0) || s.offset + s.size > file.size)) throw new Error('índice incompleto');
+    let a = 0, b = -1, bytes = null; // [a, b] = amostras que estão no pedaço lido
+    const ler = async (i) => {
+      if (i < a || i > b) { let o0 = L[i].offset, o1 = o0 + L[i].size, k = i; while (k + 1 < L.length) { const n0 = Math.min(o0, L[k + 1].offset), n1 = Math.max(o1, L[k + 1].offset + L[k + 1].size); if (n1 - n0 > JANELA) break; o0 = n0; o1 = n1; k++; } bytes = null; bytes = { o: o0, u: new Uint8Array(await file.slice(o0, o1).arrayBuffer()) }; a = i; b = k; }
+      return bytes.u.subarray(L[i].offset - bytes.o, L[i].offset - bytes.o + L[i].size);
+    };
+    return { mp4, info, amostras: L, ler };
+  } catch (e) { // vídeo em fragmentos ou fora do comum: do jeito antigo, com o arquivo inteiro
+    const d = await demux(await file.arrayBuffer()); return { ...d, ler: async (i) => { const s = d.amostras[i], u = s.data; s.data = null; return u; } };
+  }
+}
+
 async function analisar(file, onProg, comOcr = true) {
   if (typeof VideoDecoder === 'undefined' || typeof OffscreenCanvas === 'undefined') throw naoSuporta('Sem WebCodecs');
-  const buf = await file.arrayBuffer();
-  const { mp4, info, amostras } = await demux(buf);
+  const { mp4, info, amostras, ler } = await indice(file);
   const tr = info.videoTracks[0];
   if (!amostras.length) throw naoSuporta('Sem quadros');
   const cfg = { codec: tr.codec, codedWidth: tr.video.width, codedHeight: tr.video.height, description: descricao(mp4, tr.id), optimizeForLatency: false };
@@ -130,11 +148,10 @@ async function analisar(file, onProg, comOcr = true) {
     error: (err) => { erro = erro || err; },
   });
   dec.configure(cfg);
-  for (const s of amostras) {
-    if (erro) break;
-    dec.decode(new EncodedVideoChunk({ type: s.is_sync ? 'key' : 'delta', timestamp: Math.round(1e6 * s.cts / s.timescale), duration: Math.round(1e6 * s.duration / s.timescale), data: s.data }));
-    s.data = null; // libera a memória do quadro comprimido
-    while (dec.decodeQueueSize > 24 && !erro) await new Promise(r => dec.addEventListener('dequeue', r, { once: true }));
+  for (let i = 0; i < amostras.length; i++) {
+    if (erro) break; const s = amostras[i], dados = await ler(i);
+    dec.decode(new EncodedVideoChunk({ type: s.is_sync ? 'key' : 'delta', timestamp: Math.round(1e6 * s.cts / s.timescale), duration: Math.round(1e6 * s.duration / s.timescale), data: dados }));
+    while (dec.decodeQueueSize > 12 && !erro) await new Promise(r => dec.addEventListener('dequeue', r, { once: true }));
   }
   if (!erro) await dec.flush().catch(err => { erro = erro || err; });
   try { dec.close(); } catch {}

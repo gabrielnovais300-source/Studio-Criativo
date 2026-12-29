@@ -7,7 +7,7 @@
 //  4. confere: passa o detector no resultado e, se ainda ler alguma coisa, apaga a faixa inteira.
 // Devolve só o pedacinho mudado de cada quadro ("remendo"). O vídeo original não é tocado.
 import { AutoModel, Tensor, env } from '../vendor/transformers.min.js';
-import { fonteRapida, abrirTake } from './leitor.js?v=97';
+import { fonteRapida, abrirTake } from './leitor.js?v=105';
 import { apagar, crescer, mover, piramide } from './apagar.js?v=101';
 import { frases, mascara, restoDaEscrita, ondeEstaOTexto } from './letras.js?v=101';
 import { criarDetector, motorWasm } from './texto-modelo.js?v=101';
