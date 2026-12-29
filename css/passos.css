@@ -138,3 +138,24 @@ body.simples main>section.panel.passos{background:none!important;border:0!import
 .brinde-grupo{border:0;margin:var(--sp-2) 0 0;padding:0;min-width:0}
 .brinde-grupo legend{padding:0;color:var(--px-mute);font:500 var(--fs-13)/1.4 var(--px-ff)}
 .brinde-takes label:focus-within img{outline:2px solid var(--px-acc);outline-offset:2px}
+
+/* v113 · Brindes com tela própria no modo completo (menu da esquerda) e o atalho na Narração */
+.br-atalho{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:var(--sp-3) 0;padding:14px 16px;border:1px solid var(--px-line);border-radius:var(--rd-lg);background:var(--px-s2)}
+.br-atalho span{display:grid;gap:2px;flex:1 1 220px;min-width:0}
+.br-atalho b{font:600 var(--fs-16)/1.35 var(--px-ff)}
+.br-atalho small{color:var(--px-mute);font:400 var(--fs-13)/1.4 var(--px-ff)}
+.simples .br-atalho{display:none}
+@media (min-width:1100px){body[data-view=sb] .insp{display:none}body[data-view=sb] main{grid-column:2 / -1}}
+@media (max-width:899px){.steplist .li-br{display:none!important}}
+/* com um item a mais, o menu cabe inteiro também numa tela baixa (MacBook) */
+@media (min-width:1100px) and (max-height:880px){
+  #steps .step{height:52px;min-height:52px!important}
+  #steps .hm-btn,#steps .vg-btn{height:46px;min-height:46px!important}
+  #steps .rail-h{margin-top:var(--sp-3)}
+  #steps .steplist li:not(:last-child)::after{top:46px;height:16px}
+  #steps .railfoot{margin-top:var(--sp-3)!important;padding:var(--sp-3) var(--sp-4)!important}
+}
+.br-segura{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:var(--sp-4);padding:14px 16px;border:1px solid var(--px-warn);border-radius:var(--rd-lg);background:var(--px-warn-soft)}
+.br-segura[hidden]{display:none}
+.br-segura p{flex:1 1 280px;margin:0;color:var(--px-ink);font:500 var(--fs-16)/1.4 var(--px-ff)}
+.br-segura.ok{border-color:var(--px-ok);background:var(--px-ok-soft)}
