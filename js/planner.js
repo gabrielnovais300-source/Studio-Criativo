@@ -175,7 +175,7 @@ function dividirPorBrindes(blocks) {
   return out;
 }
 export function segmentSlots(blocks, audioDur, ritmoKey = 'mov', videos = null, opts = {}) {
-  if (videos) { const L = videos.flatMap(v => v.shots || []).filter(sh => !ehBrinde(sh)); setConceitos(L); setFoco(L); }
+  if (videos) { const L = videos.flatMap(v => v.shots || []).filter(sh => !ehBrinde(sh)); setFoco(L); setConceitos(L); }
   if (ritmoKey === 'auto') { const r = segmentarPorPalavra(blocks, audioDur, { ...opts, videos }); if (r) return r; ritmoKey = 'mov'; }
   blocks = dividirPorItens(dividirPorBrindes(blocks));
   const brJ = blocks.map(b => b.brJ || 0);   // janela do brinde de cada pedaço (0 = produto)
@@ -758,12 +758,14 @@ export function mostraConceito(shot, id) {
   return !!(c && c.ok) || !!(shot.claude && descConc(shot, id));
 }
 export function setConceitos(shots) {
-  const L = (shots || []).filter(s => s && (s.conc || s.claude)), n = new Map(); CENA = cenaDoProduto(); CENA_TEM = !!CENA && L.filter(s => mostraCena(s)).length >= 2; for (const s of L) for (const c of DE_VESTIR() ? CONCEITOS : [...CONCEITOS, ...ASP]) if (mostraConceito(s, c.id) || (s.conc && s.conc[c.id] && s.conc[c.id].perto && !DE_VESTIR())) n.set(c.id, (n.get(c.id) || 0) + 1);
+  const L = (shots || []).filter(s => s && (s.conc || s.claude)), n = new Map(); CENA = cenaDoProduto(); CENA_TEM = !!CENA && L.filter(s => mostraCena(s)).length >= 2; for (const s of L) for (const c of DE_VESTIR() ? CONCEITOS : [...CONCEITOS, ...ASP]) if (mostraConceito(s, c.id) || (s.conc && s.conc[c.id] && s.conc[c.id].perto && !DE_VESTIR() && !semOProduto(s, c.id))) n.set(c.id, (n.get(c.id) || 0) + 1);
   const S = new Set(); for (const [id, k] of n) if (k <= Math.max(2, 0.6 * L.length) && (!DE_VESTIR() || CONC_MODA.has(id))) S.add(id);
   if ([...S].sort().join() !== [...CONC].sort().join()) { CONC = S; _exCache.clear(); _pedCache.clear(); }
 }
 export const conceitosAtivos = () => [...CONC];
-const notaConceito = (shot, id) => { const c = shot.conc && shot.conc[id]; return mostraConceito(shot, id) ? 6 + (c && c.ok ? Math.min(2, 40 * Math.max(0, c.m - c.lim)) : 0) : c && c.perto ? 3.5 : c && c.quase ? 1 : -2; };
+// v115: a parte do produto (a manivela, "na mão"…) só conta num take que mostra o produto; no homem lá longe, não
+const semOProduto = (shot, id) => id.startsWith('a_') && id !== 'a_peixe' && emFoco() && (produtoVisivel(shot) ?? 1) < 0.35;
+const notaConceito = (shot, id) => { if (semOProduto(shot, id)) return -2; const c = shot.conc && shot.conc[id]; return mostraConceito(shot, id) ? 6 + (c && c.ok ? Math.min(2, 40 * Math.max(0, c.m - c.lim)) : 0) : c && c.perto ? 3.5 : c && c.quase ? 1 : -2; };
 // preferência leve, mesmo quando nenhum take passa do limite: o que mais se aproxima do que a fala diz (z dentro do projeto)
 function conceitoLeve(shot, slot) {
   if (!shot.concZ || DE_VESTIR()) return 0; const ids = falaConc(falaVisual(slot)); let m = 0; for (const id of ids) if (!CONC.has(id) && shot.concZ[id] !== undefined) m = Math.max(m, Math.min(3, Math.max(-2, shot.concZ[id])));
@@ -1093,7 +1095,8 @@ export function produtoNoTrecho(shot, x, dur) {
   return (em(x + dur * 0.2) + em(x + dur * 0.5) + em(x + dur * 0.8)) / 3;
 }
 export const citaProduto = f => { const p = produtoPor[PRODUTO.vid], x = sa(f); return !!(p && p.re.test(x)) || termosDe(PRODUTO.nome).some(w => x.includes(w)); };
-const pesoFoco = (pv, cita) => pv == null ? 0 : (pv >= 0.35 ? 1 + 3 * pv : -(3.5 - 7 * pv)) * (cita ? 1.5 : 1);
+// v115: a frase que diz o nome do produto ("essa carretilha…") escolhe primeiro: fica com um dos takes em que ele está mais claro
+const pesoFoco = (pv, cita) => pv == null ? 0 : (pv >= 0.35 ? 0.4 + 6 * (pv - 0.35) : -(3.5 - 7 * pv) + 0.4) * (cita ? 2.2 : 1);
 function produtoEmDestaque(shot, slot) {
   if (!emFoco() || slot.brindeJanela) return 0; const f = falaVisual(slot), ex = exigencia(f);
   if (ex.itens.some(i => i.tipo === 'brinde')) return 0;
@@ -1735,7 +1738,7 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
   // grupo do brinde à parte: só entra nos trechos do brinde; os trechos do produto só veem os takes do produto
   const shotsBr = BRINDE.tem ? todos.filter(sh => ehBrinde(sh) && (!BRINDE.usar || BRINDE.usar.has(sh.id))) : []; // brinde desligado: os vídeos dele não entram
   const shots = todos.filter(sh => !ehBrinde(sh));
-  setVocab(shots); setConceitos(shots); setFoco(shots); // v94: o que os takes deste projeto mostram (pela descrição da IA)
+  setVocab(shots); setFoco(shots); setConceitos(shots); // v94: o que os takes deste projeto mostram (pela descrição da IA)
   const durTot = slots.length ? slots[slots.length - 1].t1 : 0;
   // v93: o trecho que cita um brinde da lista pelo nome sabe qual é (o take vem do vídeo DELE). Sem o tempo de cada
   // palavra (legenda editada à mão), a frase que cita dois brindes é dividida pela posição de cada nome no texto
@@ -1780,7 +1783,7 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
     const p = PRIORITY.findIndex(c => s.catsInicio.includes(c));
     const soHerda = s.herda && !exigencia(s.fala || '').itens.length; // v94: quem DIZ o item escolhe antes de quem só o herda
     const visivel = p < 0 && temTermoVisivel(s); // e quem cita algo que um take mostra escolhe antes da fala genérica
-    return { k: s.k, p: pedidoDe(falaVisual(s)).q ? -3 : s.k === 0 ? -2 : s.k === slots.length - 1 ? -1 : soHerda ? 150 : visivel ? 50 : (p < 0 ? 99 : p) };
+    return { k: s.k, p: pedidoDe(falaVisual(s)).q ? -3 : s.k === 0 ? -2 : s.k === slots.length - 1 ? -1 : emFoco() && !s.brindeJanela && citaProduto(s.fala || '') ? -0.5 : soHerda ? 150 : visivel ? 50 : (p < 0 ? 99 : p) };
   }).sort((a, b) => a.p - b.p || a.k - b.k);
   // trechos do brinde: o melhor take do grupo do brinde (o que ainda não entrou; cabe inteiro de preferência)
   const itensUsados = new Set();
