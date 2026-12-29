@@ -1,8 +1,8 @@
 // v101: um take já sem a escrita, como arquivo de vídeo (MP4) — é o que a timeline recebe no lugar do vídeo cru quando o
 // trecho tinha legenda ou letreiro queimado. Mesmo tamanho do vídeo cru, sem recorte; começa no ponto de entrada do take.
 import { Muxer, ArrayBufferTarget } from '../vendor/mp4-muxer.mjs';
-import { fonteRapida, abrirTake } from './leitor.js?v=97';
-import { remendosDoTake } from './apagador.js?v=104';
+import { fonteRapida, abrirTake } from './leitor.js?v=105';
+import { remendosDoTake } from './apagador.js?v=105';
 import { colarRemendos } from './remendo.js?v=101';
 
 export async function clipeLimpo(x, nome = 'take', fps = 30) {

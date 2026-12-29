@@ -2,7 +2,8 @@
 // Ele responde perguntas fechadas sobre o quadro do meio do take; a resposta só AJUSTA a análise que o estúdio
 // já fez (js/visao.js) nos pontos em que medimos que ele acerta mais: tem peça na mão? é uma ou são várias?
 // Nada aqui manda vídeo para fora do aparelho.
-import { quadroNitido } from './video.js?v=104';
+import { quadroNitido } from './video.js?v=105';
+import { pesado, registrarModelo } from './vez.js?v=105';
 
 export const QWEN = { modelo: 'onnx-community/Qwen3.5-2B-ONNX', lado: 512, mb: 2200 };
 export const PERGUNTA = `Look at this frame from a clothing ad and answer exactly in this format, nothing else:
@@ -52,7 +53,10 @@ export function descreverQwen(q) {
 
 // ---------- navegador ----------
 let worker = null, seq = 0, ultimoSinal = 0; const espera = new Map(); let aoBaixar = null;
-function chamar(msg) {
+// v105: entra na fila das tarefas pesadas; carregar pode incluir baixar (2,2 GB na 1ª vez), e isso não segura os outros
+registrarModelo('qwen', { grande: true, aberto: () => !!worker, emUso: () => espera.size > 0, soltar: () => soltarQwen() });
+const chamar = (msg) => pesado('IA do navegador', () => mandar(msg), { modelo: 'qwen', prio: 1, limite: msg.cmd === 'load' ? 45000 : 400000 });
+function mandar(msg) {
   if (!worker) {
     worker = new Worker(new URL('./qwen-worker.js?v=86', import.meta.url), { type: 'module' });
     worker.onmessage = (e) => { const d = e.data; if (d.tipo === 'baixando') { ultimoSinal = performance.now(); if (aoBaixar) aoBaixar(d); return; } const p = espera.get(d.id); if (!p) return; espera.delete(d.id); d.ok ? p.ok(d) : p.err(new Error(d.erro)); };

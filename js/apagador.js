@@ -1,7 +1,8 @@
 // v101: ponte entre a página e o apagador de escrita (js/apagador-worker.js). Um trecho de vídeo cru com legenda ou letreiro
 // queimado é limpo uma vez e guardado: a prévia, a gravação e os outros criativos usam o mesmo resultado.
-import { textosNoTrecho, tratarTexto } from './textos.js?v=101';
-import { openVideo, seek } from './video.js?v=104';
+import { textosNoTrecho, tratarTexto } from './textos.js?v=105';
+import { openVideo, seek } from './video.js?v=105';
+import { pesado, registrarModelo } from './vez.js?v=105';
 
 const NW = () => { try { return (navigator.hardwareConcurrency || 4) >= 8 && (navigator.deviceMemory || 8) >= 8 ? 2 : 1; } catch { return 1; } };
 const espelho = () => { try { return localStorage.getItem('estudio-apagador-host') || ''; } catch { return ''; } };
@@ -10,7 +11,7 @@ export const estadoApagador = { fazendo: 0, baixando: 0, semIA: '', onde: '' };
 export const ouvirApagador = (f) => { ouvintes.add(f); return () => ouvintes.delete(f); };
 const avisar = () => { for (const f of ouvintes) try { f(estadoApagador); } catch {} };
 function novo() {
-  const w = { w: new Worker(new URL('./apagador-worker.js?v=101', import.meta.url), { type: 'module' }), n: 0 };
+  const w = { w: new Worker(new URL('./apagador-worker.js?v=105', import.meta.url), { type: 'module' }), n: 0 };
   w.w.onmessage = (e) => {
     const m = e.data; if (m.type === 'baixando') { estadoApagador.baixando = m.frac < 1 ? m.frac : 0; avisar(); return; } if (m.type === 'diag') { (self.__apagar ||= []).push(m); return; }
     const p = pend.get(m.id); if (!p) return; if (m.type === 'progresso') { p.prog && p.prog(m.frac); return; }
@@ -20,7 +21,11 @@ function novo() {
   w.w.onerror = (e) => { WS = WS.filter(x => x !== w); for (const [id, p] of pend) if (p.w === w) { pend.delete(id); p.rej(new Error(e.message || 'o apagador de escrita parou')); } };
   WS.push(w); return w;
 }
-function pedir(msg, prog, tr) {
+const largar = () => { clearTimeout(desliga); if (pend.size) return; for (const x of WS) try { x.w.terminate(); } catch {} WS = []; };
+registrarModelo('apagador', { aberto: () => WS.length > 0, emUso: () => pend.size > 0, soltar: largar });
+// v105: usa a placa de vídeo, então entra na fila (js/vez.js); na gravação, o take da vez e o próximo dividem a mesma vez
+const pedir = (msg, prog, tr) => pesado(msg.cmd === 'provar' ? 'prova da escrita' : 'apagador de escrita', () => mandar(msg, prog, tr), { modelo: 'apagador', prio: msg.cmd === 'provar' ? 0 : 2, juntos: msg.cmd === 'provar' ? 1 : NW() });
+function mandar(msg, prog, tr) {
   clearTimeout(desliga); const w = WS.length < NW() && !WS.some(x => !x.n) ? novo() : WS.reduce((a, b) => b.n < a.n ? b : a, WS[0] || novo()); w.n++;
   return new Promise((res, rej) => { const id = ++seq; pend.set(id, { res, rej, w, prog }); w.w.postMessage({ ...msg, id, host: espelho(), diag: !!self.__apagarDiag }, tr || []); });
 }
