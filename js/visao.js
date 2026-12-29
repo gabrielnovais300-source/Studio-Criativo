@@ -4,9 +4,9 @@
 // que junta a comparação com frases-modelo (zero-shot) e uma sonda linear calibrada em criativos de moda.
 // A nota é relativa ao projeto (z): "este take mostra o bolso mais que os outros". O planner usa essa nota
 // contínua para dar a cada fala o take que mais mostra o que ela cita.
-import { quadroNitido, quadroPronto, soltarQuadros } from './video.js?v=110';
+import { quadroNitido, quadroPronto, soltarQuadros } from './video.js?v=112';
 
-import { PRODUTO } from './planner.js?v=106';
+import { PRODUTO } from './planner.js?v=112';
 import { CONCEITOS, conceitoPor } from './conceitos.js?v=106';
 import { pesado, registrarModelo, modoLeve, dormir } from './vez.js?v=105';
 import { lembrarLeitura, guardarLeitura } from './memoria.js?v=105';
