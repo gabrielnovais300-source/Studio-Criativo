@@ -2,10 +2,10 @@
 // Cada take toca o trecho escolhido do vídeo cru, recortado pra 9:16; por cima, legenda e selos
 // opcionais no estilo dos criativos; por baixo, narração (+ música opcional, mais baixa).
 import { Muxer, ArrayBufferTarget } from '../vendor/mp4-muxer.mjs';
-import { openVideo, seek } from './video.js?v=110';
+import { openVideo, seek } from './video.js?v=112';
 import { fonteRapida, abrirTake, semRapido } from './leitor.js?v=105';
 import { matchTokens } from './text.js?v=103';
-import { escritaNoTrecho, limparTrecho, remendosDoTake } from './apagador.js?v=110';
+import { escritaNoTrecho, limparTrecho, remendosDoTake } from './apagador.js?v=112';
 import { colarRemendos } from './remendo.js?v=101';
 import { drawCaptionMov, stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov, MOV_POS } from './mov.js?v=103';
 import { CORES, paletaDe, legendaNova, ehLegendaNova, legendaPorPalavra, selosNovos, movimentoDoSelo, FONTES_NOVAS, precoNum, partesDoPreco } from './presets.js?v=86';
@@ -60,6 +60,7 @@ function janelaBase(vid, shot, cfg, p) {
   if (p && p.frame && p.frame.z) return p.frame;                               // ajuste manual do take
   // v99: um vídeo só com vários brindes: a janela que mostra apenas o brinde falado (recorte achado pelo detector)
   if (p && p.brinde && shot && shot.recorte && shot.recorte.z) return shot.recorte;
+  if (vid && vid.exato && !vid.cropManual) return cropFor('C'); // v112: vídeo do cartão do brinde: como foi enviado, sem aproximar
   // corte "lado limpo" do vídeo: escolhido à mão, ou o automático antigo quando o detector de texto não rodou
   if (vid && vid.crop && vid.crop !== 'C' && (vid.cropManual || !Array.isArray(vid.textos))) return cropFor(vid.crop);
   if (!cfg || cfg.enquadrar === 'inteiro') return cropFor('C');

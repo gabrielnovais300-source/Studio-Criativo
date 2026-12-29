@@ -1,8 +1,8 @@
 // v99: a ponte entre a página e o detector de brindes (js/brindes-worker.js). Pega ~4 quadros por segundo do vídeo
 // (no máximo 28), pede as caixas de cada brinde e deixa as contas para o js/recortes.js.
 import { separarBrindes, janelaDoRecorte } from './recortes.js?v=99';
-import { nomeEmIngles } from './brindes.js?v=99';
-import { openVideo, seek } from './video.js?v=110';
+import { nomeEmIngles } from './brindes.js?v=112';
+import { openVideo, seek } from './video.js?v=112';
 import { registrarModelo } from './vez.js?v=105';
 
 let W = null, seq = 0; const pend = new Map(); let onProg = () => {};

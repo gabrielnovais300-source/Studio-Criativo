@@ -2,7 +2,7 @@
 // trecho tinha legenda ou letreiro queimado. Mesmo tamanho do vídeo cru, sem recorte; começa no ponto de entrada do take.
 import { Muxer, ArrayBufferTarget } from '../vendor/mp4-muxer.mjs';
 import { fonteRapida, abrirTake } from './leitor.js?v=105';
-import { remendosDoTake } from './apagador.js?v=110';
+import { remendosDoTake } from './apagador.js?v=112';
 import { colarRemendos } from './remendo.js?v=101';
 
 export async function clipeLimpo(x, nome = 'take', fps = 30) {

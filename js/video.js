@@ -407,6 +407,21 @@ export async function analyzeVideo(file, onProgress, { prio = 1 } = {}) {
   }
 }
 
+// v112: o vídeo enviado no cartão de um brinde entra como foi enviado. Aqui só se lê a duração, o tamanho e algumas miniaturas (menos de
+// um segundo, sem fila e sem IA): nada de separar takes, procurar objeto ou escrita
+export async function lerVideoInteiro(file) {
+  const v = await openVideo(file);
+  try {
+    const dur = v.duration; if (!(dur > 0) || !isFinite(dur) || !v.videoWidth) throw new Error('Não consegui ler o vídeo (formato não suportado?)');
+    const th = document.createElement('canvas'); th.width = THUMB_W; th.height = THUMB_H; const g = th.getContext('2d'), thumbs = [], n = Math.max(1, Math.min(6, Math.ceil(dur)));
+    for (let i = 0; i < n; i++) {
+      const t = i ? i * dur / n : Math.min(0.1, dur / 2);
+      try { await seek(v, t); g.drawImage(v, ...coverRect(v.videoWidth, v.videoHeight, THUMB_W, THUMB_H)); thumbs.push({ t, url: th.toDataURL('image/jpeg', 0.72) }); } catch (e) { console.info('miniatura do brinde', e && e.message || e); }
+    }
+    return { name: file.name, duration: dur, width: v.videoWidth, height: v.videoHeight, cuts: [], unstable: [], shots: [], rejeitados: [], thumbs, overlay: null, via: 'inteiro' };
+  } finally { const u = v.src; v.pause(); v.removeAttribute('src'); v.load(); v.remove(); URL.revokeObjectURL(u); }
+}
+
 export function thumbAt(video, t) {
   const th = video.thumbs; if (!th || !th.length) return null;
   let best = th[0]; for (const x of th) if (Math.abs(x.t - t) < Math.abs(best.t - t)) best = x;

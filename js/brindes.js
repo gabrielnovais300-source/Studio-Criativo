@@ -24,6 +24,9 @@ const NOMES = [
   [/^caixas?$|^caixinhas?$/, 'gift box'], [/^guarda[- ]?chuvas?$/, 'umbrella'], [/^cadernos?$|^agendas?$/, 'notebook'], [/^canetas?$/, 'pen'], [/^travesseiros?$|^almofadas?$/, 'pillow'], [/^cobertor(es)?$|^mantas?$/, 'blanket'],
   [/^palmilhas?$/, 'shoe insoles'], [/^cadarcos?$/, 'shoelaces'], [/^estojos?$/, 'glasses case'], [/^ferramentas?$/, 'tool'], [/^drones?$/, 'drone'], [/^suportes?$/, 'phone holder'], [/^cadeados?$/, 'padlock'], [/^facas?$/, 'knife'],
 ];
+// v112: números falados por extenso ou em algarismo são o mesmo ("ganha 11" = "ganha onze")
+const NUM = { um: 1, uma: 1, dois: 2, duas: 2, tres: 3, quatro: 4, cinco: 5, seis: 6, sete: 7, oito: 8, nove: 9, dez: 10, onze: 11, doze: 12, treze: 13, quatorze: 14, catorze: 14, quinze: 15, dezesseis: 16, dezessete: 17, dezoito: 18, dezenove: 19, vinte: 20, trinta: 30, quarenta: 40, cinquenta: 50, cem: 100 };
+const ficha = t => { const p = pal(t); return p in NUM ? String(NUM[p]) : p; };
 const ehNome = w => { const p = pal(w); return !!p && NOMES.some(([re]) => re.test(p)); };
 const COR_EN = { preto: 'black', preta: 'black', branco: 'white', branca: 'white', marrom: 'brown', dourado: 'gold', dourada: 'gold', prata: 'silver', prateado: 'silver', azul: 'blue', vermelho: 'red', vermelha: 'red', verde: 'green', cinza: 'gray', bege: 'beige', rosa: 'pink' };
 export function nomeEmIngles(nome) {
@@ -32,15 +35,35 @@ export function nomeEmIngles(nome) {
   return sa(nome).trim(); // sem tradução: o detector tenta com a própria palavra
 }
 
+// v112: o cartão pode ter uma FRASE no lugar do nome ("ganha 11", "olha o que vem junto"): o vídeo entra quando a voz diz a frase
+// inteira. Nome de coisa conhecida ("relógio tático") continua valendo pela palavra da coisa. null = não é frase
+export function fraseDoNome(nome) {
+  const P = String(nome || '').split(/\s+/).map(ficha).filter(Boolean);
+  return P.length < 2 || String(nome).split(/\s+/).some(ehNome) ? null : P;
+}
+const PULA = /^(1|2|o|a|os|as|mais|ainda|tambem|de|seu|sua|e)$/; // o que a voz pode pôr no meio da frase sem mudar o sentido
+const mesma = (a, b) => a === b || (/[a-z]/.test(a) && a.length >= 4 && b.length >= 4 && a.slice(0, 4) === b.slice(0, 4) && Math.abs(a.length - b.length) <= 2);
+// a frase P começa na palavra i de F? devolve o índice da última palavra dela, ou -1
+function fraseEm(F, i, P) {
+  let j = 0, k = i, pulo = 0; if (!mesma(F[i], P[0])) return -1;
+  while (j < P.length && k < F.length) { if (mesma(F[k], P[j])) { j++; k++; } else if (j && pulo < 2 && PULA.test(F[k])) { k++; pulo++; } else return -1; }
+  return j === P.length ? k - 1 : -1;
+}
+// a mesma frase como expressão, para procurar num texto corrido (já sem acento)
+export function reDaFrase(P) {
+  const uma = t => /^\d+$/.test(t) ? `(?:${[t, ...Object.keys(NUM).filter(k => String(NUM[k]) === t)].join('|')})` : t.length >= 6 ? t.replace(/s$/, '') + '\\w*' : t.replace(/s$/, '') + 's?';
+  return new RegExp('\\b' + P.map(uma).join('[^a-z0-9]+(?:(?:um|uma|o|a|os|as|mais|ainda|tambem|de|seu|sua|e)[^a-z0-9]+){0,2}') + '\\b');
+}
+
 const LIXO = /\b(desconto|frete|entrega|cupom|parcel\w*|garantia|pix|reais|cashback|conforto|qualidade|estilo|elegancia|promocao|oferta|dinheiro|economia|praticidade|liberdade|beleza|autoestima|devolucao|troca|tempo|tudo|nada|isso|voce|hoje)\b|%|\br\$/;
 const PRODUTO_RE = /\b(kits?|combos?|pecas?|unidades?|pares|par)\b/;
-const COMECO = /^(?:e|sao|junto|hoje|agora|mais|ainda|tambem|voce|com|a|o|as|os|um|uma|uns|umas|dois|duas|tres|quatro|cinco|\d+|seu|sua|seus|suas|esse|essa|este|esta|lind[oa]s?|super|novo|nova|de|do|da|ate|por|brindes?|presentes?|exclusiv[oa]s?|incrive(?:l|is)|maravilhos[oa]s?|belissim[oa]s?)\s+/;
+const COMECO = /^(?:e|sao|junto|hoje|agora|mais|ainda|tambem|voce|com|a|o|as|os|um|uma|uns|umas|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|\d+|seu|sua|seus|suas|esse|essa|este|esta|lind[oa]s?|super|novo|nova|de|do|da|ate|por|brindes?|presentes?|exclusiv[oa]s?|incrive(?:l|is)|maravilhos[oa]s?|belissim[oa]s?)\s+/;
 const FIM = /\s+(?:de (?:brinde|presente|graca)|como (?:brinde|presente)|gratis|gratuit[oa]s?|exclusiv[oa]s?|incrive(?:l|is)|pra (?:voce|completar)|para (?:voce|completar)|junto|tambem|vao|vai|vem|sao|sai|saem|hoje|agora|lind[oa]s?|maravilhos[oa]s?|top|de)$/;
 const COR_SO = /^(pret[oa]|branc[oa]|marrom|dourad[oa]|pratead[oa]|prata|azul|vermelh[oa]|verde|cinza|bege|rosa|vinho|nude)s?$/;
 const MARCA = /\b(?:de|como) (?:brindes?|presentes?)\b|\bde graca\b|(?<!\b(?:frete|entrega) )\bgratis\b|\bbrindes?\b/;
 const VERBO = /\b(?:ganh(?:a|e|am|ar|ando|ara)|(?:ainda|tambem|voce) lev(?:a|am|e)|lev(?:a|am|e|ando) (?:junto|de brinde|tambem)|vem(?: junto)? com|acompanham?|receb(?:e|a|er))\b/g;
 const LEVE = /\b(?:lev(?:a|e|am|ar|ando)|receb(?:e|a)|inclui|traz|rola|rolam|vem|vai|vao|tem|sai|saem|mando|mandamos)\b/g;
-const ARTIGO = /^\s*(?:e\s+)?(?:mais\s+)?(?:um|uma|uns|umas|dois|duas|tres|quatro|\d+|seus?|suas?|os?|as?)\s+/;
+const ARTIGO = /^\s*(?:e\s+)?(?:mais\s+)?(?:um|uma|uns|umas|dois|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|\d+|seus?|suas?|os?|as?)\s+/;
 // palavras que nunca fazem parte do nome de um brinde (a transcrição às vezes não põe os pontos)
 const FRASE = /\b(foi|sao|era|exige|impoe|vive|garant\w*|que|quem|porque|quando|feit[oa]s?|voce|voces|nao|corre|promocao|acaba|clique|clica|apenas|preco|primeir[oa]s?|minut[oa]s?|segund[oa]s?|sempre|todo|todos|toda|dia|homem|homens|mulher\w*)\b/;
 
@@ -105,9 +128,15 @@ const PONTO = /[,.!?;:…]["”')\]]*$/;
 export function janelasDosBrindes(W, itens, fimAudio = null) {
   if (!W.length || !itens.length) return [];
   const id = W.map(x => { const p = sa(x.w); let best = null; for (const it of itens) { const m = it.re && it.re.exec(p); if (m && (!best || m.index < best.i)) best = { id: it.id, i: m.index }; } return best ? best.id : null; });
+  // v112: frases: vale onde a voz diz a frase inteira (na 1ª palavra dela); se ela não aparece, vale o nome, se for nome de coisa
+  const F = W.map(x => ficha(x.w)), deFrase = new Set();
+  for (const it of itens) {
+    const P = fraseDoNome(it.nome); if (!P) continue; const on = []; for (let i = 0; i < W.length; i++) { const f = fraseEm(F, i, P); if (f >= 0) { on.push(i); i = f; } }
+    if (!on.length) continue; for (let i = 0; i < W.length; i++) if (id[i] === it.id) id[i] = null; for (const i of on) { id[i] = it.id; deFrase.add(i); }
+  }
   // dois brindes com o mesmo substantivo ("cinto de couro" e "cinto de lona"): o que casa mais palavras, na ordem
   const chave = it => sa(it.nome || '').split(/[^a-z0-9]+/).filter(w => w.length > 3);
-  for (let i = 0; i < W.length; i++) if (id[i]) {
+  for (let i = 0; i < W.length; i++) if (id[i] && !deFrase.has(i)) {
     const iguais = itens.filter(it => it.re && it.re.test(sa(W[i].w))); if (iguais.length < 2) continue;
     const perto = sa(W.slice(i, i + 4).map(x => x.w).join(' ')); let bs = -1;
     for (const it of iguais) { const n = chave(it).filter(w => perto.includes(w)).length; if (n > bs) { bs = n; id[i] = it.id; } }
@@ -121,7 +150,7 @@ export function janelasDosBrindes(W, itens, fimAudio = null) {
   const semFrete = t => (t || '').replace(/\b(frete|entrega)\s+gratis\b/g, ' ');
   const forte = f => CTX.test(semFrete(txtF[f]));
   const viz = f => { const t = semFrete(txtF[f + 1]).trim(); return /^(e )?(tudo|isso tudo|esses|estes|de brinde|gratis|como brinde)\b/.test(t) && /\b(brindes?|gratis|presentes?)\b/.test(t); };
-  const diretas = m.filter(x => forte(frase[x.i])), idsD = new Set(diretas.map(x => x.id));
+  const diretas = m.filter(x => deFrase.has(x.i) || forte(frase[x.i])), idsD = new Set(diretas.map(x => x.id));
   const comCtx = m.filter(x => diretas.includes(x) || (!idsD.has(x.id) && viz(frase[x.i]))), idsCtx = new Set(comCtx.map(x => x.id));
   const uso = comCtx.length ? m.filter(x => comCtx.includes(x) || (!idsCtx.has(x.id) && comCtx.some(c => Math.abs(frase[c.i] - frase[x.i]) <= 1))) : m;
   const out = [];
