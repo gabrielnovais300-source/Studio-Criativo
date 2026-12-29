@@ -8,30 +8,30 @@ import * as PM from './podcast.js?v=103';
 import { toMono, resample } from './audio.js?v=103';
 import * as asr from './asr.js?v=105';
 import * as ui from './ui.js?v=103';
-import { analyzeVideo, procurarEscrita, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=105';
+import { analyzeVideo, procurarEscrita, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=110';
 import * as vez from './vez.js?v=105';
 import { marcarTextos, tratarTexto, mudouTratarTexto, provarTextos } from './textos.js?v=105';
-import { provar, ouvirApagador } from './apagador.js?v=105';
+import { provar, ouvirApagador } from './apagador.js?v=110';
 import { lerMusicas, publicoDoCaminho, nomeLimpo, chaveMusica } from './musicas.js?v=100';
-import { montarPassos } from './passos.js?v=103';
+import { montarPassos } from './passos.js?v=110';
 import { brindesDaFala } from './brindes.js?v=99';
-import { acharBrindes, soltarDetector } from './detector.js?v=105';
+import { acharBrindes, soltarDetector } from './detector.js?v=110';
 import { setProduto, produtoDaFala, PRODUTO, DE_VESTIR, exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, chaveDoNome, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=106';
-import { analisarNoNavegador, pecaDaFala, soltarVisao } from './visao.js?v=106';
-import { analisarComQwen, responderNavegador, temWebGPU, soltarQwen } from './qwen.js?v=105';
-import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=106';
+import { analisarNoNavegador, pecaDaFala, soltarVisao } from './visao.js?v=110';
+import { analisarComQwen, responderNavegador, temWebGPU, soltarQwen } from './qwen.js?v=110';
+import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=110';
 import * as el from './eleven.js?v=86';
 import * as gem from './gemini.js?v=86';
 import * as vox from './voxcpm.js?v=103';
 import { promptRoteiros, lerRoteiros } from './roteiros.js?v=86';
 import { separarRoteiros, lerArquivoDeRoteiro, ARQ_ROT, COMO } from './separar.js?v=103';
-import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=105';
+import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=110';
 import * as PR from './presets.js?v=86';
 import { valorPorMenos } from './mov.js?v=103';
-import { Preview } from './preview.js?v=105';
-import { renderTimeline, setPlayhead } from './timeline.js?v=105';
+import { Preview } from './preview.js?v=110';
+import { renderTimeline, setPlayhead } from './timeline.js?v=110';
 import { makeZip, emPartes } from './zip.js?v=86';
-import { montarProjeto } from './ponte.js?v=105';
+import { montarProjeto } from './ponte.js?v=110';
 import * as VM from './variacoes.js?v=93';
 
 const $ = (id) => document.getElementById(id);
@@ -838,65 +838,89 @@ const videosDoBrinde = id => vidsBrinde().filter(v => v.brindeItem === id || v.s
 // - vídeo com vários (ou de outro brinde, quando falta o vídeo de algum): `achados` diz em que segundos e em que pedaço
 //   do quadro cada um aparece (js/detector.js);
 // - e sempre o vídeo inteiro, para quando não dá para separar: ele segue na tela até o último brinde.
-function takesDoVideoBrinde(v, achados = null) {
+function takesDoVideoBrinde(v, achados = null, unico = null) {
+  const deQuem = v.brindeItem || unico;
   const base = v.limpos || (v.limpos = v.shots.filter(sh => !sh.inteiro && !sh.dividido)), comum = { pool: 'brinde', claude: true, soBrinde: true, qtd: 0, partes: [], tags: [] }, out = [];
   const nomeDe = id => (S.brinde.itens.find(i => i.id === id) || {}).nome || 'brinde';
-  const outrosAqui = achados && Object.entries(achados).some(([id, r]) => id !== v.brindeItem && r);
-  if (v.brindeItem && !(outrosAqui && achados[v.brindeItem])) for (const sh of base) out.push({ ...sh, ...comum, brindeItem: v.brindeItem, desc: `brinde: ${nomeDe(v.brindeItem)}`, objetos: [nomeDe(v.brindeItem)] });
+  const outrosAqui = achados && Object.entries(achados).some(([id, r]) => id !== deQuem && r);
+  // sem nenhum take limpo (vídeo curto ou tremido), vale o vídeo inteiro: o vídeo do brinde nunca fica sem entrar
+  if (deQuem && !(outrosAqui && achados[deQuem])) for (const sh of base.length ? base : [{ start: 0, end: +Math.max(0.1, (v.duration || 1) - 0.03).toFixed(3), sharp: 10, motion: 0 }]) out.push({ ...sh, ...comum, brindeItem: deQuem, desc: `brinde: ${nomeDe(deQuem)}`, objetos: [nomeDe(deQuem)] });
   for (const [id, r] of Object.entries(achados || {})) {
-    if (!r || (id === v.brindeItem && !outrosAqui)) continue;
+    if (!r || (id === deQuem && !outrosAqui)) continue;
     for (const t of [r, ...(r.mais || [])]) out.push({ ...comum, start: t.start, end: t.end, pico: t.pico, det: t.det, sharp: 20, motion: 0, dividido: true, ...(t.recorte ? { recorte: t.recorte } : {}), brindeItem: id, desc: `brinde: ${nomeDe(id)}`, objetos: [nomeDe(id)] });
   }
   out.push({ ...comum, start: 0, end: +Math.max(0.1, (v.duration || 1) - 0.03).toFixed(3), sharp: 10, motion: 0, inteiro: true, brindeItem: null, desc: 'vídeo dos brindes', objetos: [] });
   return out.map((sh, k) => ({ ...sh, id: `${v.id}-S${k + 1}` }));
 }
+// v110: um brinde só e nenhum vídeo no cartão dele: o vídeo enviado em "todos" é dele (não há o que separar)
+function brindeUnico(lista) { const n = S.brinde.itens.filter(i => (i.nome || '').trim()); return n.length === 1 && !lista.some(v => v.brindeItem) ? n[0].id : null; }
 function renumerarBrindes(lista) {
-  lista.forEach((v, i) => { v.id = 'B' + (i + 1); v.shots = takesDoVideoBrinde(v, v.achados || null); });
+  const unico = brindeUnico(lista);
+  lista.forEach((v, i) => { v.id = 'B' + (i + 1); v.shots = takesDoVideoBrinde(v, v.achados || null, unico); });
   S.videos = [...S.videos.filter(v => v.pool !== 'brinde'), ...lista];
 }
 // o que falta separar? Um vídeo com todos os brindes, ou menos vídeos do que brindes: a IA grátis procura cada brinde
 // pelo nome nos vídeos que existem. Cada brinde com o seu vídeo: nada a procurar (e nada a baixar).
+let brProcura = null; // a procura dos brindes em andamento: um vídeo novo cancela (ele pode ser justamente o que faltava)
 async function dividirBrindes() {
   const itens = S.brinde.itens.filter(i => (i.nome || '').trim()), vb = vidsBrinde(); if (!vb.length || !itens.length) return;
-  const semVideo = itens.filter(i => !vb.some(v => v.brindeItem === i.id)); let falhou = '';
+  const unico = brindeUnico(vb), semVideo = itens.filter(i => i.id !== unico && !vb.some(v => v.brindeItem === i.id)); let falhou = ''; const eu = brProcura = { parou: false };
   for (const v of vb) {
-    const alvo = v.brindeItem ? (semVideo.length ? itens.filter(i => i.id === v.brindeItem || semVideo.includes(i)) : []) : itens;
+    const alvo = v.brindeItem ? (semVideo.length ? itens.filter(i => i.id === v.brindeItem || semVideo.includes(i)) : []) : semVideo.length ? itens : []; // cada brinde já tem o seu: nada a procurar
     const ch = alvo.map(i => i.id + ':' + i.nome).join('|'); if (v.achadosDe === ch) continue;
-    if (alvo.length < 2 && v.brindeItem) { v.achados = null; v.achadosDe = ch; continue; }
+    if (!alvo.length || (alvo.length < 2 && v.brindeItem)) { v.achados = null; v.achadosDe = ch; continue; }
     try {
       status('stBrinde', `Separando os brindes em ${v.name}…`); etapasPassos();
-      const r = await acharBrindes(v, alvo.map(i => i.nome), { onStep: m => { status('stBrinde', m); etapasPassos(); }, onProgress: f => prog('pBrinde', f) });
+      const r = await acharBrindes(v, alvo.map(i => i.nome), { onStep: m => { status('stBrinde', m); etapasPassos(); }, onProgress: f => prog('pBrinde', f), parou: () => eu.parou });
       v.achados = Object.fromEntries(alvo.map((i, k) => [i.id, r[k]])); v.achadosDe = ch;
-    } catch (e) { console.warn('separar brindes', e); falhou = String(e && e.message || e); v.achados = null; }
+    } catch (e) { if (eu.parou) { v.achados = null; v.achadosDe = null; break; } console.warn('separar brindes', e); falhou = String(e && e.message || e); v.achados = null; }
   }
+  if (brProcura === eu) brProcura = null;
   soltarDetector(); // o modelo (155 MB) sai da memória
-  renumerarBrindes(vb);
+  renumerarBrindes(vb); if (eu.parou) return; // quem cancelou procura de novo, se ainda precisar
   const ok = itens.filter(i => videosDoBrinde(i.id).length), nao = itens.filter(i => !videosDoBrinde(i.id).length);
   if (falhou) status('stBrinde', `Não consegui rodar a IA que separa os brindes (${falhou.slice(0, 120)}). O vídeo fica na tela do primeiro ao último brinde.`, 'warn');
+  else if (unico) status('stBrinde', `Vídeo de ${itens[0].nome} pronto. Entra quando a fala disser “${palavraDoBrinde(itens[0].nome) || 'o nome dele'}”.`, 'ok');
   else if (semVideo.length || vb.some(v => !v.brindeItem)) status('stBrinde', `${ok.length ? `Separei ${ok.map(i => i.nome).join(', ')}.` : ''}${nao.length ? ` Não achei ${nao.map(i => i.nome).join(', ')} separado: nessa hora o vídeo dos brindes segue na tela.` : ''}`.trim(), nao.length ? 'warn' : 'ok');
 }
 // itemId = o brinde do cartão em que o vídeo foi solto; 'todos' = um vídeo que mostra vários brindes
+const brindeErro = new Map(); // brinde (ou 'todos') → por que o último vídeo não abriu
+// v110: a janela de escolher o vídeo sai sempre DESTE campo, que nunca é trocado. Antes o campo ficava dentro da lista, e a lista é
+// redesenhada enquanto a janela está aberta: quando a pessoa escolhia o arquivo, o campo já não existia e o vídeo se perdia sem aviso
+const brArq = Object.assign(document.createElement('input'), { type: 'file', id: 'brArq', accept: 'video/*,.mp4,.mov,.webm,.m4v', multiple: true, hidden: true }); brArq.tabIndex = -1; document.body.append(brArq);
+let brPara = null, brLendo = null; const brFila = new Map(); // brLendo: o brinde cujo vídeo está sendo lido agora (ou 'todos') · brFila: os que chegaram e esperam a vez
+brArq.addEventListener('change', () => { const f = [...brArq.files], id = brPara; brArq.value = ''; if (f.length && id) { receberBrindes(f, id); setTimeout(etapasPassos, 60); } });
+for (const lista of ['brindeItens', 'psBrLista']) if ($(lista)) $(lista).addEventListener('click', e => {
+  const c = e.target.closest('input[type=file]'); if (!c) return; const li = c.closest('[data-id]');
+  e.preventDefault(); brPara = c.dataset.bvid || (li && li.dataset.id); brArq.value = ''; brArq.click();
+});
 function receberBrindes(files, itemId) {
   const vids = files.filter(f => /^video\//.test(f.type) || EXT_VID.test(f.name)); if (!vids.length) { toast('Não reconheci esses arquivos como vídeo.', 'err'); return; }
   const dono = itemId === 'todos' ? null : itemId && S.brinde.itens.some(i => i.id === itemId) ? itemId : (S.brinde.itens[0] || {}).id || 'b1';
-  const antes = brindeBusy || Promise.resolve();
+  const antes = brindeBusy || Promise.resolve(); brFila.set(dono || 'todos', vids[0].name); brindeErro.delete(dono || 'todos');
+  if (brProcura) { brProcura.parou = true; soltarDetector(); }
+  status('stBrinde', `Recebi ${vids.length > 1 ? `${vids.length} vídeos` : vids[0].name}…`);
   const meu = brindeBusy = antes.catch(() => {}).then(async () => {
     const it = S.brinde.itens.find(i => i.id === dono) || { id: dono, nome: '' };
-    const out = []; let done = 0;
+    const out = [], ruins = [], eraDele = !!dono && brindeUnico(vidsBrinde()) === dono; let done = 0; brLendo = dono || 'todos'; brFila.delete(brLendo);
     for (const f of vids) {
       const old = vidsBrinde().find(v => v.name === f.name && v.file.size === f.size);
       if (old) { old.brindeItem = dono; old.achadosDe = null; out.push(old); done++; continue; }
       try {
-        status('stBrinde', `Lendo ${f.name} (${done + 1} de ${vids.length})…`); etapasPassos();
-        const a = await analyzeVideo(f, fr => prog('pBrinde', (done + fr) / vids.length));
+        const lendo = `Lendo ${f.name} (${done + 1} de ${vids.length})…`, ocup = vez.estado().dono; let leu = !ocup;
+        status('stBrinde', leu ? lendo : `Recebi ${f.name}. Leio assim que terminar: ${ocup}…`); etapasPassos();
+        const a = await analyzeVideo(f, fr => { if (!leu) { leu = true; status('stBrinde', lendo); etapasPassos(); } prog('pBrinde', (done + fr) / vids.length); }, { prio: 4 }); // quem enviou está esperando na tela: é o próximo da fila
         const { textosP, ...info } = a;
         // cada take do brinde já vem "descrito": é ESTE brinde, sem a peça (a análise da IA não precisa olhar)
         const nv = { ...info, limpos: info.shots, file: f, pool: 'brinde', brindeItem: dono, crop: info.overlay ? info.overlay.crop : 'C' }; out.push(nv); if (textosP) esperarTextos(nv, textosP);
-      } catch (e) { toast(`Não li ${f.name}: ${e.message}`, 'err'); }
+      } catch (e) { ruins.push(`Não consegui ler ${f.name}: ${e && e.message || e}`); toast(ruins[ruins.length - 1], 'err'); }
       done++; prog('pBrinde', done / vids.length);
     }
+    brLendo = null;
+    // nenhum abriu: fica o que já estava e o motivo aparece no cartão (antes dizia "pronto" e apagava o vídeo anterior)
+    if (!out.length) { brindeErro.set(dono || 'todos', ruins[0] || 'Não consegui ler este vídeo.'); status('stBrinde', ruins[0] || 'Não consegui ler este vídeo.', 'err'); prog('pBrinde', 0); brindeUi(); return; }
     // os vídeos dos outros brindes ficam; os deste são trocados pelos novos. Numeração B1, B2… de todos
-    renumerarBrindes([...vidsBrinde().filter(v => v.brindeItem !== dono && !out.includes(v)), ...out]);
+    renumerarBrindes([...vidsBrinde().filter(v => v.brindeItem !== dono && !out.includes(v) && !(eraDele && !v.brindeItem)), ...out]);
     status('stBrinde', dono ? `Vídeo de ${it.nome || 'brinde'} pronto. Entra quando a fala disser “${palavraDoBrinde(it.nome) || 'o nome dele'}”.` : 'Vídeo dos brindes pronto.', 'ok');
     S.brinde.tem = true; segSet('temBrinde', 'sim'); aplicarBrinde();
     await dividirBrindes();
@@ -4899,6 +4923,7 @@ function passosLigar() {
     gerandoVoz: () => genBusy, criarVoz: () => generateNarration(), abaAudio: () => setTab('up'),
     ouvindo: () => !!(S.narration && !S.blocks.length), citados: brindesCitados,
     itensBrinde: () => S.brinde.itens, videosBrinde: () => vidsBrinde().length + (brindeBusy ? 1 : 0), lendoBrinde: () => !!brindeBusy,
+    erroTodos: () => brindeErro.get('todos') || (brindeBusy && brLendo === 'todos' ? $('stBrinde').textContent : ''),
     videoComum: () => vidsBrinde().filter(v => !v.brindeItem).map(v => v.name).join(', '),
     nomesBrinde: () => { S.brinde.usar = null; aplicarBrinde(); brindeUi(); },
     nomeBrinde: (id, nome) => { const it = S.brinde.itens.find(i => i.id === id); if (!it || it.nome === nome) return; it.nome = nome; S.brinde.auto = false; aplicarBrinde(); brindeUi(); save(); refazerDivisao(); if (S.plan.length && S.brinde.tem) replanejarPorBrinde(true); },
@@ -4907,9 +4932,12 @@ function passosLigar() {
     receberBrindes,
     estadoBrinde: (id) => {
       const it = S.brinde.itens.find(i => i.id === id) || {}, v = videosDoBrinde(id)[0], sh = v && v.shots.find(x => x.brindeItem === id);
-      if (sh) return { ok: true, img: thumbAt(v, sh.pico != null ? sh.pico : (sh.start + sh.end) / 2) || '', txt: sh.dividido ? `Achei no vídeo, de ${num(sh.start, 1)} a ${num(sh.end, 1)} s${sh.recorte ? ', recortando só ele' : ''}.` : v.name };
-      if (brindeBusy) return { txt: $('stBrinde').textContent || 'Lendo o vídeo…' };
-      if (vidsBrinde().length) return { txt: 'Não achei separado: nessa hora o vídeo dos brindes segue na tela.' };
+      const espera = brindeBusy && brFila.has(id) ? `Recebi ${brFila.get(id)}. É o próximo a ser lido.` : brindeBusy && brLendo === id ? $('stBrinde').textContent : '';
+      if (sh) return { ok: true, img: thumbAt(v, sh.pico != null ? sh.pico : (sh.start + sh.end) / 2) || '', txt: espera || (brindeErro.has(id) ? brindeErro.get(id) : sh.dividido ? `Achei no vídeo, de ${num(sh.start, 1)} a ${num(sh.end, 1)} s${sh.recorte ? ', recortando só ele' : ''}.` : v.name) };
+      if (espera) return { txt: espera };
+      if (brindeBusy && (!brLendo || brLendo === 'todos')) return { txt: $('stBrinde').textContent || 'Lendo o vídeo…' };
+      if (brindeErro.has(id)) return { txt: brindeErro.get(id) };
+      if (vidsBrinde().length && (it.nome || '').trim()) return { txt: 'Não achei separado: nessa hora o vídeo dos brindes segue na tela.' };
       const ch = palavraDoBrinde(it.nome); return { txt: ch ? `Aparece quando a voz disser “${ch}”.` : 'Escreva como a voz fala.' };
     },
     semBrindeSeVazio: (tem) => {

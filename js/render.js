@@ -2,10 +2,10 @@
 // Cada take toca o trecho escolhido do vídeo cru, recortado pra 9:16; por cima, legenda e selos
 // opcionais no estilo dos criativos; por baixo, narração (+ música opcional, mais baixa).
 import { Muxer, ArrayBufferTarget } from '../vendor/mp4-muxer.mjs';
-import { openVideo, seek } from './video.js?v=105';
+import { openVideo, seek } from './video.js?v=110';
 import { fonteRapida, abrirTake, semRapido } from './leitor.js?v=105';
 import { matchTokens } from './text.js?v=103';
-import { escritaNoTrecho, limparTrecho, remendosDoTake } from './apagador.js?v=105';
+import { escritaNoTrecho, limparTrecho, remendosDoTake } from './apagador.js?v=110';
 import { colarRemendos } from './remendo.js?v=101';
 import { drawCaptionMov, stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov, MOV_POS } from './mov.js?v=103';
 import { CORES, paletaDe, legendaNova, ehLegendaNova, legendaPorPalavra, selosNovos, movimentoDoSelo, FONTES_NOVAS, precoNum, partesDoPreco } from './presets.js?v=86';

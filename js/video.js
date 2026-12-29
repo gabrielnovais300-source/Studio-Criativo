@@ -378,10 +378,10 @@ function quadrosNoWorker(file, onProg) {
 // a escrita passou a ser tratada depois de o vídeo já ter sido separado: lê o arquivo de novo só para procurar texto
 export async function procurarEscrita(file, shots) { try { const q = await quadrosNoWorker(file, () => {}); return await textosDe(q.ocr, shots); } catch (e) { console.warn('procurar escrita:', e && e.message || e); return null; } }
 
-export async function analyzeVideo(file, onProgress) {
+export async function analyzeVideo(file, onProgress, { prio = 1 } = {}) {
   if (!semWorker && typeof Worker !== 'undefined' && 'VideoDecoder' in self) {
     try {
-      const q = await pesado('separação dos takes', () => quadrosNoWorker(file, onProgress), { prio: 1, limite: 600000 }); // um vídeo por vez, e nunca junto com um modelo de IA
+      const q = await pesado('separação dos takes', () => quadrosNoWorker(file, onProgress), { prio, limite: 600000 }); // um vídeo por vez, e nunca junto com um modelo de IA
       ultimas = q.samples;
       const { cuts, unstable, shots, rejeitados } = detectShots(q.samples, q.duration);
       const overlay = await detectOverlay(q.thumbs).catch(() => ({ crop: 'C', score: {} }));
