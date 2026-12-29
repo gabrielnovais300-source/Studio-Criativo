@@ -4,7 +4,7 @@
 // o take que ilustra uma palavra-chave entra no começo do bloco que a contém (0–0,35 s antes dela),
 // gancho com o plano mais forte, CTA com o produto de frente.
 import { categoriasDaFala, BOTAO_CTA } from './text.js?v=103';
-import { janelasDosBrindes } from './brindes.js?v=99';
+import { janelasDosBrindes, fraseDoNome, reDaFrase } from './brindes.js?v=112';
 import { CONCEITOS, conceitoPor, conceitosDaFala, descreveConceito } from './conceitos.js?v=106';
 
 export const TAGS = {
@@ -1393,7 +1393,11 @@ export function chaveDoNome(nome) {
 }
 // v93: um brinde da lista → o que a fala diz quando cita ELE (o substantivo do nome e, se for um brinde conhecido,
 // as outras formas: "relógio"/"relógios"/"smartwatch", "óculos", "boné"/"bonés")
+// v112: cartão com frase: se a 1ª palavra é verbo ou palavra solta ("ganha 11", "leva junto"), só a frase inteira vale; "ganha" sozinha
+// aparece em "ganha frete grátis"
+const SEM_COISA = /^(ganh|lev|receb|vem|vao|acompanh|compr|pag|aproveit|garant|cheg|hoje|ainda|junto|gratis|tudo|isso|voce|agora|mais|olha|veja|sabe)/;
 export function reDoBrinde(nome) {
+  const P = fraseDoNome(nome); if (P && SEM_COISA.test(chaveDoNome(nome) || P[0])) return reDaFrase(P);
   const s = sa(nome || ''), w = chaveDoNome(nome);
   const fontes = Object.values(BRINDES).filter(B => B.re.test(s) && (!w || B.re.test(w))).map(B => B.re.source);
   if (w) fontes.push('\\b(' + raizBr(w) + ')\\b');
@@ -1613,7 +1617,7 @@ let GIRO_BR = 0;                                            // muda a cada varia
 export function girarBrindes(n) { GIRO_BR = Math.max(0, n | 0); }
 function takesDosBrindes(slots, ks, shotsBr, videos, excluir) {
   const out = new Map(), usados = new Set(), falta = [];
-  const nInteiro = v => (v.shots || []).find(sh => sh.inteiro) || null;
+  const nInteiro = v => (v.shots || []).find(sh => sh.inteiro) || null; // só o vídeo enviado em "todos" tem: o do cartão de um brinde (v112) nunca aparece no lugar de outro
   const porVideo = new Map(); for (const v of videos) if (v.pool === 'brinde') { const sh = nInteiro(v), s = sh && shotsBr.find(x => x.id === sh.id); if (s) porVideo.set(v.id, s); }
   const nomeDe = id => { const i = BRINDE.itens.find(x => x.id === id); return i ? i.nome : 'o brinde'; };
   for (const k of ks) {
@@ -1630,14 +1634,14 @@ function takesDosBrindes(slots, ks, shotsBr, videos, excluir) {
     if (so && seguir && seguir.end - seguir.start > sh.end - sh.start + 0.05) { x = Math.max(0, Math.min(sh.start, seguir.end - D)); out.set(k, { sh: seguir, x: +x.toFixed(3), motivo, ...(seguir.end - x < D - 0.01 ? { curto: true, ate: seguir.end } : {}) }); continue; }
     out.set(k, { sh, x: sh.start, motivo, curto: true, ate: sh.end });
   }
-  for (const k of falta) { // sem vídeo deste: o anterior (colado) segue; senão o do próximo começa antes
+  if (porVideo.size) for (const k of falta) { // sem vídeo deste, com um vídeo de todos: o anterior (colado) segue; senão o do próximo começa antes
     const sl = slots[k], D = sl.dur, ant = slots[k - 1] && Math.abs(slots[k - 1].t1 - sl.t0) < 0.01 ? out.get(k - 1) : null;
-    if (ant) { const v = porVideo.get(ant.sh.videoId) || ant.sh, x = ant.x + slots[k - 1].dur, resta = v.end - x; // continua de onde parou
+    if (ant && porVideo.has(ant.sh.videoId)) { const v = porVideo.get(ant.sh.videoId) || ant.sh, x = ant.x + slots[k - 1].dur, resta = v.end - x; // continua de onde parou
       const x2 = resta >= 0.1 ? x : Math.max(v.start, v.end - 0.1);
       out.set(k, { sh: v, x: +x2.toFixed(3), motivo: `Sem vídeo de ${nomeDe(sl.brindeItem)}: o vídeo dos brindes segue na tela.`, ...(v.end - x2 < D - 0.01 ? { curto: true, ate: v.end } : {}) }); continue; }
     const prox = ks.find(q => q > k && out.has(q)); let v = null, x = 0;
-    if (prox !== undefined && Math.abs(slots[prox].t0 - sl.t1) < 0.01) { const e = out.get(prox); v = porVideo.get(e.sh.videoId) || e.sh; x = Math.max(v.start, e.x - D); if (e.x - D < v.start - 0.01) { const folga = v.end - v.start - D - slots[prox].dur; if (folga >= 0 && !e.sh.recorte && !e.sh.dividido) { out.set(prox, { ...e, sh: v, x: +(v.start + D).toFixed(3) }); delete out.get(prox).curto; delete out.get(prox).ate; } x = v.start; } }
-    else { v = [...porVideo.values()][0] || shotsBr.find(sh => !(excluir[k] || []).includes(sh.id)); x = v ? v.start : 0; }
+    if (prox !== undefined && porVideo.has(out.get(prox).sh.videoId) && Math.abs(slots[prox].t0 - sl.t1) < 0.01) { const e = out.get(prox); v = porVideo.get(e.sh.videoId) || e.sh; x = Math.max(v.start, e.x - D); if (e.x - D < v.start - 0.01) { const folga = v.end - v.start - D - slots[prox].dur; if (folga >= 0 && !e.sh.recorte && !e.sh.dividido) { out.set(prox, { ...e, sh: v, x: +(v.start + D).toFixed(3) }); delete out.get(prox).curto; delete out.get(prox).ate; } x = v.start; } }
+    else { v = [...porVideo.values()][0]; x = v.start; }
     if (v) out.set(k, { sh: v, x: +x.toFixed(3), motivo: `Sem vídeo de ${nomeDe(sl.brindeItem)}: entra o vídeo dos brindes.`, ...(v.end - x < D - 0.01 ? { curto: true, ate: v.end } : {}) });
   }
   // o mesmo vídeo em janelas coladas nunca volta ao começo: segue de onde estava
