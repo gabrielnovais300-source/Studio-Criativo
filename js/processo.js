@@ -1,7 +1,7 @@
 // v104: UMA fonte só para "como o vídeo final é montado". O ritmo e os critérios são os que o estúdio usa de verdade na
 // montagem (medidos nos criativos de referência); o texto vai junto em cada pedido para a IA do computador, para ela descrever e dar nota aos takes
 // pelos mesmos critérios que escolhem o que entra no vídeo.
-import { DE_VESTIR, exigencia, ritmoDaPeca } from './planner.js?v=112';
+import { DE_VESTIR, exigencia, ritmoDaPeca } from './planner.js?v=114';
 export function regrasDaMontagem(produto = '') {
   const s = ritmoDaPeca(produto).toFixed(1).replace('.', ',');
   return ` COMO O VÍDEO É MONTADO (é com estes critérios que cada trecho é escolhido): 1) cada vídeo cru é separado nos cortes secos e nas fusões, e um trecho nunca mistura duas cenas; 2) cada trecho fica cerca de ${s} segundo na tela e entra na palavra que cita o que ele mostra; 3) o que decide é a imagem mostrar claramente o que a fala diz naquele segundo, e só depois vêm nitidez e movimento; 4) a mesma cena não se repete e dois trechos seguidos não podem ser quase iguais; 5) a abertura e o fim mostram ${DE_VESTIR() ? 'a peça inteira em uso, de frente' : 'o produto inteiro no lugar onde é usado'}; 6) trecho borrado, escuro ou com escrita na tela perde para um limpo.`;

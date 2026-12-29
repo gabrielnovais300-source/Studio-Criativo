@@ -8,31 +8,31 @@ import * as PM from './podcast.js?v=103';
 import { toMono, resample } from './audio.js?v=103';
 import * as asr from './asr.js?v=105';
 import * as ui from './ui.js?v=113';
-import { analyzeVideo, lerVideoInteiro, procurarEscrita, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=112';
+import { analyzeVideo, lerVideoInteiro, procurarEscrita, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=114';
 import * as vez from './vez.js?v=105';
-import { marcarTextos, tratarTexto, mudouTratarTexto, provarTextos } from './textos.js?v=105';
-import { provar, ouvirApagador } from './apagador.js?v=112';
+import { marcarTextos, tratarTexto, mudouTratarTexto, provarTextos } from './textos.js?v=114';
+import { provar, ouvirApagador } from './apagador.js?v=114';
 import { lerMusicas, publicoDoCaminho, nomeLimpo, chaveMusica } from './musicas.js?v=100';
 import { montarPassos } from './passos.js?v=111';
 import { brindesDaFala, fraseDoNome } from './brindes.js?v=112';
-import { acharBrindes, soltarDetector } from './detector.js?v=112';
+import { acharBrindes, soltarDetector } from './detector.js?v=114';
 import { montarListaBrindes } from './brindes-lista.js?v=111';
-import { setProduto, produtoDaFala, PRODUTO, DE_VESTIR, exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, chaveDoNome, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=112';
-import { analisarNoNavegador, pecaDaFala, soltarVisao } from './visao.js?v=112';
-import { analisarComQwen, responderNavegador, temWebGPU, soltarQwen } from './qwen.js?v=112';
-import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=112';
+import { setProduto, produtoDaFala, PRODUTO, DE_VESTIR, exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, chaveDoNome, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=114';
+import { analisarNoNavegador, pecaDaFala, soltarVisao } from './visao.js?v=114';
+import { analisarComQwen, responderNavegador, temWebGPU, soltarQwen } from './qwen.js?v=114';
+import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=114';
 import * as el from './eleven.js?v=86';
 import * as gem from './gemini.js?v=86';
 import * as vox from './voxcpm.js?v=103';
 import { promptRoteiros, lerRoteiros } from './roteiros.js?v=86';
 import { separarRoteiros, lerArquivoDeRoteiro, ARQ_ROT, COMO } from './separar.js?v=103';
-import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=112';
+import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=114';
 import * as PR from './presets.js?v=86';
 import { valorPorMenos } from './mov.js?v=103';
-import { Preview } from './preview.js?v=112';
-import { renderTimeline, setPlayhead } from './timeline.js?v=112';
+import { Preview } from './preview.js?v=114';
+import { renderTimeline, setPlayhead } from './timeline.js?v=114';
 import { makeZip, emPartes } from './zip.js?v=86';
-import { montarProjeto } from './ponte.js?v=112';
+import { montarProjeto } from './ponte.js?v=114';
 import * as VM from './variacoes.js?v=93';
 
 const $ = (id) => document.getElementById(id);
@@ -325,7 +325,7 @@ segInit('tirarLeg', () => { tirarLegAplicar(); for (const v of S.videos) { marca
 let avisouIA = false;
 ouvirApagador(e => {
   const el = $('pvEscrita'); if (el) { el.hidden = !e.fazendo; el.textContent = e.baixando ? `Baixando a IA que apaga a escrita (só na primeira vez) · ${Math.round(e.baixando * 100)}%` : 'Apagando a escrita dos vídeos…'; }
-  if (e.semIA && !avisouIA) { avisouIA = true; toast('Não consegui baixar a IA que apaga a escrita (precisa de internet na primeira vez). Usei um fundo simples no lugar.', 'warn'); }
+  if (e.semIA && !avisouIA) { avisouIA = true; toast('Não consegui baixar a IA que apaga a escrita (precisa de internet na primeira vez). Vou tirar a escrita pelo enquadramento.', 'warn'); }
 });
 
 // ---------- 1) narração ----------
@@ -1498,7 +1498,7 @@ async function alignNow() {
               $('trocasNote').textContent = n ? `${quemIA()} corrigiu ${n} trecho${n > 1 ? 's' : ''} que o reconhecimento ouviu errado: ${r.trocas.slice(0, 12).map(([a, b]) => `"${a}" → "${b}"`).join(', ')}${n > 12 ? '…' : ''}.` : '';
             }
           } catch (e) {
-            if (ehSemCreditos(e)) { marcarSemCreditos(e); toast('O Claude está sem créditos de API: fiz a legenda sem ele. Em "Testar o Claude" está como resolver.', 'warn'); }
+            if (ehSemCreditos(e)) { if (motor() === 'claude') await semClaudeSegue(); else { marcarSemCreditos(e); toast('O Claude está sem créditos de API: fiz a legenda sem ele.', 'warn'); } }
             else toast('Não deu para usar o Claude na legenda: ' + errorText(e), 'err');
           }
         }
@@ -1796,7 +1796,7 @@ async function descreverAgora() {
       if (motor() === 'pc') await esperarIaPc();
       if (!aiImages) { await iaMudou(); if (!aiImages) throw new Error(motor() === 'claude' ? 'O Claude não está ligado aqui (sem chave, sem créditos ou sem acesso).' : 'Nenhuma IA respondeu neste computador.'); }
       await tagNow(); if (S.videos.some(v => v.shots.some(s => s.claude))) return; falha = 'não devolveu nenhuma descrição';
-    } catch (e) { if (e && e.code === 'cancelled') throw e; if (ehSemCreditos(e)) { marcarSemCreditos(e); falha = 'sem créditos de API'; } else falha = String(e && e.message || errorText(e)); }
+    } catch (e) { if (e && e.code === 'cancelled') throw e; if (ehSemCreditos(e)) { if (motor() === 'claude') { await semClaudeSegue(); break; } marcarSemCreditos(e); falha = 'sem créditos de API'; } else falha = String(e && e.message || errorText(e)); }
     // v99: nada entra no lugar sem perguntar
     const r = await perguntarMotor(falha.replace(/\.$/, ''), 'descrever os takes');
     if (r === 'tentar') { await iaMudou(); continue; }
@@ -1822,6 +1822,9 @@ async function esperarIaPc() {
     await new Promise(r => setTimeout(r, 1500));
   }
 }
+// v114: Claude sem créditos (ou sem chave) não tem o que perguntar: o estúdio passa para "Só a lógica", avisa e segue até o fim, sem gastar nada
+const AVISO_LOGICA = 'O Claude está sem créditos. Passei para "Só a lógica": não usa token nenhum, e o estúdio segue sozinho até o fim.';
+async function semClaudeSegue() { await definirMotor('logica', { quieto: true }); $('quemNota').textContent = AVISO_LOGICA; toast(AVISO_LOGICA, 'warn'); }
 // a IA escolhida não respondeu: pergunta, em vez de trocar escondido
 function perguntarMotor(motivo, tarefa) {
   const m = motor() || 'claude', d = $('dlgMotor');
@@ -1892,7 +1895,7 @@ async function testarClaude() {
     let rv = null;
     if (window.__estudioWeb && window.__estudioWeb.testarReserva) { try { const c = document.createElement('canvas'); c.width = c.height = 48; c.getContext('2d').fillRect(0, 0, 48, 48); rv = await window.__estudioWeb.testarReserva(await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9))); } catch {} }
     if (rv && rv.ok) { const m = `O Claude não respondeu (${(e && e.message ? e.message : errorText(e)).slice(0, 160)}), mas a IA reserva está funcionando (${rv.modelo}): a análise continua com ela, com as mesmas regras e o mesmo formato.`; $('quemNota').textContent = m; toast(m, 'warn'); return; }
-    if (ehSemCreditos(e)) marcarSemCreditos(e);
+    if (ehSemCreditos(e)) { await semClaudeSegue(); return; }
     const m = 'O Claude não respondeu: ' + (e && e.message ? e.message : errorText(e)); $('quemNota').textContent = m; toast(m, 'err');
   } finally { b.disabled = false; }
 }

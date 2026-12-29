@@ -6,11 +6,12 @@
 //  · os selos (preço, desconto, oferta, CTA) viram imagens com a mesma entrada e saída;
 //  · a narração (já sem as pausas) entra em zero; a música entra baixa e some no fim.
 // Nada aqui grava vídeo: só descreve a edição para a timeline abrir.
-import { W, H, paletaDe, MOLDURA, cropFor, cover, frameRect, framingFor, stickerDrawers, stickerTimeline, captionGroups, pop, loadFonts, legendaEscondida } from './render.js?v=112';
+import { W, H, paletaDe, MOLDURA, cropFor, cover, frameRect, framingFor, stickerDrawers, stickerTimeline, captionGroups, pop, loadFonts, legendaEscondida } from './render.js?v=114';
+import { janelaNaMarra } from './corte-limpo.js?v=114';
 import { stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov } from './mov.js?v=103';
 import { selosNovos, movimentoDoSelo, LEGENDAS_NOVAS } from './presets.js?v=86';
-import { clipeLimpo } from './apagador-clipe.js?v=112';
-import { ESTILOS, idDoEstilo, faixa, ehKaraoke } from './ponte-legenda.js?v=112';
+import { clipeLimpo } from './apagador-clipe.js?v=114';
+import { ESTILOS, idDoEstilo, faixa, ehKaraoke } from './ponte-legenda.js?v=114';
 
 export const VERSAO_PONTE = 1;
 const P = (v) => ({ v, k: [] });
@@ -258,10 +259,10 @@ export async function montarProjeto(e) {
     const { start, duration } = intervalo(tk.f0, tk.f1, fps);
     if (!vid) { semTake++; markers.push({ id: 'mk_e_falta' + tk.k, time: start, type: 'marker', label: `Take ${tk.k + 1} sem vídeo`, color: '#ff5252' }); continue; }
     if (!medidas.has(vid.id)) medidas.set(vid.id, await medidasDoVideo(vid));
-    const shot = (vid.shots || []).find(x => x.id === p.shotId), crop = framingFor(vid, shot, cfg, p); let m = medidas.get(vid.id), aid = idArquivo(vid.file), entrada = p.in, limpo = false;
+    const shot = (vid.shots || []).find(x => x.id === p.shotId), crop0 = framingFor(vid, shot, cfg, p); let crop = crop0, m = medidas.get(vid.id), aid = idArquivo(vid.file), entrada = p.in, limpo = false;
     if (crop.escrita) { // v101: o take vai para a timeline já sem a escrita (um arquivo só dele, no lugar do vídeo cru)
       try { const c = await clipeLimpo(crop.escrita, `take-${tk.k + 1}-sem-escrita`, fps); limpo = true; if (c) { m = { ...m, w: c.w, h: c.h, dur: c.dur }; aid = idArquivo(c.file); entrada = 0; assets[aid] = { id: aid, name: c.file.name, kind: 'video', mime: 'video/mp4', size: c.file.size, duration: c.dur, width: c.w, height: c.h, hasAudio: false, internal: false, createdAt: 0, semAudio: true }; media.set(aid, c.file); } }
-      catch (e) { console.warn('take sem escrita para a timeline:', e && e.message || e); }
+      catch (e) { console.warn('take sem escrita para a timeline:', e && e.message || e); crop = janelaNaMarra(crop) || crop; } // v114: em vez de cobrir com um borrão, o enquadramento tira a escrita
     }
     if (!assets[aid]) {
       assets[aid] = { id: aid, name: vid.name || vid.file.name, kind: 'video', mime: vid.file.type || 'video/mp4', size: vid.file.size, duration: m.dur, width: m.w, height: m.h, hasAudio: false, internal: false, createdAt: 0, semAudio: true };
