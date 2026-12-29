@@ -3,7 +3,8 @@
 // param quando a aba fica em segundo plano ou a janela é minimizada) e não pula quadro nenhum.
 import { createFile, DataStream, Endianness } from '../vendor/mp4box.min.mjs';
 import { SW, SH, THUMB_W, THUMB_H, coverRect, amostra } from './quadro.js?v=86';
-const OCR_W = 320, OCR_H = 576, OCR_PASSO = 0.5;
+import { Cortes, Fusoes, paraYuv, juntarCortes, CW, CH } from './cortes.js?v=104';
+const OCR_W = 320, OCR_H = 576, OCR_PASSO = 0.5, QUADRO_PASSO = 0.25;
 
 self.onmessage = async (e) => {
   const { id, file, ocr = true } = e.data;
@@ -77,9 +78,15 @@ async function analisar(file, onProg, comOcr = true) {
   const dur = (tr.duration && tr.timescale ? tr.duration / tr.timescale : 0) || (info.duration / info.timescale);
   const largura = rot % 180 ? tr.video.height : tr.video.width, altura = rot % 180 ? tr.video.width : tr.video.height;
 
+  // v104: o quadro sai do vídeo UMA vez, em 216×384, e as medidas (54×96), os cortes (72×128) e a miniatura saem dessa cópia. Tirar
+  // do quadro inteiro para cada uma custava 5 ms por vez num vídeo Full HD
+  const MW = 216, MH = 384, mc = new OffscreenCanvas(MW, MH), mctx = mc.getContext('2d', { willReadFrequently: true, alpha: false }); mctx.imageSmoothingQuality = 'medium';
+  const pula = amostras.length / Math.max(0.1, dur) > 45; // 60 quadros por segundo: um sim, um não (os Douyin de 60 são de 30 com quadro repetido)
   const small = new OffscreenCanvas(SW, SH), sctx = small.getContext('2d', { willReadFrequently: true });
   const th = new OffscreenCanvas(THUMB_W, THUMB_H), tctx = th.getContext('2d');
-  // 2 quadros por segundo, maiores (320×576), para o detector de escrita (js/textos.js); em JPEG: ocupam ~25× menos memória
+  const cc = new OffscreenCanvas(CW, CH), cctx = cc.getContext('2d', { willReadFrequently: true, alpha: false }), cortes = new Cortes(), fusoes = new Fusoes(); // cortes e fusões, quadro a quadro
+  // 4 quadros por segundo, maiores (320×576): a análise dos takes olha estes, sem abrir o vídeo de novo (v104: era a parte mais
+  // demorada); 2 por segundo vão também para o detector de escrita (js/textos.js). Em JPEG: ocupam ~25× menos memória
   const oc = new OffscreenCanvas(OCR_W, OCR_H), octx = oc.getContext('2d');
   const desenhar = (g, fr, W, H) => {
     const fw = fr.displayWidth, fh = fr.displayHeight;
@@ -95,22 +102,27 @@ async function analisar(file, onProg, comOcr = true) {
     g.restore();
   };
 
-  const samples = [], thumbs = [], pend = [], ocr = [];
-  let prevGy = null, nextThumb = 0, nextOcr = 0, erro = null, n = 0;
+  const samples = [], thumbs = [], pend = [], ocr = [], quadros = [];
+  let prevGy = null, nextThumb = 0, nextOcr = 0, nextQ = 0, erro = null, n = 0, ordem = 0;
   const total = amostras.length;
   const dec = new VideoDecoder({
     output: (fr) => {
       try {
+        if (pula && ordem++ % 2) return;
         const t = Math.max(0, fr.timestamp / 1e6 - t0);
-        desenhar(sctx, fr, SW, SH);
+        desenhar(mctx, fr, MW, MH); sctx.drawImage(mc, 0, 0, SW, SH);
         const d = sctx.getImageData(0, 0, SW, SH).data;
         const am = amostra(t, d, prevGy); prevGy = am.gy; samples.push(am.s);
         if (t >= nextThumb) {
-          desenhar(tctx, fr, THUMB_W, THUMB_H);
+          tctx.drawImage(mc, 0, 0, THUMB_W, THUMB_H);
           const p = th.convertToBlob({ type: 'image/jpeg', quality: 0.72 }).then(b => thumbs.push({ t, url: paraDataURL(b) }));
           pend.push(p); nextThumb = t + 0.5;
         }
-        if (comOcr && t >= nextOcr - 1e-3 && ocr.length < 2400) { desenhar(octx, fr, OCR_W, OCR_H); pend.push(oc.convertToBlob({ type: 'image/jpeg', quality: 0.9 }).then(blob => ocr.push({ t, blob }))); nextOcr = Math.max(nextOcr + OCR_PASSO, t + OCR_PASSO * 0.6); }
+        cctx.drawImage(mc, 0, 0, CW, CH); const yuv = paraYuv(cctx.getImageData(0, 0, CW, CH).data); cortes.quadro(yuv); fusoes.quadro(yuv, t);
+        if (t >= nextQ - 1e-3 && quadros.length < 4800) {
+          const le = comOcr && t >= nextOcr - 1e-3 && ocr.length < 2400, q = { t, blob: null }; if (le) { ocr.push(q); nextOcr = Math.max(nextOcr + OCR_PASSO, t + OCR_PASSO * 0.6); }
+          desenhar(octx, fr, OCR_W, OCR_H); quadros.push(q); pend.push(oc.convertToBlob({ type: 'image/jpeg', quality: 0.9 }).then(blob => { q.blob = blob; })); nextQ = Math.max(nextQ + QUADRO_PASSO, t + QUADRO_PASSO * 0.6);
+        }
       } catch (err) { erro = erro || err; }
       finally { fr.close(); }
       if (++n % 15 === 0) onProg(Math.min(0.99, n / total));
@@ -129,7 +141,8 @@ async function analisar(file, onProg, comOcr = true) {
   await Promise.all(pend);
   if (erro) throw erro;
   if (samples.length < 5) { throw new Error('Não consegui ler os quadros deste vídeo.'); }
-  samples.sort((a, b) => a.t - b.t); thumbs.sort((a, b) => a.t - b.t); ocr.sort((a, b) => a.t - b.t);
+  juntarCortes(samples, cortes, fusoes);
+  samples.sort((a, b) => a.t - b.t); thumbs.sort((a, b) => a.t - b.t); ocr.sort((a, b) => a.t - b.t); quadros.sort((a, b) => a.t - b.t);
   onProg(1);
-  return { samples, thumbs, ocr, duration: dur, width: largura, height: altura };
+  return { samples, thumbs, ocr, quadros, duration: dur, width: largura, height: altura };
 }
