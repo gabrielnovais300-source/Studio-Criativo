@@ -13,9 +13,10 @@ import * as vez from './vez.js?v=105';
 import { marcarTextos, tratarTexto, mudouTratarTexto, provarTextos } from './textos.js?v=105';
 import { provar, ouvirApagador } from './apagador.js?v=110';
 import { lerMusicas, publicoDoCaminho, nomeLimpo, chaveMusica } from './musicas.js?v=100';
-import { montarPassos } from './passos.js?v=110';
+import { montarPassos } from './passos.js?v=111';
 import { brindesDaFala } from './brindes.js?v=99';
 import { acharBrindes, soltarDetector } from './detector.js?v=110';
+import { montarListaBrindes } from './brindes-lista.js?v=111';
 import { setProduto, produtoDaFala, PRODUTO, DE_VESTIR, exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, chaveDoNome, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=106';
 import { analisarNoNavegador, pecaDaFala, soltarVisao } from './visao.js?v=110';
 import { analisarComQwen, responderNavegador, temWebGPU, soltarQwen } from './qwen.js?v=110';
@@ -72,7 +73,7 @@ function toast(msg, kind = '') {
 function stepState(s, st) { ui.setEstado(s, { k: st || 'todo', badge: '' }); }
 let curStep = 's1';
 var PASSOS = null; // v99: o passo a passo (js/passos.js)
-function etapasPassos() { try { if (PASSOS && PASSOS.simples()) PASSOS.ver(); } catch {} }
+function etapasPassos() { try { if (PASSOS && PASSOS.simples()) PASSOS.ver(); else if (S.brinde.tem) brindeTela(); } catch {} }
 // desfazer/refazer da seleção e da sincronia (cópia do plano inteiro antes de cada mudança)
 let pv = null; // o player da pré-visualização (criado na Sincronia)
 const hist = ui.criarHistorico({
@@ -744,32 +745,35 @@ function itensDoNome(nome) { return String(nome || '').split(/\s*(?:,|\+|&|\/|;|
 // a palavra do nome que a fala precisa dizer, como foi digitada ("relógio", com acento)
 function palavraDoBrinde(nome) { const ch = chaveDoNome(nome); if (!ch) return ''; const tira = t => t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase(); return String(nome).split(/[^\p{L}\p{N}]+/u).find(w => tira(w) === ch) || ch; }
 function brindeNomeDe(id) { const it = S.brinde.itens.find(i => i.id === id); return it && it.nome ? it.nome : 'o brinde'; }
-let brindeRedesenhar = false;
+let brLista = null; // a lista de brindes do modo completo: a mesma do passo a passo (js/brindes-lista.js)
 function brindeUi() {
-  const tem = S.brinde.tem, vb = vidsBrinde();
   if (!S.brinde.itens.length) S.brinde.itens.push({ id: 'b1', nome: '' });
-  $('brindeSim').hidden = !tem;
-  const resumo = S.brinde.itens.filter(i => i.nome).map(it => { const vs = videosDoBrinde(it.id); return `${it.nome}${vs.length ? ` (${vs.length} vídeo${vs.length > 1 ? 's' : ''})` : ' (falta o vídeo)'}`; });
-  $('brindeResumo').textContent = !tem ? 'Sem brinde: todos os takes são do produto.' : resumo.length ? `${resumo.length} brinde${resumo.length > 1 ? 's' : ''}: ${resumo.join(' · ')}` : 'Escreva o nome do brinde e envie o vídeo dele.';
-  $('brindeNota').textContent = !tem ? '' : S.brinde.modo === 'manual'
-    ? 'Desmarque nos cartões os takes que não devem entrar. Na Sincronia, cada trecho tem o botão "É do brinde" para você escolher onde ele entra (e "Tirar o brinde daqui" para tirar).'
-    : 'O take de cada brinde entra na palavra dele e fica até a vírgula ou o “e”; o último vai até o fim da frase, mesmo que dê um take bem rápido. Com menos vídeos do que brindes, a IA grátis separa cada um; o que ela não achar separado, o vídeo segue na tela até o último brinde.';
-  if (!tem) { aplicarBrinde(); return; }
-  // digitando o nome de um brinde: os cartões só são redesenhados quando o campo perde o foco (senão o texto sumia)
-  const ativo = document.activeElement;
-  if (ativo && ativo.matches && ativo.matches('#brindeItens input[data-bnome]')) { brindeRedesenhar = true; aplicarBrinde(); return; }
-  brindeRedesenhar = false;
-  const semVid = new Set(BRINDE.semVideo || []);
-  $('brindeItens').innerHTML = S.brinde.itens.map((it, i) => {
-    const vs = videosDoBrinde(it.id), takes = vs.flatMap(v => v.shots.filter(sh => sh.brindeItem === it.id).map(sh => ({ v, sh }))), ch = palavraDoBrinde(it.nome);
-    return `<div class="brinde-item${semVid.has(it.id) && !vs.length ? ' falta' : ''}" data-item="${esc(it.id)}">
-      <div class="brinde-item-t"><label>Brinde ${i + 1}<input data-bnome="${esc(it.id)}" value="${esc(it.nome)}" placeholder="${i ? 'ex.: óculos de sol' : 'ex.: relógio tático'}" autocomplete="off"></label>${S.brinde.itens.length > 1 ? `<button type="button" class="btn sm" data-brm="${esc(it.id)}">Remover</button>` : ''}</div>
-      <label class="drop slim" data-bdrop="${esc(it.id)}"><input type="file" data-bvid="${esc(it.id)}" accept="video/*,.mp4,.mov,.webm,.m4v" multiple><b>${vs.length ? `${vs.length} vídeo${vs.length > 1 ? 's' : ''} · ${takes.length} take${takes.length === 1 ? '' : 's'} · trocar` : 'Solte aqui o vídeo deste brinde (ou clique)'}</b><small>${ch ? `Entra só quando a fala disser “${esc(ch)}”, começando na palavra.` : 'Escreva o nome acima: o vídeo entra quando a fala disser esse nome.'}${semVid.has(it.id) && !vs.length ? ' A fala deste áudio cita este brinde e ainda falta o vídeo dele.' : ''}</small></label>
-      ${takes.length ? `<div class="brinde-takes">${takes.map(({ v, sh }) => `<label title="${esc(v.name)} · ${num(sh.start, 1)}–${num(sh.end, 1)} s"><input type="checkbox" data-br="${esc(sh.id)}"${!S.brinde.usar || S.brinde.usar.has(sh.id) ? ' checked' : ''}><img src="${thumbAt(v, (sh.start + sh.end) / 2) || ''}" alt="Take ${esc(sh.id)}" loading="lazy"><span>${esc(sh.id)} · ${num(sh.end - sh.start, 1)} s</span></label>`).join('')}</div>` : ''}
-    </div>`;
-  }).join('');
-  aplicarBrinde();
+  aplicarBrinde(); brindeTela();
 }
+function porTexto(e, t) { if (e.textContent !== t) e.textContent = t; }
+const nomesEm = L => L.length > 1 ? `${L.slice(0, -1).join(', ')} e ${L[L.length - 1]}` : L[0] || '';
+// só a tela (a lista, o título e as opções): pode ser chamada a qualquer hora, não muda nada do projeto
+function brindeTela() {
+  const tem = S.brinde.tem, manual = S.brinde.modo === 'manual', n = S.brinde.itens.filter(i => (i.nome || '').trim()).length, cit = tem ? [] : brindesCitados().map(b => b.nome);
+  $('brindeSim').hidden = !tem;
+  porTexto($('brindeResumo'), !tem ? (cit.length ? `Sua narração cita ${nomesEm(cit)}. Marque Sim para mandar ${cit.length > 1 ? 'os vídeos' : 'o vídeo'}.` : 'Sem brinde: todos os takes são do produto.')
+    : S.brinde.auto && n ? `Sua narração cita ${n} brinde${n > 1 ? 's' : ''}.` : 'Mande o vídeo de cada brinde.');
+  if (!tem) return;
+  if (brLista) brLista.ver();
+  $('brindeSt').toggleAttribute('data-lendo', !!brindeBusy); // enquanto lê, o andamento já está no cartão
+  const extras = [manual ? 'eu escolho os takes' : '', (S.brinde.frase || '').trim() ? 'com frase' : '', S.brinde.usar ? 'alguns takes desmarcados' : ''].filter(Boolean);
+  porTexto($('brindeOpT'), `Mais opções dos brindes${extras.length ? ' · ' + extras.join(' · ') : ''}`);
+  porTexto($('brindeNota'), manual
+    ? 'Desmarque os takes que não devem entrar. Na Sincronia, cada trecho tem o botão "É do brinde" para você escolher onde ele entra (e "Tirar o brinde daqui" para tirar).'
+    : 'O take de cada brinde entra na palavra dele e fica até a vírgula ou o “e”; o último vai até o fim da frase, mesmo que dê um take bem rápido.');
+  const html = S.brinde.itens.map(it => {
+    const takes = videosDoBrinde(it.id).flatMap(v => v.shots.filter(sh => sh.brindeItem === it.id).map(sh => ({ v, sh }))); if (!takes.length) return '';
+    return `<fieldset class="brinde-grupo"><legend>${esc(it.nome || 'Brinde')}</legend><div class="brinde-takes">${takes.map(({ v, sh }) => `<label title="${esc(v.name)} · ${num(sh.start, 1)}–${num(sh.end, 1)} s"><input type="checkbox" data-br="${esc(sh.id)}"><img src="${thumbAt(v, (sh.start + sh.end) / 2) || ''}" alt="Take ${esc(sh.id)}" loading="lazy"><span>${esc(sh.id)} · ${num(sh.end - sh.start, 1)} s</span></label>`).join('')}</div></fieldset>`;
+  }).join('');
+  if (brTakesHtml !== html) { brTakesHtml = html; $('brindeTakes').innerHTML = html; $('brindeTakesBox').hidden = !html; }
+  for (const x of $('brindeTakes').querySelectorAll('[data-br]')) x.checked = !S.brinde.usar || S.brinde.usar.has(x.dataset.br);
+}
+let brTakesHtml = '';
 function aplicarBrinde() {
   const itens = S.brinde.itens.filter(i => (i.nome || '').trim());
   setBrinde({ tem: S.brinde.tem, nome: itens.map(i => i.nome).join(' e ') || S.brinde.nome, itens, modo: S.brinde.modo, usar: S.brinde.usar || null, frac: S.modelo && S.modelo.versao !== S.versao && S.modelo.brindeFrac || null, frase: S.brinde.frase || '' }); // a posição do modelo vale para os OUTROS criativos (no próprio, voltava sempre ao lugar antigo)
@@ -799,33 +803,13 @@ function brindeOndeTxt() {
   if ((S.brinde.frase || '').trim() && !fr && !partes.length) return `A frase do brinde não aparece na fala deste áudio (${S.versao || 'C1'}) e nenhum brinde ficou.`;
   return partes.length ? `${partes.join(' · ')}. Confira na Sincronia (trechos em roxo).` : '';
 }
-segInit('temBrinde', v => { S.brinde.tem = v === 'sim'; brindeUi(); if (S.plan.length) replanejarPorBrinde(true); });
+segInit('temBrinde', v => { S.brinde.tem = v === 'sim'; if (S.brinde.tem) BR.preencherCitados(); brindeUi(); if (S.plan.length) replanejarPorBrinde(true); });
 segInit('brindeOnde', v => { S.brinde.modo = v; brindeUi(); if (S.plan.length) replanejarPorBrinde(); });
-$('brindeMais').addEventListener('click', () => { S.brinde.itens.push({ id: novoIdBrinde(), nome: '' }); brindeUi(); const ins = $('brindeItens').querySelectorAll('[data-bnome]'); if (ins.length) ins[ins.length - 1].focus(); });
-$('brindeItens').addEventListener('change', e => {
-  const n = e.target.closest('[data-bnome]');
-  if (n) {
-    const it = S.brinde.itens.find(i => i.id === n.dataset.bnome); if (!it) return;
-    it.nome = n.value.trim();
-    refazerDivisao();
-    // o "change" vem junto com a perda de foco: redesenhar ali mesmo quebrava o clique seguinte
-    setTimeout(() => { brindeUi(); save(); if (S.plan.length) replanejarPorBrinde(true); }, 0); return;
-  }
-  const f = e.target.closest('[data-bvid]');
-  if (f) { const files = [...f.files]; f.value = ''; if (files.length) receberBrindes(files, f.dataset.bvid); return; }
-  const c = e.target.closest('[data-br]');
-  if (c) { const todos = [...$('brindeItens').querySelectorAll('[data-br]')]; S.brinde.usar = new Set(todos.filter(x => x.checked).map(x => x.dataset.br)); if (S.brinde.usar.size === todos.length) S.brinde.usar = null; aplicarBrinde(); if (S.plan.length) replanejarPorBrinde(); }
+$('brindeTakes').addEventListener('change', e => {
+  if (!e.target.closest('[data-br]')) return; const todos = [...$('brindeTakes').querySelectorAll('[data-br]')];
+  S.brinde.usar = new Set(todos.filter(x => x.checked).map(x => x.dataset.br)); if (S.brinde.usar.size === todos.length) S.brinde.usar = null;
+  aplicarBrinde(); brindeTela(); if (S.plan.length) replanejarPorBrinde();
 });
-$('brindeItens').addEventListener('focusout', () => setTimeout(() => { if (brindeRedesenhar && !(document.activeElement && document.activeElement.matches && document.activeElement.matches('#brindeItens input[data-bnome]'))) brindeUi(); }, 0));
-$('brindeItens').addEventListener('click', e => {
-  const b = e.target.closest('[data-brm]'); if (!b) return;
-  const id = b.dataset.brm; S.brinde.itens = S.brinde.itens.filter(i => i.id !== id);
-  S.videos = S.videos.filter(v => !(v.pool === 'brinde' && v.brindeItem === id)); S.brinde.usar = null;
-  brindeUi(); renderVideos(); save(); refazerDivisao(); if (S.plan.length) replanejarPorBrinde(true);
-});
-for (const [ev, fn] of [['dragover', (z, e) => { e.preventDefault(); z.classList.add('over'); }], ['dragleave', z => z.classList.remove('over')],
-  ['drop', (z, e) => { e.preventDefault(); z.classList.remove('over'); const f = [...(e.dataTransfer?.files || [])]; if (f.length) receberBrindes(f, z.dataset.bdrop); }]])
-  $('brindeItens').addEventListener(ev, e => { const z = e.target.closest('[data-bdrop]'); if (z) fn(z, e); });
 $('brindeFrase').addEventListener('change', () => {
   S.brinde.frase = $('brindeFrase').value.trim(); aplicarBrinde(); save();
   if (S.plan.length) replanejarPorBrinde(true);
@@ -885,15 +869,7 @@ async function dividirBrindes() {
 }
 // itemId = o brinde do cartão em que o vídeo foi solto; 'todos' = um vídeo que mostra vários brindes
 const brindeErro = new Map(); // brinde (ou 'todos') → por que o último vídeo não abriu
-// v110: a janela de escolher o vídeo sai sempre DESTE campo, que nunca é trocado. Antes o campo ficava dentro da lista, e a lista é
-// redesenhada enquanto a janela está aberta: quando a pessoa escolhia o arquivo, o campo já não existia e o vídeo se perdia sem aviso
-const brArq = Object.assign(document.createElement('input'), { type: 'file', id: 'brArq', accept: 'video/*,.mp4,.mov,.webm,.m4v', multiple: true, hidden: true }); brArq.tabIndex = -1; document.body.append(brArq);
-let brPara = null, brLendo = null; const brFila = new Map(); // brLendo: o brinde cujo vídeo está sendo lido agora (ou 'todos') · brFila: os que chegaram e esperam a vez
-brArq.addEventListener('change', () => { const f = [...brArq.files], id = brPara; brArq.value = ''; if (f.length && id) { receberBrindes(f, id); setTimeout(etapasPassos, 60); } });
-for (const lista of ['brindeItens', 'psBrLista']) if ($(lista)) $(lista).addEventListener('click', e => {
-  const c = e.target.closest('input[type=file]'); if (!c) return; const li = c.closest('[data-id]');
-  e.preventDefault(); brPara = c.dataset.bvid || (li && li.dataset.id); brArq.value = ''; brArq.click();
-});
+let brLendo = null; const brFila = new Map(); // brLendo: o brinde cujo vídeo está sendo lido agora (ou 'todos') · brFila: os que chegaram e esperam a vez
 function receberBrindes(files, itemId) {
   const vids = files.filter(f => /^video\//.test(f.type) || EXT_VID.test(f.name)); if (!vids.length) { toast('Não reconheci esses arquivos como vídeo.', 'err'); return; }
   const dono = itemId === 'todos' ? null : itemId && S.brinde.itens.some(i => i.id === itemId) ? itemId : (S.brinde.itens[0] || {}).id || 'b1';
@@ -943,6 +919,40 @@ function brindesCitados() {
   const out = []; for (const t of T) for (const b of brindesDaFala(t)) { const c = chaveDoNome(b.nome); if (c && !out.some(x => chaveDoNome(x.nome) === c)) out.push(b); }
   return out;
 }
+// v111: o que a lista de brindes faz, igual no passo a passo e no modo completo
+const BR = {
+  itensBrinde: () => S.brinde.itens, videosBrinde: () => vidsBrinde().length + (brindeBusy ? 1 : 0), lendoBrinde: () => !!brindeBusy,
+  erroTodos: () => brindeErro.get('todos') || (brindeBusy && brLendo === 'todos' ? $('stBrinde').textContent : ''),
+  videoComum: () => vidsBrinde().filter(v => !v.brindeItem).map(v => v.name).join(', '),
+  nomesBrinde: () => { S.brinde.usar = null; aplicarBrinde(); brindeUi(); },
+  nomeBrinde: (id, nome) => { const it = S.brinde.itens.find(i => i.id === id); if (!it || it.nome === nome) return; it.nome = nome; S.brinde.auto = false; aplicarBrinde(); brindeUi(); save(); refazerDivisao(); if (S.plan.length && S.brinde.tem) replanejarPorBrinde(true); },
+  novoBrinde: () => { S.brinde.itens.push({ id: novoIdBrinde(), nome: '' }); S.brinde.auto = false; brindeUi(); },
+  tirarBrinde: (id) => { S.brinde.itens = S.brinde.itens.filter(i => i.id !== id); S.videos = S.videos.filter(v => !(v.pool === 'brinde' && v.brindeItem === id)); S.brinde.usar = null; aplicarBrinde(); brindeUi(); renderVideos(); save(); refazerDivisao(); if (S.plan.length) replanejarPorBrinde(true); },
+  receberBrindes,
+  estadoBrinde: (id) => {
+    const it = S.brinde.itens.find(i => i.id === id) || {}, v = videosDoBrinde(id)[0], sh = v && v.shots.find(x => x.brindeItem === id);
+    const espera = brindeBusy && brFila.has(id) ? `Recebi ${brFila.get(id)}. É o próximo a ser lido.` : brindeBusy && brLendo === id ? $('stBrinde').textContent : '';
+    if (sh) return { ok: true, falta: !espera && brindeErro.has(id), img: thumbAt(v, sh.pico != null ? sh.pico : (sh.start + sh.end) / 2) || '', txt: espera || (brindeErro.has(id) ? brindeErro.get(id) : sh.dividido ? `Achei no vídeo, de ${num(sh.start, 1)} a ${num(sh.end, 1)} s${sh.recorte ? ', recortando só ele' : ''}.` : v.name) };
+    if (espera) return { txt: espera };
+    if (brindeBusy && (!brLendo || brLendo === 'todos')) return { txt: $('stBrinde').textContent || 'Lendo o vídeo…' };
+    if (brindeErro.has(id)) return { falta: true, txt: brindeErro.get(id) };
+    if (vidsBrinde().length && (it.nome || '').trim()) return { txt: 'Não achei separado: nessa hora o vídeo dos brindes segue na tela.' };
+    if ((BRINDE.semVideo || []).includes(id)) return { falta: true, txt: 'A fala cita este brinde e ainda falta o vídeo dele.' };
+    const ch = palavraDoBrinde(it.nome); return { txt: ch ? `Aparece quando a voz disser “${ch}”.` : 'Escreva como a voz fala.' };
+  },
+  // os brindes que a narração cita entram sozinhos na lista. Nome digitado à mão ou vídeo já enviado: não mexe
+  preencherCitados: () => {
+    if (vidsBrinde().length || brindeBusy || !(S.brinde.auto || !S.brinde.itens.some(i => i.nome))) return false;
+    const c = brindesCitados(), nomes = L => L.map(x => x.nome).join('|'); if (!c.length || nomes(c) === nomes(S.brinde.itens)) return false;
+    S.brinde.itens = c.map((b, i) => ({ id: 'b' + (i + 1), nome: b.nome })); S.brinde.auto = true; BR.nomesBrinde(); return true;
+  },
+};
+brLista = montarListaBrindes({ raiz: $('brindeSim'), ul: $('brindeItens'), mais: $('brindeMais'), todos: $('brindeTodos'), A: BR, depois: () => brindeTela() });
+// modo completo aberto na tela dos brindes: a transcrição acabou ou o roteiro mudou → os nomes aparecem (no passo a passo quem confere é ele)
+setInterval(() => {
+  if (document.visibilityState !== 'visible' || !$('brindeBox').offsetParent || brLista.digitando()) return;
+  if (S.brinde.tem && BR.preencherCitados()) { save(); if (S.plan.length) replanejarPorBrinde(true); return; } brindeTela();
+}, 1500);
 // mudou a configuração do brinde com uma seleção feita: refaz a seleção mantendo o que foi travado à mão
 function replanejarPorBrinde(cortes = false) {
   if (pipeRunning || S.levaRodando || alignBusy) return;
@@ -4921,25 +4931,8 @@ function passosLigar() {
       if (m) return `Ollama aberto (${m}).`; return (await temWebGPU()) ? 'Ollama não encontrado: uso a IA do navegador (baixa 2,2 GB na 1ª vez).' : 'Ollama não encontrado neste computador. Abra o Ollama e escolha de novo.';
     },
     gerandoVoz: () => genBusy, criarVoz: () => generateNarration(), abaAudio: () => setTab('up'),
-    ouvindo: () => !!(S.narration && !S.blocks.length), citados: brindesCitados,
-    itensBrinde: () => S.brinde.itens, videosBrinde: () => vidsBrinde().length + (brindeBusy ? 1 : 0), lendoBrinde: () => !!brindeBusy,
-    erroTodos: () => brindeErro.get('todos') || (brindeBusy && brLendo === 'todos' ? $('stBrinde').textContent : ''),
-    videoComum: () => vidsBrinde().filter(v => !v.brindeItem).map(v => v.name).join(', '),
-    nomesBrinde: () => { S.brinde.usar = null; aplicarBrinde(); brindeUi(); },
-    nomeBrinde: (id, nome) => { const it = S.brinde.itens.find(i => i.id === id); if (!it || it.nome === nome) return; it.nome = nome; S.brinde.auto = false; aplicarBrinde(); brindeUi(); save(); refazerDivisao(); if (S.plan.length && S.brinde.tem) replanejarPorBrinde(true); },
-    novoBrinde: () => { S.brinde.itens.push({ id: novoIdBrinde(), nome: '' }); S.brinde.auto = false; brindeUi(); },
-    tirarBrinde: (id) => { S.brinde.itens = S.brinde.itens.filter(i => i.id !== id); S.videos = S.videos.filter(v => !(v.pool === 'brinde' && v.brindeItem === id)); S.brinde.usar = null; aplicarBrinde(); brindeUi(); renderVideos(); save(); refazerDivisao(); if (S.plan.length) replanejarPorBrinde(true); },
-    receberBrindes,
-    estadoBrinde: (id) => {
-      const it = S.brinde.itens.find(i => i.id === id) || {}, v = videosDoBrinde(id)[0], sh = v && v.shots.find(x => x.brindeItem === id);
-      const espera = brindeBusy && brFila.has(id) ? `Recebi ${brFila.get(id)}. É o próximo a ser lido.` : brindeBusy && brLendo === id ? $('stBrinde').textContent : '';
-      if (sh) return { ok: true, img: thumbAt(v, sh.pico != null ? sh.pico : (sh.start + sh.end) / 2) || '', txt: espera || (brindeErro.has(id) ? brindeErro.get(id) : sh.dividido ? `Achei no vídeo, de ${num(sh.start, 1)} a ${num(sh.end, 1)} s${sh.recorte ? ', recortando só ele' : ''}.` : v.name) };
-      if (espera) return { txt: espera };
-      if (brindeBusy && (!brLendo || brLendo === 'todos')) return { txt: $('stBrinde').textContent || 'Lendo o vídeo…' };
-      if (brindeErro.has(id)) return { txt: brindeErro.get(id) };
-      if (vidsBrinde().length && (it.nome || '').trim()) return { txt: 'Não achei separado: nessa hora o vídeo dos brindes segue na tela.' };
-      const ch = palavraDoBrinde(it.nome); return { txt: ch ? `Aparece quando a voz disser “${ch}”.` : 'Escreva como a voz fala.' };
-    },
+    ouvindo: () => !!(S.narration && !S.blocks.length),
+    ...BR,
     semBrindeSeVazio: (tem) => {
       const quer = !!(tem && (vidsBrinde().length || brindeBusy)); if (S.brinde.tem === quer) return;
       S.brinde.tem = quer; segSet('temBrinde', quer ? 'sim' : 'nao'); aplicarBrinde(); brindeUi(); save(); if (S.plan.length && !brindeBusy) replanejarPorBrinde(true);

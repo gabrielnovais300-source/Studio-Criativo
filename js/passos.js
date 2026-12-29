@@ -1,6 +1,7 @@
 // v99: o passo a passo. Uma pergunta por tela: quem analisa → áudio → vídeos crus → brindes (se tiver) → os vídeos.
 // As caixas de áudio, roteiro e vídeo são as MESMAS do modo completo: elas só mudam de lugar enquanto o passo a passo
 // está aberto (e voltam quando a pessoa abre o modo completo). Todo o trabalho continua em js/main.js (A = o que ele oferece).
+import { montarListaBrindes } from './brindes-lista.js?v=111';
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const NOMES = ['Quem analisa', 'Narração', 'Vídeos', 'Brindes', 'Pronto'];
@@ -74,35 +75,17 @@ export function montarPassos(A) {
 
   // ---------- 4 · brindes ----------
   function entrarBrindes() {
-    const c = A.citados();
-    const nomes = L => L.map(x => x.nome).join('|'), livre = S.brinde.auto || !S.brinde.itens.some(i => i.nome); // nomes digitados à mão não são trocados
-    if (c.length && !brOk() && temBr !== false && livre && nomes(c) !== nomes(S.brinde.itens)) { S.brinde.itens = c.map((b, i) => ({ id: 'b' + (i + 1), nome: b.nome })); S.brinde.auto = true; temBr = true; A.nomesBrinde(); }
+    if (temBr !== false && A.preencherCitados()) temBr = true;
     if (temBr === null && (S.brinde.tem || brOk())) temBr = true;
   }
   function verBrindes(vai) {
-    $('psTemBr').hidden = !!temBr; $('psBr').hidden = !temBr; if (temBr) listaBrindes();
+    $('psTemBr').hidden = !!temBr; $('psBr').hidden = !temBr; if (temBr) lista.ver();
     const falta = temBr && !brOk(); vai.hidden = temBr === null; if (temBr === null) return;
     vai.textContent = A.lendoBrinde() ? 'Continuar' : falta ? 'Seguir sem brinde' : 'Continuar'; if (falta) vai.className = 'btn big';
   }
-  let listaHtml = null;
-  function listaBrindes() {
-    const ul = $('psBrLista'), at = document.activeElement; if (at && at.closest && at.closest('#psBrLista') && at.matches('input[data-nome]')) return; // digitando: não redesenha
-    const L = A.itensBrinde();
-    // v110: só redesenha quando algo mudou (a tela confere a cada 0,9 s; redesenhar à toa perdia o clique no botão)
-    const html = L.map((it, i) => { const e = A.estadoBrinde(it.id); return `<li data-id="${esc(it.id)}"${e.ok ? ' class="ok"' : ''}><span class="ps-br-im">${e.img ? `<img src="${e.img}" alt="">` : `<i>${i + 1}</i>`}</span><span class="ps-br-tx"><input data-nome value="${esc(it.nome)}" placeholder="Nome do brinde, ex.: relógio tático" aria-label="Nome do brinde ${i + 1}" autocomplete="off"><small>${esc(e.txt)}</small></span><label class="btn sm${e.ok ? ' ghost' : ''}"><input type="file" data-vid accept="video/*,.mp4,.mov,.webm,.m4v" multiple>${e.ok ? 'Trocar' : 'Enviar vídeo'}</label>${L.length > 1 ? `<button type="button" class="ps-x" data-x aria-label="Tirar ${esc(it.nome || 'este brinde')}">×</button>` : ''}</li>`; }).join(''); if (html !== listaHtml) { ul.innerHTML = html; listaHtml = html; }
-    const comum = A.videoComum(); $('psTodosT').textContent = comum ? `${comum} · trocar` : 'Tenho um vídeo só com todos'; $('psTodos').classList.toggle('has', !!comum); $('psTodos').hidden = L.length < 2 && !comum;
-    const et = A.erroTodos(), tt = et || (L.length < 2 && comum ? 'Como é um brinde só, o vídeo inteiro é dele.' : 'A IA grátis acha cada brinde no vídeo e mostra só o que a voz está falando.'), tE = $('psTodos').querySelector('small'); if (tE.textContent !== tt) tE.textContent = tt;
-  }
-  $('psTemBr').addEventListener('click', e => { const b = e.target.closest('[data-b]'); if (!b) return; if (b.dataset.b === 'nao') { temBr = false; ir(5); return; } temBr = true; if (!S.brinde.itens.length) S.brinde.itens.push({ id: 'b1', nome: '' }); A.nomesBrinde(); ver(); const i = $('psBrLista').querySelector('input[data-nome]'); if (i && !i.value) i.focus(); });
-  const idDe = e => { const li = e.target.closest('[data-id]'); return li && li.dataset.id; };
-  $('psBrLista').addEventListener('change', e => { const id = idDe(e); if (!id) return; if (e.target.matches('[data-nome]')) { A.nomeBrinde(id, e.target.value.trim()); setTimeout(ver, 0); } else if (e.target.matches('[data-vid]')) { const f = [...e.target.files]; e.target.value = ''; if (f.length) { A.receberBrindes(f, id); setTimeout(ver, 60); } } });
-  $('psBrLista').addEventListener('click', e => { if (!e.target.closest('[data-x]')) return; A.tirarBrinde(idDe(e)); ver(); });
-  $('psBrLista').addEventListener('focusout', () => setTimeout(() => { if (p === 4 && simples()) ver(); }, 0));
-  $('psBrMais').addEventListener('click', () => { A.novoBrinde(); ver(); const L = $('psBrLista').querySelectorAll('input[data-nome]'); L[L.length - 1].focus(); });
-  $('psTodosIn').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) { A.receberBrindes(f, 'todos'); setTimeout(ver, 60); } });
-  for (const [ev, on] of [['dragover', 1], ['dragleave', 0], ['drop', 0]]) $('psBr').addEventListener(ev, e => {
-    const z = e.target.closest('#psBrLista [data-id], #psTodos'); e.preventDefault(); if (!z) return; z.classList.toggle('over', !!on); if (ev !== 'drop') return;
-    const f = [...(e.dataTransfer && e.dataTransfer.files || [])]; if (f.length) { A.receberBrindes(f, z.id === 'psTodos' ? 'todos' : z.dataset.id); setTimeout(ver, 60); } });
+  // a mesma lista do modo completo (js/brindes-lista.js)
+  const lista = montarListaBrindes({ raiz: $('psBr'), ul: $('psBrLista'), mais: $('psBrMais'), todos: $('psTodos'), A, depois: () => { if (p === 4 && simples()) ver(); } });
+  $('psTemBr').addEventListener('click', e => { const b = e.target.closest('[data-b]'); if (!b) return; if (b.dataset.b === 'nao') { temBr = false; ir(5); return; } temBr = true; if (!S.brinde.itens.length) S.brinde.itens.push({ id: 'b1', nome: '' }); A.nomesBrinde(); ver(); if (!S.brinde.itens[0].nome) lista.focar(0); });
 
   // ---------- 5 · gerar ----------
   const alvo = () => A.VMS.rodando || acabou() ? (A.total() || A.VMS.itens.length) : A.pedidos();
