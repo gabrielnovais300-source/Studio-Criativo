@@ -63,15 +63,9 @@ export function speechRegions(x, sr, { minSilMs = 120 } = {}) {
   return regs;
 }
 
-// Tira as pausas entre as frases. Pausa = trecho em que o som fica 30 dB ou mais abaixo da voz (silêncio,
-// respiração, chiado de fundo) por minSilenceMs ou mais. De cada pausa sobra só um respiro curto: a cauda da
-// última sílaba, a entrada da próxima e keepMs no total; o meio sai, com micro crossfade (sem estalo).
-// A régua antiga usava o piso de ruído do arquivo: em voz gerada (piso em −85 dB) qualquer respiração contava como
-// fala e a pausa ficava inteira.
-// atropeloMs (opcional): onde a pausa tinha respiração (o ar entre uma frase e outra), ela sai inteira e a frase
-// seguinte começa esse tanto antes de a anterior terminar (as duas se somam ali, como na montagem). Pausa só de
-// silêncio continua como antes: as curtas ficam, as longas viram um respiro curto. Sem atropeloMs, toda pausa longa
-// vira respiro curto, com crossfade.
+// Tira as pausas entre as frases (as regras estão em acharPausas). De cada uma sobram a cauda da última sílaba e a entrada
+// da próxima; o meio sai. atropeloMs (opcional): nas pausas de fim de frase, a frase seguinte começa esse tanto antes de a
+// anterior terminar (as duas se somam ali, como na montagem). Nas outras, e sem atropeloMs, fica um respiro curto.
 export function compactPauses(x, sr, opts = {}) {
   const { fadeMs = 8, atropeloMs = null, info } = opts;
   const atropela = atropeloMs !== null && atropeloMs !== undefined;
@@ -82,8 +76,7 @@ export function compactPauses(x, sr, opts = {}) {
   pieces.push(x.subarray(pos, r.fim));
   const fade = Math.round(sr * fadeMs / 1000);
   if (!atropela) return crossfadeJoin(pieces.filter(p => p.length), fade);
-  // v91 (todas): 'ar' = entre frases, a seguinte entra por cima (atropelo); 'mi' = silêncio curto, com crossfade
-  if (info) info.en = r.cortes.filter(c => c[2] === 'mi').length;
+  // 'ar' = fim de frase, a seguinte entra por cima (atropelo); 'si' = vírgula, encurta com crossfade
   return encaixarFalas(pieces, juntas.map(c => ({ margem: c[3], atropela: c[2] === 'ar', atropelo: c[2] === 'ar' && c[4] != null ? Math.round(sr * Math.min(atropeloMs, 0.45 * c[4]) / 1000) : undefined })), Math.round(sr * atropeloMs / 1000), fade, Math.round(sr * 0.015));
 }
 // Emenda as partes. Em cada junta com `atropela`, a parte anterior termina e a seguinte começa com `margem`
@@ -123,48 +116,34 @@ export function encaixarFalas(pieces, juntas, atropelo, fade, entrada) {
 //  3. protege o começo e o fim de cada palavra (consoantes como "s", "f", "ch", "p" não vibram, mas são fala):
 //     a proteção segue enquanto o som está bem acima do ruído de fundo, até 250 ms;
 //  4. o que sobra entre uma fala e outra (silêncio, ruído, respiração) sai, deixando um respiro curto de cada lado.
-// todas (v91): nenhum silêncio fica. Pausa de frase (≥ minSilenceMs, ou com respiração) sai inteira e a frase seguinte
-// entra por cima da anterior (atropelo); vão entre palavras (≥ 30 ms, o que sobrou depois de proteger as consoantes)
-// sai também e as palavras ficam encostadas. O que a fala tem por dentro (oclusivas, transições) nunca é tocado.
-export function acharPausas(x, sr, { minSilenceMs = 150, keepMs = 80, trimEnds = true, ajuste, atropela = false, todas = false } = {}) {
+// v102: dentro da frase nada é cortado. A travadinha do "p", "t", "c" e a parada curta entre duas palavras (medidas em
+// narrações reais: 60 a 150 ms, até ~190 ms com ar) são o jeito de falar; tirar isso picota a voz. Só sai pausa ENTRE frases:
+//  · pausa de fim de frase: sai inteira, e com atropela a frase seguinte entra por cima do fim da anterior;
+//  · pausa menor (vírgula), de FRASE_MS para cima: encurta para um respiro de 100 ms, sem sobrepor palavra nenhuma.
+// Fim de frase é a pausa que está entre as maiores desta narração (75% das mais longas), de 280 a 400 ms para cima: quem
+// fala corrido faz ponto final com 300 ms; quem fala devagar gasta isso numa vírgula.
+export const FRASE_MS = 230;
+export function acharPausas(x, sr, { minSilenceMs = FRASE_MS, keepMs = 100, trimEnds = true, ajuste, atropela = false } = {}) {
   const F = analisarFala(x, sr, ajuste); if (!F) return null;
-  const { n, H, fala, db, per, agudo, chao } = F;
+  const { n, H, fala, db } = F;
   let i0 = 0; while (i0 < n && !fala[i0]) i0++;
   let i1 = n - 1; while (i1 > i0 && !fala[i1]) i1--;
   if (i0 >= i1) return null;
-  const minF = Math.max(2, Math.round(minSilenceMs / 10)), lado = Math.max(2, Math.round(keepMs / 20)); // respiro por lado (quadros de 10 ms)
-  // pausa com ar: no miolo dela (fora 20 ms de cada ponta), a maior parte é respiração — som sem vibração e sem
-  // chiado, bem acima do silêncio de verdade. Pausa de silêncio só tem a cauda da sílaba e depois cai no fundo.
-  const piso = Math.max(percentile(db, 0.02) + 12, F.topo - 45);
-  const comAr = (i, j) => {
-    if (!agudo) return false; const a = i + 2, b = j - 2; if (b - a < 4) return false;
-    let q = 0; for (let k = a; k < b; k++) if (db[k] >= piso && per[k] < 0.5 && agudo[k] < 0.45) q++;
-    return q >= 4 && q >= 0.6 * (b - a);
-  };
-  // "f", "s", "ch" fracos no meio da frase ("que a|f|ina") não vibram e ficam ~34 dB abaixo da voz: curtos (< 180 ms) e
-  // com chiado agudo quase o tempo todo, são consoante, não pausa
-  const chiado = (i, j) => { if (!agudo || j - i >= 18) return false; let q = 0; for (let k = i; k < j; k++) if (agudo[k] >= 0.2 && db[k] > F.topo - 48) q++; return q >= 0.7 * (j - i); };
-  const cortes = [];
-  // todas: silêncio DENTRO da fala (fim de palavra encostado na seguinte, oclusiva longa) fica com 30 ms (o bastante
-  // para a consoante soar) e o resto sai, com crossfade curto. v99: a partir de 50 ms e de 30 dB abaixo da voz (antes
-  // 80 ms e 35 dB): sobravam ~3,5 s de vãos em 42 s de fala, agora ~0,6 s. O que tem chiado agudo ("f", "s", "x"
-  // fracos) é consoante, não silêncio, e nunca é cortado (medido com o Whisper: sem essa proteção "afina" virava "arina")
-  const fundo = F.topo - 30, meio = Math.round(sr * 0.015), miMin = 5;
-  const mudo = k => db[k] < fundo && !(agudo && agudo[k] >= 0.2 && db[k] > F.topo - 52);
-  const fundoCurto = (i, j) => { // só o silêncio de verdade sai; som no meio (palavra fraca, "no", "e") fica
-    for (let k = i; k < j; k++) { if (!mudo(k)) continue; let q = k; while (q < j && mudo(q)) q++; if (q - k >= miMin) { const a = k * H + meio, b = q * H - meio; if (b - a >= sr * 0.01) cortes.push([a, b, 'mi', meio]); } k = q; }
-  };
+  const minF = Math.round(Math.max(FRASE_MS, minSilenceMs) / 10), lado = Math.max(3, Math.round(keepMs / 20)); // quadros de 10 ms
+  const ps = []; for (let i = i0; i <= i1; i++) { let j = i; while (j <= i1 && !fala[j]) j++; if (j - i >= minF) ps.push(j - i); if (j > i) i = j; } ps.sort((a, b) => a - b);
+  const encF = Math.max(minF, Math.min(40, Math.max(28, Math.round(0.75 * (ps[Math.floor(0.8 * ps.length)] ?? 0)))));
+  const fundo = F.topo - 30, cortes = [];
   for (let i = i0; i <= i1; i++) {
     let j = i; const f0 = fala[i]; while (j <= i1 && fala[j] === f0) j++; // trecho [i, j) de fala ou de pausa
-    if (f0) { if (todas && atropela) fundoCurto(i, j); i = j - 1; continue; }
-    if (atropela && !(todas && chiado(i, j)) && (comAr(i, j) || (todas && j - i >= minF))) { // pausa de frase: sai inteira; a seguinte entra por cima
-      const l = Math.min(lado, Math.floor((j - i - 1) / 2)), a = i + l, b = j - l;
-      // 1ª sílaba da frase seguinte (até o 1º silêncio fundo): o atropelo nunca passa de 45% dela, senão uma palavra
-      // curta como "No" (de "No Compre 3") fica inteira por baixo do fim da frase anterior e some
-      let k = j; while (k <= i1 && fala[k] && db[k] >= fundo) k++;
-      if (l >= 0 && b > a) cortes.push([a * H, b * H, 'ar', l * H, todas ? (k - j) * 10 : null]);
-    } else if (atropela && todas) fundoCurto(i, j);           // vão curto entre palavras: tira o silêncio de dentro
-    else if (j - i >= minF) { const a = i + lado, b = j - lado; if (b - a >= 3) cortes.push([a * H, b * H, 'si', lado * H]); }
+    if (!f0 && j - i >= minF) {
+      const a = i + lado, b = j - lado;
+      if (atropela && j - i >= encF) {
+        // 1ª sílaba da frase seguinte (até o 1º silêncio fundo): o atropelo nunca passa de 45% dela, senão uma palavra
+        // curta como "No" (de "No Compre 3") fica inteira por baixo do fim da frase anterior e some
+        let k = j; while (k <= i1 && fala[k] && db[k] >= fundo) k++;
+        cortes.push([a * H, b * H, 'ar', lado * H, (k - j) * 10]);
+      } else if (b - a >= 3) cortes.push([a * H, b * H, 'si', lado * H]);
+    }
     i = j - 1;
   }
   const ini = trimEnds ? Math.max(0, i0 - 3) * H : 0, fim = trimEnds ? Math.min(n, i1 + 1 + 8) * H : x.length;
@@ -258,6 +237,79 @@ export function decidirFala(M, aj = AJUSTE_FALA) {
   return { ...M, fala: ext };
 }
 export function analisarFala(x, sr, aj) { const M = medirSom(x, sr); return M ? decidirFala(M, aj) : null; }
+
+// ---------- chamada de abertura ("Mulher, …", "Fala irmão, …", "Olha só, …") ----------
+// v102: depois da chamada a frase seguinte entra colada. Ali a parada costuma ser curta e com um resto de voz ("Mulheeer… você"),
+// então a regra das pausas não pega; quem diz onde a chamada acaba é a transcrição, e o ponto exato vem do som.
+const semAc = (s) => String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, '');
+const QUEM = /^(mulher|mulheres|mulherada|amiga|amigas|amigo|amigos|irmao|irma|irmaos|homem|homens|gente|galera|pessoal|menina|meninas|moca|mocas|moco|rapaz|mano|mana|parceiro|parceira|guerreiro|guerreira|campeao|querida|linda|gata|diva|rainha|mae|maes|pai|pais|atencao|opa|eita)$/;
+const ANTES = /^(fala|ei|oi|ola|opa|e ai|bom|minha|meu|olha|escuta|calma|para)$/;
+export function fimDaChamada(words) { // índice da última palavra da chamada, ou -1
+  const t = (k) => semAc(words[k].word ?? words[k].w).trim(), v = (k) => /[,!?:;.…]\s*$/.test(String(words[k].word ?? words[k].w));
+  const n = Math.min(3, words.length - 1);
+  for (let k = 0; k < n; k++) if (words[k].end <= 2.6 && v(k) && !/\d/.test(t(k))) return k;
+  if (n > 0 && QUEM.test(t(0))) return 0;
+  if (n > 1 && ANTES.test(t(0)) && (QUEM.test(t(1)) || t(0) === 'olha' && /^(so|isso|aqui)$/.test(t(1)))) return 1;
+  return -1;
+}
+// Que som cada letra faz: L = vogal ou som cheio (alto), D = travada (p, t, k, b, d, g: some por um instante), S = chiado (s, f, ch), Z = v, z, j
+function sonsDe(palavra) {
+  let w = String(palavra).toLowerCase().replace(/ç/g, 's').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z]/g, '');
+  w = w.replace(/lh/g, 'l').replace(/nh/g, 'n').replace(/ch|sh/g, 'x').replace(/ss|sc(?=[ei])/g, 'x').replace(/rr/g, 'r').replace(/[qg]u(?=[ei])/g, 'k').replace(/qu/g, 'ku').replace(/h/g, '')
+    .replace(/g(?=[ei])/g, 'j').replace(/c(?=[ei])/g, 'x').replace(/([aeiou])s(?=[aeiou])/g, '$1z');
+  const o = [];
+  for (const c of w) {
+    const s = /[ptkbdgcq]/.test(c) ? 'D' : /[sxf]/.test(c) ? 'S' : /[vzj]/.test(c) ? 'Z' : 'L', u = o[o.length - 1];
+    if (u && u.s === s) { if (s === 'L' && /[aeiouy]/.test(c)) u.v++; } else o.push({ s, v: s === 'L' && /[aeiouy]/.test(c) ? 1 : 0 });
+  }
+  return o;
+}
+// Casa a sequência de sons do texto com o áudio e diz onde está a parada depois da chamada: [início, fim) em quadros de 10 ms, ou null.
+// É o que separa a parada de verdade da travadinha de dentro da palavra ("ami[g]a") mesmo quando a transcrição erra o tempo.
+function acharParada(M, words, k) {
+  const { db, agudo, topo } = M, r = (i) => db[i] - topo, g = (i) => agudo ? agudo[i] : 0, nome = (q) => q.word ?? q.w;
+  const ate = Math.min(words.length - 1, k + 3), T = Math.min(M.n, Math.round((words[ate].end + 0.4) * 100)), alvo = words[k + 1].start * 100, teto = words[k + 1].end * 100;
+  const E = [{ s: 'I', min: 0, max: 60 }], poe = (o, max, em) => o.forEach((e, q) => E.push({ s: e.s, min: e.s === 'L' ? Math.max(3, e.v * 4) : e.s === 'S' ? 3 : 2, max: e.s === 'L' ? max : e.s === 'S' ? 26 : 16, em: q ? null : em }));
+  for (let q = 0; q <= k; q++) poe(sonsDe(nome(words[q])), 90);
+  const P = E.length; E.push({ s: 'P', min: 0, max: 120 }); const prox = E.length; for (let q = k + 1; q <= ate; q++) poe(sonsDe(nome(words[q])), 60, q > k + 1 ? words[q].start * 100 : null); E.push({ s: 'F', min: 0, max: T }); const trav = E[prox].s === 'D'; if (trav) E[prox].max = 7; // "Mulher, tem…": o "t" some por até 70 ms; o que passa disso é parada
+  const custo = { I: (i) => Math.max(0, (r(i) + 14) / 5), P: (i) => Math.max(0, (r(i) + 12) / 5) + (g(i) >= 0.3 && r(i) > -30 ? 1 : 0), D: (i) => Math.min(3, Math.max(0, (r(i) + 13) / 5)), F: () => 0.35,
+    L: (i) => Math.max(0, (-9 - r(i)) / 5) + (g(i) >= 0.25 && r(i) < -6 ? 0.8 : 0), S: (i) => (g(i) >= 0.2 ? 0 : 0.7) + (r(i) > -4 ? 0.5 : 0) + (r(i) < -32 ? 1 : 0), Z: (i) => 0.25 + Math.max(0, (-12 - r(i)) / 5) };
+  const soma = {}; for (const s in custo) { const a = soma[s] = new Float64Array(T + 1); for (let i = 0; i < T; i++) a[i + 1] = a[i] + custo[s](i); }
+  const rodar = (minP, maxP) => {
+    let C = new Float64Array(T + 1).fill(Infinity); C[0] = 0; const volta = [];
+    E.forEach((e, q) => {
+      if (e.em != null) for (let t = 0; t <= T; t++) C[t] += 0.05 * Math.max(0, Math.abs(t - e.em) - 8); // as outras palavras seguram o encaixe no lugar
+      const N = new Float64Array(T + 1).fill(Infinity), V = new Int32Array(T + 1), S = soma[e.s], lo = q === P ? minP : e.min, hi = q === P ? maxP : e.max;
+      for (let t = lo; t <= T; t++) for (let d = lo; d <= hi && d <= t; d++) { const c = C[t - d] + S[t] - S[t - d]; if (c < N[t]) { N[t] = c; V[t] = t - d; } }
+      if (q === P) for (let t = 0; t <= T; t++) N[t] += t > teto ? Infinity : 0.02 * Math.abs(t - alvo); // o tempo da transcrição só desempata
+      volta.push(V); C = N;
+    });
+    let t = T, fim = 0, ini = 0; const total = C[T]; for (let q = E.length - 1; q >= 0; q--) { const u = volta[q][t]; if (q === P) { fim = t; ini = u; } t = u; } return { total, ini, fim };
+  };
+  const com = rodar(4, 120), sem = rodar(0, 0);
+  if (!isFinite(com.total) || com.total / T > 0.6 || sem.total - com.total < 3) return null;
+  return [com.ini, com.fim, +(sem.total - com.total).toFixed(1), +(com.total / T).toFixed(2), trav];
+}
+// → { samples, words, ms, palavra } sem a parada depois da chamada, ou null (não há chamada, ou a fala já vem emendada)
+export function colarAbertura(x, sr, words, { atropeloMs = 60 } = {}) {
+  if (!words || words.length < 2) return null; const k = fimDaChamada(words); if (k < 0) return null;
+  const M = medirSom(x.subarray(0, Math.min(x.length, Math.round(Math.max(6, words[Math.min(words.length - 1, k + 3)].end + 1) * sr))), sr); if (!M) return null;
+  const { db, per, agudo, H, n } = M, baixo = M.topo - 12, onde = acharParada(M, words, k); if (!onde) return null;
+  let m = onde[0]; for (let i = onde[0]; i < onde[1]; i++) if (db[i] < db[m]) m = i;
+  if (db[m] > baixo) return null;
+  let a = m; while (a > 1 && db[a - 1] <= baixo) a--; let b = m; while (b < n - 2 && b + 1 < onde[1] + (onde[4] ? 7 : 0) && db[b + 1] <= baixo) b++; if (b - a + 1 < 4) return null; // [a, b] = a parada
+  // a palavra seguinte começa antes de ficar alta: consoante com voz ("v", "m") ou com chiado ("s", "ch", "f") já é ela
+  let s = b + 1; while (s > m && (per[s - 1] >= 0.5 && db[s - 1] > M.topo - 32 || agudo && agudo[s - 1] >= 0.2 && db[s - 1] > M.topo - 45)) s--; s = Math.min(s, Math.max(a, b - 1));
+  if (agudo) while (s > a && agudo[s - 1] >= 0.3 && db[s - 1] > M.topo - 45) s--;
+  if (onde[4]) { s = b + 1 - 5; if (s - a < 4) return null; } // o "t", "p", "k" do começo guarda a travadinha dele
+  let f = b + 1; while (f < n && db[f] > baixo) f++; const sil = (f - b - 1) * 10; // 1ª sílaba da frase: o atropelo não passa de 45% dela
+  const at = Math.round(sr * Math.min(onde[4] ? 20 : atropeloMs, 0.45 * sil) / 1000), mg = Math.min(Math.round(sr * 0.02), Math.floor((s - a) * H / 2));
+  const c1 = a * H + mg, c2 = Math.max(c1, s * H - mg), tira = c2 - c1 + 2 * mg + at; if (tira < sr * 0.03) return null;
+  const y = encaixarFalas([x.subarray(0, c1), x.subarray(c2)], [{ margem: mg, atropela: true, atropelo: at }], at, Math.round(sr * 0.008), Math.round(sr * 0.012));
+  const d = (x.length - y.length) / sr, ini = Math.max(0, s * H / sr - d), nova = (t) => Math.max(ini, t - d); // o tempo das palavras acompanha
+  const ws = words.map((q, i) => i < k ? { ...q } : i === k ? { ...q, end: Math.max(q.start + 0.05, ini) } : { ...q, start: i === k + 1 ? ini : nova(q.start), end: Math.max(ini + 0.05, nova(q.end)) });
+  return { samples: y, words: ws, ms: Math.round(d * 1000), palavra: words.slice(0, k + 1).map(o => String(o.word ?? o.w).trim()).join(' ').replace(/[,!?:;.…]+$/, ''), em: [c1 / sr, c2 / sr], nota: onde };
+}
 
 // Quantas pausas (≥ minMs) há entre uma fala e outra e quanto somam: para conferir o resultado.
 export function medirPausas(x, sr, minMs = 150) {
@@ -383,9 +435,9 @@ export async function buildNarration(files, opts, onStep = () => {}) {
   for (const f of sorted) { onStep(`Lendo ${f.name}…`); const ab = await decodeFile(f); parts.push(await resample(toMono(ab), ab.sampleRate, SR)); }
   let x = parts.length === 1 ? parts[0] : crossfadeJoin(parts, Math.round(SR * 0.01));
   let pausas = null;
-  if (opts.compactar) { onStep('Tirando as pausas entre as frases…'); const antes = x.length; const m0 = medirPausas(x, SR, opts.pausaMinMs ?? 150);
-    const info = {}; x = compactPauses(x, SR, { minSilenceMs: opts.pausaMinMs ?? 150, keepMs: opts.respiroMs ?? 80, atropeloMs: opts.atropeloMs ?? null, todas: !!opts.todas, info }); const m1 = medirPausas(x, SR, opts.pausaMinMs ?? 150);
-    pausas = { n: Math.max(m0.n, info.cortes || 0), ar: info.ar || 0, en: info.en || 0, todas: !!opts.todas, atropelo: opts.atropeloMs ?? null, seg: +((antes - x.length) / SR).toFixed(2), sobraram: m1.n, maior: m1.maior }; }
+  if (opts.compactar) { onStep('Tirando as pausas entre as frases…'); const antes = x.length; const m0 = medirPausas(x, SR, opts.pausaMinMs ?? FRASE_MS);
+    const info = {}; x = compactPauses(x, SR, { minSilenceMs: opts.pausaMinMs ?? FRASE_MS, keepMs: opts.respiroMs ?? 100, atropeloMs: opts.atropeloMs ?? null, info }); const m1 = medirPausas(x, SR, opts.pausaMinMs ?? FRASE_MS);
+    pausas = { n: Math.max(m0.n, info.cortes || 0), ar: info.ar || 0, si: (info.cortes || 0) - (info.ar || 0), atropelo: opts.atropeloMs ?? null, seg: +((antes - x.length) / SR).toFixed(2), sobraram: m1.n, maior: m1.maior }; }
   if (opts.velocidade && Math.abs(opts.velocidade - 1) > 0.005) { onStep('Ajustando velocidade sem mudar o tom…'); await new Promise(r => setTimeout(r, 0)); x = timeStretch(x, SR, opts.velocidade); }
   if (opts.tratar) { onStep('Tratando a voz (graves, presença, compressão)…'); await new Promise(r => setTimeout(r, 0)); x = tratarVoz(x, SR); }
   if (opts.normalizar !== false) x = normalizeVoice(x, SR, -16);

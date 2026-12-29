@@ -315,11 +315,16 @@ export function detectOffer(roteiro) {
   else for (let i = 0; i < toks.length; i++) { const n = readNumberWords(toks, i); if (n && toks[n.j] === 'por' && toks[n.j + 1] === 'cento') { out.desconto = String(n.v); out.descontoTrecho = toks.slice(i, n.j + 2).join(' '); break; } if (n) i = n.j - 1; }
   // 4) compre X leve Y / pague X leve Y
   const numTok = s => /^\d+$/.test(s) ? +s : (W2N.get(s) || {}).v;
-  const of = /\b(compre|pague|pag|leve|compra|paga)\s+(\w+)[\s,!.;:]+(?:e\s+)?(?:\w+\s+)?\b(leve|lev|ganhe|leva|ganha|pague|paga)\s+(\w+)/.exec(low);
+  const of = /\b(compre|pague|pag|leve|compra|paga)\s+(\w+)[\s,!.;:]+(?:e\s+)?(?:\w+\s+)?\b(leve|lev|ganhe|leva|ganha|pague|paga)\s+(\w+)/.exec(low)
+    || /\b(compre|pague|compra|paga)\s+(\w+)\s+(?!e\b)[a-z]+[\s,!.;:]+(?:e\s+)?(?:\w+\s+)?\b(leve|ganhe|leva|ganha|recebe|receba)\s+(\w+)/.exec(low); // "paga uma capa e leva duas"
+  // "leve duas capas pagando uma", "são duas capas pagando somente uma"
+  const inv = /\b(?:leve|leva|levar|ganhe|recebe|receba|sao)\s+(\w+)\s+(?:[a-z]+\s+){0,2}?(?:e\s+)?(?:pagando|pague|paga|pelo preco de)\s+(?:so |somente |apenas )?(\w+)\b(?!\s*(?:reais|e\s+(?:noventa|\d)|[,.]\d))/.exec(low);
   if (of && numTok(of[2]) && numTok(of[4])) {
-    const v = w => ({ pag: 'PAGUE', lev: 'LEVE', compra: 'COMPRE', paga: 'PAGUE', leva: 'LEVE', ganha: 'GANHE' }[w] || w.toUpperCase());
+    const v = w => ({ recebe: 'LEVE', receba: 'LEVE', pag: 'PAGUE', lev: 'LEVE', compra: 'COMPRE', paga: 'PAGUE', leva: 'LEVE', ganha: 'GANHE' }[w] || w.toUpperCase());
     out.oferta = { top: `${v(of[1])} ${numTok(of[2])}`, big: `${v(of[3])} ${numTok(of[4])}` };
     out.ofertaTrecho = raw.substr(of.index, of[0].length);
+  } else if (inv && numTok(inv[1]) > numTok(inv[2]) && numTok(inv[2]) <= 10) {
+    out.oferta = { top: `PAGUE ${numTok(inv[2])}`, big: `LEVE ${numTok(inv[1])}` }; out.ofertaTrecho = raw.substr(inv.index, inv[0].length);
   } else if (/\bfrete gratis\b/.test(low)) { out.oferta = { top: 'HOJE TEM', big: 'FRETE GRÁTIS' }; out.ofertaTrecho = 'frete grátis'; }
   // 5) CTA
   const c = /\b(clique|clica|clicar|toque|toca|aperte|aperta)\s+(em|no|na)\s+(["“]?saiba mais|["“]?comprar|o link|no link|link)/.exec(low) || /\bsaiba mais\b/.exec(low)
