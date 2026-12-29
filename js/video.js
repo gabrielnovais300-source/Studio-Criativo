@@ -4,8 +4,8 @@
 
 import { SW, SH, BW, BH, THUMB_W, THUMB_H, coverRect, blockMeans, amostra } from './quadro.js?v=86';
 import { Cortes, Fusoes, paraYuv, juntarCortes, CW, CH } from './cortes.js?v=104';
-import { lendoQuadros } from './vez.js?v=86';
-import { detectarTextos, PASSO, tratarTexto } from './textos.js?v=101';
+import { lendoQuadros, pesado } from './vez.js?v=105';
+import { detectarTextos, PASSO, tratarTexto } from './textos.js?v=105';
 // os quadros vão para o detector de texto em segundo plano (não seguram a separação do próximo vídeo)
 function textosDe(ocr, shots) {
   if (!ocr || !ocr.length || !tratarTexto()) return null;
@@ -363,7 +363,7 @@ export async function detectOverlay(thumbs) {
 let QW = null, qseq = 0; const qpend = new Map();
 function quadrosWorker() {
   if (QW) return QW;
-  QW = new Worker(new URL('./quadros-worker.js?v=104', import.meta.url), { type: 'module' });
+  QW = new Worker(new URL('./quadros-worker.js?v=105', import.meta.url), { type: 'module' });
   QW.onmessage = (e) => { const m = e.data, p = qpend.get(m.id); if (!p) return; if ('prog' in m) { p.onProg && p.onProg(m.prog); return; } qpend.delete(m.id); m.ok ? p.res(m.r) : p.rej(Object.assign(new Error(m.err), { naoSuporta: m.naoSuporta })); };
   QW.onerror = (e) => { for (const p of qpend.values()) p.rej(Object.assign(new Error(e.message || 'worker'), { naoSuporta: true })); qpend.clear(); QW = null; };
   return QW;
@@ -381,7 +381,7 @@ export async function procurarEscrita(file, shots) { try { const q = await quadr
 export async function analyzeVideo(file, onProgress) {
   if (!semWorker && typeof Worker !== 'undefined' && 'VideoDecoder' in self) {
     try {
-      const q = await quadrosNoWorker(file, onProgress);
+      const q = await pesado('separação dos takes', () => quadrosNoWorker(file, onProgress), { prio: 1, limite: 600000 }); // um vídeo por vez, e nunca junto com um modelo de IA
       ultimas = q.samples;
       const { cuts, unstable, shots, rejeitados } = detectShots(q.samples, q.duration);
       const overlay = await detectOverlay(q.thumbs).catch(() => ({ crop: 'C', score: {} }));

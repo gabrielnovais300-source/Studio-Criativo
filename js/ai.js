@@ -2,11 +2,11 @@
 // depois monta o plano de takes (grupos de 5 blocos, vídeo + segundos exatos), com justificativa por take.
 // Tudo que vem do Claude é validado no código (sem repetição, dentro do trecho limpo, duração certa).
 import { TAGS, PROBLEMAS, PARTES, freeWindows, literalScore, exigencia, anguloDoTake, falaVisual, temEscrita, soComEscrita, DE_VESTIR, leiturasConcordam } from './planner.js?v=104';
-import { mesmaCena } from './visao.js?v=104';
+import { mesmaCena } from './visao.js?v=105';
 import { regrasDaMontagem, pedidosDaFala } from './processo.js?v=104';
-import { contactSheet, thumbAt, quadroNitido, soltarQuadros, adiantarQuadros } from './video.js?v=104';
+import { contactSheet, thumbAt, quadroNitido, soltarQuadros, adiantarQuadros } from './video.js?v=105';
 import { CATEGORIAS } from './text.js?v=103';
-import { lembrar, guardar } from './memoria.js?v=98';
+import { lembrar, guardar } from './memoria.js?v=105';
 const IA = () => (globalThis.__nomeIA ? globalThis.__nomeIA() : 'O Claude'), ia = () => IA().replace(/^A /, 'a ').replace(/^O /, 'o '), aoIA = () => (IA().startsWith('O ') ? 'ao ' : 'à ') + IA().slice(2), proIA = () => (IA().startsWith('O ') ? 'pro ' : 'para a ') + IA().slice(2);
 
 let _sample;

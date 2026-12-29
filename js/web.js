@@ -119,12 +119,21 @@
     if (modelo) { try { localStorage.setItem('estudio-ollama-visto', String(Date.now())); } catch {} } // o estúdio passa a usar o Ollama sozinho na geração
     return modelo;
   }
+  // v105: cada pedido à IA do computador entra na fila das tarefas pesadas (js/vez.js): o Whisper e a leitura dos takes saem da memória
+  // antes, e o Ollama sai quando for a vez de um deles (volta sozinho no pedido seguinte, em poucos segundos)
+  let pedindo = 0, usado = 0, naFila = false;
+  function conversar(corpo, signal) {
+    const vai = async () => { pedindo++; try { return await ollamaPedir('/api/chat', corpo, { signal }); } finally { pedindo--; usado = Date.now(); } }, V = window.__vez; if (!V) return vai();
+    if (!naFila) { naFila = true; V.registrarModelo('ollama', { grande: true, aberto: () => Date.now() - usado < 70e3, emUso: () => pedindo > 0,
+      soltar: async () => { usado = 0; const p = ollamaPedir('/api/generate', { model: ollama.modelo, keep_alive: 0 }).catch(() => {}); await Promise.race([p, new Promise(r => setTimeout(r, 6000))]); } }); }
+    return V.pesado('IA do computador', vai, { modelo: 'ollama', prio: 1, limite: 900000, signal });
+  }
   // pergunta curta com uma imagem (data URL), para conferências de sim ou não (o take do kit)
   async function responderLocal(prompt, url, maxTokens = 8) {
     const modelo = await ollamaModelo(); if (!modelo) { const e = new Error('IA local não encontrada'); e.code = 'server'; throw e; }
     let img = null;
     if (url) { if (/^data:/.test(url)) img = String(url).replace(/^data:[^,]*,/, ''); else { const b = await (await fetch(url)).blob(); img = (await imagens([b]))[0].data; } }
-    const j = await ollamaPedir('/api/chat', { model: modelo, stream: false, think: false, keep_alive: img ? ficar() : '60s', options: { temperature: 0, num_ctx: 4096, num_predict: maxTokens },
+    const j = await conversar({ model: modelo, stream: false, think: false, keep_alive: img ? ficar() : '60s', options: { temperature: 0, num_ctx: 4096, num_predict: maxTokens },
       messages: [{ role: 'user', content: String(prompt), ...(img ? { images: [img] } : {}) }] });
     return String(j.message && j.message.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
   }
@@ -139,8 +148,8 @@
     const modelo = await ollamaModelo(); if (!modelo) { const e = new Error('IA local não encontrada'); e.code = 'server'; throw e; }
     for (let t = 0; t < 2; t++) {
       // think: false = responde direto (os modelos que "pensam" escreviam centenas de palavras antes de cada resposta)
-      const j = await ollamaPedir('/api/chat', { model: modelo, stream: false, think: false, keep_alive: imgs.length ? ficar() : '60s', options: { temperature: 0.1, num_ctx: 4096, ...(maxTokens ? { num_predict: maxTokens } : {}) }, // sai da memória 1 min depois do último pedido
-          messages: [{ role: 'system', content: SISTEMA_LOCAL + sistema + (json ? ' Responda somente com o JSON pedido, sem texto antes ou depois e sem bloco de código.' : '') }, { role: 'user', content: String(prompt), images: imgs.map(i => i.data) }] }, { signal });
+      const j = await conversar({ model: modelo, stream: false, think: false, keep_alive: imgs.length ? ficar() : '60s', options: { temperature: 0.1, num_ctx: 4096, ...(maxTokens ? { num_predict: maxTokens } : {}) }, // sai da memória 1 min depois do último pedido
+          messages: [{ role: 'system', content: SISTEMA_LOCAL + sistema + (json ? ' Responda somente com o JSON pedido, sem texto antes ou depois e sem bloco de código.' : '') }, { role: 'user', content: String(prompt), images: imgs.map(i => i.data) }] }, signal);
       const text = String(j.message && j.message.content || '').replace(/<think>[\s\S]*?<\/think>/g, '').trim();
       const info = { modelo: 'Ollama · ' + modelo, reserva: { provedor: 'IA local (Ollama)', modelo, motivo } };
       if (!json) { if (text) return { text, truncated: false, ...info }; continue; }
@@ -166,7 +175,9 @@
   }
   // as IAs sem chave em ordem: Ollama (se aberto, mais preciso) → IA do navegador
   async function pedirSemChave(prompt, imgs, json, signal, motivo, op = {}) {
-    if (await ollamaModelo()) { try { return await pedirLocal(prompt, imgs, json, signal, motivo, op); } catch (e) { if (e && e.name === 'AbortError') throw e; } }
+    // v105: a do navegador (2,2 GB na página e na placa) só abre se o Ollama não estiver neste computador. Antes, uma resposta torta dele
+    // já abria a outra por cima, com os dois modelos na memória
+    if (await ollamaModelo()) { try { return await pedirLocal(prompt, imgs, json, signal, motivo, op); } catch (e) { if (e && e.name === 'AbortError') throw e; if (await ollamaModelo(true)) throw e; } }
     return await pedirNavegador(prompt, imgs, json, motivo, op);
   }
   const semChaveOk = async () => !!(await ollamaModelo()) || (await navegadorOk());

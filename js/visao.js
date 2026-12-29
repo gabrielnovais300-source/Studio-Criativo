@@ -4,10 +4,12 @@
 // que junta a comparação com frases-modelo (zero-shot) e uma sonda linear calibrada em criativos de moda.
 // A nota é relativa ao projeto (z): "este take mostra o bolso mais que os outros". O planner usa essa nota
 // contínua para dar a cada fala o take que mais mostra o que ela cita.
-import { quadroNitido, quadroPronto, soltarQuadros } from './video.js?v=104';
+import { quadroNitido, quadroPronto, soltarQuadros } from './video.js?v=105';
 
 import { PRODUTO } from './planner.js?v=104';
 import { CONCEITOS, conceitoPor } from './conceitos.js?v=104';
+import { pesado, registrarModelo, modoLeve, dormir } from './vez.js?v=105';
+import { lembrarLeitura, guardarLeitura } from './memoria.js?v=105';
 
 const PARTES = new Set(['bolso', 'cordao', 'cos', 'fenda', 'tecido', 'barra']);
 const NOME = { amassando: 'amassando/torcendo o tecido', cintura_cos: 'mãos na cintura', detalhe: 'detalhe de perto', acao: 'levantando o joelho', barra: 'barra', close_tecido: 'close no tecido', corpo_inteiro: 'corpo inteiro', meio_corpo: 'meio corpo', costas: 'de costas', lateral: 'de lado',
@@ -34,7 +36,7 @@ function matriz(d, dim) {
 let seq = 0; let onProg = () => {};
 const POOL = [];  // { W, pend, device }
 function novoWorker() {
-  const W = new Worker(new URL('./visao-worker.js?v=104', import.meta.url), { type: 'module' });
+  const W = new Worker(new URL('./visao-worker.js?v=105', import.meta.url), { type: 'module' });
   const it = { W, pend: new Map(), device: 'wasm' };
   W.onmessage = (e) => {
     const m = e.data;
@@ -45,7 +47,7 @@ function novoWorker() {
   W.onerror = (e) => { for (const p of it.pend.values()) p.rej(new Error(e.message || 'falha na análise visual')); it.pend.clear(); };
   return it;
 }
-const callEm = (it, msg) => new Promise((res, rej) => { const id = ++seq; it.pend.set(id, { res, rej }); it.W.postMessage({ ...msg, id }); });
+const callEm = (it, msg, dizer) => new Promise((res, rej) => { const id = ++seq; dizer && dizer(id); it.pend.set(id, { res, rej }); it.W.postMessage({ ...msg, id }); });
 const nucleos = () => { try { return navigator.hardwareConcurrency || 2; } catch { return 2; } };
 const quantosWasm = () => (self.crossOriginIsolated ? 1 : nucleos() >= 8 ? 4 : nucleos() >= 4 ? 2 : 1);
 async function prepararPool(modelo, host) {
@@ -62,10 +64,11 @@ async function prepararPool(modelo, host) {
 }
 function placaFalhou() { // a placa de vídeo deu erro no meio: troca por workers no processador
   const g = POOL.findIndex(it => it.device === 'webgpu'); if (g < 0) return false;
-  try { POOL[g].W.terminate(); } catch {} POOL.splice(g, 1); return true;
+  const it = POOL[g]; try { it.W.terminate(); } catch {} POOL.splice(g, 1); for (const p of it.pend.values()) p.rej(new Error('placa de vídeo parou')); it.pend.clear(); return true; // v105: quem esperava por ela é avisado (antes ficava esperando para sempre)
 }
 // v92: terminada a análise, o modelo de visão sai da memória (volta do cache do navegador se precisar de novo)
 export function soltarVisao() { for (const it of POOL.splice(0)) { try { it.W.terminate(); } catch {} } }
+let lendo = 0; registrarModelo('visao', { aberto: () => POOL.length > 0, emUso: () => lendo > 0, soltar: soltarVisao });
 // compat: quem chamava call() direto usa o 1º worker
 const call = (msg) => callEm(POOL[0] || (POOL.push(novoWorker()), POOL[0]), msg);
 
@@ -127,10 +130,14 @@ export async function analisarNoNavegador(videos, { publico = 'M', peca = 'short
   onProg = (m) => { if (m.stage === 'modelo') { onStep(`Baixando o modelo de visão (só na 1ª vez)… ${Math.round(100 * (m.frac || 0))}%`); onProgress(0.25 * (m.frac || 0)); } };
   onStep('Preparando a análise visual no navegador…');
   let host = null; try { host = localStorage.getItem('estudio-hf-host'); } catch {}
-  await prepararPool(C.modelo, host);
   const lista = videos.flatMap(v => v.shots.map(s => ({ v, s })));
-  const emb = new Array(lista.length).fill(null);
-  let feitos = 0, prox = 0;
+  // v105: a leitura de cada take fica guardada no computador. Se algo parar no meio (ou se os mesmos vídeos voltarem em outra leva),
+  // o que já foi lido não é lido de novo
+  const chave = ({ v, s }) => ['v105', C.modelo, v.file ? v.name + '|' + v.file.size : v.id, s.start.toFixed(3), s.end.toFixed(3)].join('|');
+  const ja = await lembrarLeitura(lista.map(chave)), emb = lista.map(x => ja.get(chave(x)) || null);
+  let feitos = emb.filter(Boolean).length, prox = 0;
+  lendo++; try {
+  if (feitos < lista.length) await pesado('abrindo a leitura dos takes', () => prepararPool(C.modelo, host), { modelo: 'visao', prio: 1, limite: 60000, signal });
   const umTake = async (it, i) => {
     const { v, s } = lista[i];
     // v96: quadros nítidos do vídeo no tempo EXATO (20%, 50% e 80% do take). As miniaturas (108×192, uma a cada 0,5 s)
@@ -144,7 +151,11 @@ export async function analisarNoNavegador(videos, { publico = 'M', peca = 'short
     const pega = async (t) => { if (signal && signal.aborted) throw new DOMException('cancelado', 'AbortError'); const q = quadroPronto(v, t), k = q ? 'q' + q.t : 't' + t.toFixed(3); if (!itens.has(k)) { const x = { ordem: itens.size, crops }; itens.set(k, x); if (q) x.blob = q.blob; else x.url = await quadroNitido(v, +t.toFixed(3)); } return itens.get(k); };
     const iQ = await Promise.all(tQ.map(pega)), iM = await Promise.all(tM.map(pega)), iA = comA ? await pega(tA) : null; for (const x of iQ) x.sig = true;
     const L = [...itens.values()].filter(x => x.blob || x.url); if (!L.length) return null;
-    const r = (await callEm(it, { cmd: 'lote', modelo: C.modelo, host, quadros: L.map(({ blob, url, crops: c, sig }) => ({ blob, url, crops: c, sig: !!sig })) })).r; L.forEach((x, k) => { x.r = r[k]; });
+    let de = 0; await callEm(it, { cmd: 'preparar', modelo: C.modelo, host, quadros: L.map(({ blob, url, crops: c, sig }) => ({ blob, url, crops: c, sig: !!sig })) }, id => { de = id; });
+    const gpu = it.device === 'webgpu', leve = modoLeve(), conta = () => callEm(it, { cmd: 'rodar', de, porcao: 3, respiro: !gpu ? 0 : leve ? 0.6 : 0.15 }); let r;
+    const comPrazo = () => gpu ? Promise.race([conta(), dormir(120000).then(() => { throw new Error('a placa de vídeo não respondeu'); })]) : conta();
+    try { r = (await pesado('leitura dos takes', comPrazo, { modelo: 'visao', prio: 1, juntos: gpu ? 1 : 8, signal })).r; } catch (e) { it.W.postMessage({ cmd: 'largar', de }); throw e; }
+    L.forEach((x, k) => { x.r = r[k]; });
     const nomear = x => x && x.r && Object.fromEntries(nomesCrop.map((k, j) => [k, x.r.vecs[j]]));
     const q3 = iQ.map((x, k) => ({ t: tQ[k], e: nomear(x) })).filter(x => x.e); if (!q3.length) return null;
     const meio = q3[q3.length >> 1], e = { ...meio.e, q: q3.map(x => x.e) };
@@ -159,9 +170,11 @@ export async function analisarNoNavegador(videos, { publico = 'M', peca = 'short
   const tocar = async (it) => {
     while (prox < lista.length) {
       if (signal && signal.aborted) throw new DOMException('cancelado', 'AbortError');
-      const i = prox++;
-      try { emb[i] = await umTake(it, i); }
+      const i = prox++; if (emb[i]) continue;
+      try { emb[i] = await umTake(it, i); if (emb[i]) guardarLeitura(chave(lista[i]), emb[i]); }
       catch (err) {
+        if (signal && signal.aborted) throw err;
+        if (it.device === 'webgpu' && !POOL.includes(it)) { prox = Math.min(prox, i); return; } // a outra metade já trocou a placa pelo processador
         if (it.device === 'webgpu' && placaFalhou()) { // placa falhou: refaz este take e segue no processador
           prox = Math.min(prox, i); const novos = [];
           for (let k = 0; k < quantosWasm(); k++) { const w = novoWorker(); novos.push(callEm(w, { cmd: 'load', modelo: C.modelo, host, device: 'wasm' }).then(() => { POOL.push(w); return w; })); }
@@ -177,6 +190,7 @@ export async function analisarNoNavegador(videos, { publico = 'M', peca = 'short
   };
   // na placa de vídeo, dois takes por vez: enquanto um roda, o outro já está sendo preparado
   await Promise.all(POOL.slice().flatMap(it => it.device === 'webgpu' ? [tocar(it), tocar(it)] : [tocar(it)]));
+  } finally { lendo--; }
   try { soltarQuadros(); } catch {}
   const ok = lista.map((x, i) => i).filter(i => emb[i]);
   // v96: o produto é lido da fala SÓ AGORA (a transcrição costuma terminar depois que a análise começa: calça era

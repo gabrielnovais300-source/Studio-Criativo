@@ -5,6 +5,7 @@
 //    a estampa, o rótulo do produto, que andam junto) — esse fica. Na dúvida, o js/apagador-worker.js tira a prova no vídeo;
 // 3) a seleção prefere os takes (e os pedaços de take) sem escrita; a escrita que sobrar é apagada pela IA (js/apagador.js).
 export const PASSO = 0.5;          // um quadro a cada 0,5 s fica guardado para o detector (nem todos são lidos)
+import { registrarModelo } from './vez.js?v=105';
 const LW = 320, LH = 576;          // tamanho do quadro que o detector olha (9:16)
 export const TOL = 0.3;            // a escrita pode ter começado/terminado até ~meia amostra antes/depois
 
@@ -14,7 +15,7 @@ export const tratarTexto = () => { const t = Date.now(); if (t - tratT > 1000) {
 export const mudouTratarTexto = () => { tratT = 0; };
 
 // ---------- detector (em segundo plano; dois ao mesmo tempo em computador com folga) ----------
-const NW = () => { try { return (navigator.hardwareConcurrency || 4) >= 8 && (navigator.deviceMemory || 8) >= 8 ? 2 : 1; } catch { return 1; } };
+const NW = () => 1; // v105: um detector (eram 2): roda no processador, em segundo plano, enquanto a placa faz o resto
 let WS = [], seq = 0; const pend = new Map();
 function novo() {
   const w = { w: new Worker(new URL('./texto-worker.js?v=101', import.meta.url), { type: 'module' }), n: 0 };
@@ -26,6 +27,7 @@ function pedir(quadros) {
   const w = WS.length < NW() && !WS.some(x => !x.n) ? novo() : WS.reduce((a, b) => b.n < a.n ? b : a, WS[0] || novo()); w.n++;
   return new Promise((res, rej) => { const id = ++seq; pend.set(id, { res, rej, w }); w.w.postMessage({ cmd: 'detectar', id, quadros }, quadros.filter(q => q.bmp).map(q => q.bmp)); }).then(m => m.res);
 }
+registrarModelo('textos', { aberto: () => WS.length > 0, emUso: () => pend.size > 0, soltar: () => soltarTextos() });
 export function soltarTextos() { if (pend.size) return; for (const w of WS) try { w.w.terminate(); } catch {} WS = []; }
 let desliga = 0; const descansar = () => { clearTimeout(desliga); desliga = setTimeout(soltarTextos, 45000); }; // parado, devolve a memória
 async function ler(quadros) { // em lotes de 8, repartidos entre os detectores
