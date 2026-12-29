@@ -1,7 +1,7 @@
 // v101: ponte entre a página e o apagador de escrita (js/apagador-worker.js). Um trecho de vídeo cru com legenda ou letreiro
 // queimado é limpo uma vez e guardado: a prévia, a gravação e os outros criativos usam o mesmo resultado.
 import { textosNoTrecho, tratarTexto } from './textos.js?v=101';
-import { openVideo, seek } from './video.js?v=101';
+import { openVideo, seek } from './video.js?v=104';
 
 const NW = () => { try { return (navigator.hardwareConcurrency || 4) >= 8 && (navigator.deviceMemory || 8) >= 8 ? 2 : 1; } catch { return 1; } };
 const espelho = () => { try { return localStorage.getItem('estudio-apagador-host') || ''; } catch { return ''; } };

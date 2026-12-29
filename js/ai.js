@@ -1,8 +1,10 @@
 // Claude dentro do app (capacidade "sample"): olha as miniaturas dos planos e descreve cada um;
 // depois monta o plano de takes (grupos de 5 blocos, vídeo + segundos exatos), com justificativa por take.
 // Tudo que vem do Claude é validado no código (sem repetição, dentro do trecho limpo, duração certa).
-import { TAGS, PROBLEMAS, PARTES, freeWindows, literalScore, exigencia, anguloDoTake, falaVisual, temEscrita, soComEscrita } from './planner.js?v=103';
-import { contactSheet, thumbAt, quadroNitido, soltarQuadros, adiantarQuadros } from './video.js?v=101';
+import { TAGS, PROBLEMAS, PARTES, freeWindows, literalScore, exigencia, anguloDoTake, falaVisual, temEscrita, soComEscrita, DE_VESTIR, leiturasConcordam } from './planner.js?v=104';
+import { mesmaCena } from './visao.js?v=104';
+import { regrasDaMontagem, pedidosDaFala } from './processo.js?v=104';
+import { contactSheet, thumbAt, quadroNitido, soltarQuadros, adiantarQuadros } from './video.js?v=104';
 import { CATEGORIAS } from './text.js?v=103';
 import { lembrar, guardar } from './memoria.js?v=98';
 const IA = () => (globalThis.__nomeIA ? globalThis.__nomeIA() : 'O Claude'), ia = () => IA().replace(/^A /, 'a ').replace(/^O /, 'o '), aoIA = () => (IA().startsWith('O ') ? 'ao ' : 'à ') + IA().slice(2), proIA = () => (IA().startsWith('O ') ? 'pro ' : 'para a ') + IA().slice(2);
@@ -53,16 +55,17 @@ function caixaValida(c) {
 //    de um bloco com 12 campos por extenso; 2) as instruções vão no começo fixo do pedido, que o Ollama lê uma vez só;
 // 3) takes praticamente iguais (mesmo quadro e mesma cor) recebem a descrição do primeiro; 4) take já analisado antes,
 //    com o mesmo produto e o mesmo modelo, vem da memória do computador (js/memoria.js).
-const SO_DESCREVER = (produto, publico) => ` Neste trabalho você descreve trechos de vídeos crus para um editor de anúncios de ${produto || 'um produto'} (para ${publico === 'H' ? 'homens' : 'mulheres'}). A imagem é uma folha com células numeradas em amarelo; cada célula tem 2 quadros do mesmo trecho (início e meio). Para CADA número escreva uma linha com 7 campos separados por | nesta ordem:
+const SO_DESCREVER = (produto, publico, pede) => ` Neste trabalho você descreve trechos de vídeos crus para um editor de anúncios de ${produto || 'um produto'} (para ${publico === 'H' ? 'homens' : 'mulheres'}). A imagem é uma folha com células numeradas em amarelo; cada célula tem 2 quadros do mesmo trecho (início e meio). Para CADA número escreva uma linha com 7 campos separados por | nesta ordem:
 descrição | etiquetas | partes | quantidade | cores | pessoa | objetos
 descrição = até 10 palavras, só o que se vê: que parte do produto aparece e o que a mão ou a pessoa faz (close no cós com as mãos puxando, mão amassando o tecido, vestida de costas andando, vapor saindo do tecido, várias peças penduradas).
-etiquetas = 1 a 3 destas: corpo_inteiro, meio_corpo, close_tecido (tecido bem de perto), mao_no_tecido, esticando (mãos puxando), amassando (torcendo ou dobrando), cintura_cos, costas, lateral, detalhe (parte bem de perto), andando, movimento, kit_varias (2 ou mais peças juntas), dobrado_pilha, segurando_peca (peça na mão, fora do corpo), cabide, brinde, calcado, externo, forro.
+etiquetas = 1 a 3 destas: ${DE_VESTIR() ? 'corpo_inteiro, meio_corpo' : 'corpo_inteiro (o produto inteiro na tela, no lugar onde é usado), meio_corpo (boa parte do produto)'}, close_tecido (tecido bem de perto), mao_no_tecido, esticando (mãos puxando), amassando (torcendo ou dobrando), cintura_cos, costas, lateral, detalhe (parte bem de perto), andando, movimento, kit_varias (2 ou mais peças juntas), dobrado_pilha, segurando_peca (peça na mão, fora do corpo), cabide, brinde, calcado, externo, forro.
 partes = as que estão em destaque, destas: ${Object.keys(PARTES).join(', ')}; ou -
 quantidade = quantas unidades do produto aparecem juntas (calçado conta em pares); 0 se só aparece um brinde.
 cores = cor do produto (até 3).
 pessoa = mulher, homem ou nenhum.
 objetos = brinde ou acessório em destaque que não é o produto (relógio, óculos, boné…); ou -
-Ignore legendas e letreiros escritos no vídeo.`;
+Ignore legendas e letreiros escritos no vídeo.${regrasDaMontagem(produto)}${pede && pede.length ? `
+A fala deste anúncio cita: ${pede.join('; ')}. Se o trecho mostra uma dessas coisas, diga isso na descrição com a mesma palavra; se não mostra, não invente.` : ''}`;
 export function lerLinhaTake(x) { // uma linha da resposta → campos do take (null = não deu para ler)
   if (Array.isArray(x)) x = x.join(' | '); if (x && typeof x === 'object') x = Object.values(x).join(' | ');
   const c = String(x || '').split('|').map(t => t.trim()); if (c.length < 4 || !c[0]) return null;
@@ -78,17 +81,19 @@ const distHash = (a, b) => { if (!a || !b || a.length !== b.length) return 999; 
 const corMeio = (s) => { const c = (s.corAm || []).filter(Boolean); return c.length ? c[c.length >> 1] : null; };
 // mesmo enquadramento (até 8 de 96 pontos diferentes) e mesma cor: nas referências, 37 de 37 cópias eram a mesma cena
 const mesmoTake = (a, b) => { if (distHash(a.hash, b.hash) > 8) return false; const x = corMeio(a), y = corMeio(b); return !!x && !!y && x.every((v, i) => Math.abs(v - y[i]) <= 25); };
-async function descreverLocal(sample, all, { publico, produto, onStep, signal, novo }) {
+async function descreverLocal(sample, all, { publico, produto, onStep, signal, novo, foco = null, falas = [] }) {
   const results = {}, erros = [], tempos = s => [s.start + Math.min(0.15, (s.end - s.start) / 4), (s.start + s.end) / 2];
   let modelo = ''; try { modelo = await window.__estudioWeb.iaLocal.modelo(); } catch {}
-  const chave = (s) => ['v98', modelo || 'navegador', publico, String(produto || '').toLowerCase().trim(), s.v.name, s.v.file ? s.v.file.size : 0, s.start.toFixed(2), s.end.toFixed(2)].join('|');
+  const chave = (s) => ['v104', modelo || 'navegador', publico, String(produto || '').toLowerCase().trim(), s.v.name, s.v.file ? s.v.file.size : 0, s.start.toFixed(2), s.end.toFixed(2)].join('|');
   const ja = novo ? new Map() : await lembrar(all.map(chave)); let daMemoria = 0;
   for (const s of all) { const r = ja.get(chave(s)); if (r) { results[s.id] = structuredClone(r); daMemoria++; } }
   // um take de cada grupo de iguais vai para a IA; os outros recebem a descrição dele
   const olhar = [], iguais = new Map();
-  for (const s of all) { if (results[s.id]) continue; const m = all.find(o => o !== s && results[o.id] && mesmoTake(o, s)) || olhar.find(o => mesmoTake(o, s)); if (!m) olhar.push(s); else if (results[m.id]) results[s.id] = structuredClone(results[m.id]); else iguais.set(s, m); }
+  // v104: com a leitura rápida pronta, a IA descreve só os takes que disputam lugar no vídeo (foco); os outros ficam com a leitura rápida
+  const sistema = SO_DESCREVER(produto, publico, pedidosDaFala(falas)), alvo = foco ? all.filter(s => foco.has(s.id)) : all, igual = (o, s) => mesmoTake(o, s) || mesmaCena(o, s);
+  for (const s of alvo) { if (results[s.id]) continue; const m = all.find(o => o !== s && results[o.id] && igual(o, s)) || olhar.find(o => igual(o, s)); if (!m) olhar.push(s); else if (results[m.id]) results[s.id] = structuredClone(results[m.id]); else iguais.set(s, m); }
   const poupados = daMemoria ? ` ${daMemoria} já estavam na memória.` : '', t0 = performance.now(); let feitos = 0;
-  onStep(olhar.length ? `${IA()} vai descrever ${olhar.length} de ${all.length} takes.${poupados}` : `Os ${all.length} takes já estavam na memória: não precisei analisar de novo.`);
+  onStep(olhar.length ? `${IA()} vai conferir de perto ${olhar.length} de ${all.length} takes${foco ? ' (os que disputam lugar no vídeo)' : ''}.${poupados}` : `Os ${alvo.length} takes já estavam na memória: não precisei analisar de novo.`);
   const rodada = async (lista, porFolha) => {
     adiantarQuadros(lista.flatMap(s => tempos(s).map(t => [s.v, t])));
     for (let i = 0, n = 0; i < lista.length; i += n) {
@@ -97,7 +102,7 @@ async function descreverLocal(sample, all, { publico, produto, onStep, signal, n
       const g = lista.slice(i, i + n), ns = g.map((_, j) => String(j + 1));
       const cells = await Promise.all(g.map(async (s, j) => ({ id: ns[j], frames: (await Promise.all(tempos(s).map(t => quadroNitido(s.v, t)))).filter(Boolean) })));
       const img = await contactSheet(cells, { cols: Math.min(4, g.length), fw: 144, fh: 256 }); let ans = null;
-      try { ans = await sample.json(`Descreva as células ${ns.join(', ')}. Responda só com JSON neste formato: {"1":"descrição | etiquetas | partes | quantidade | cores | pessoa | objetos"${ns.length > 1 ? ',"2":"…"' : ''}}`, { images: [img], modelTier: 'default', signal, sistema: SO_DESCREVER(produto, publico), maxTokens: 60 + 90 * g.length }); }
+      try { ans = await sample.json(`Descreva as células ${ns.join(', ')}. Responda só com JSON neste formato: {"1":"descrição | etiquetas | partes | quantidade | cores | pessoa | objetos"${ns.length > 1 ? ',"2":"…"' : ''}}`, { images: [img], modelTier: 'default', signal, sistema, maxTokens: 60 + 90 * g.length }); }
       catch (e) { if ((signal && signal.aborted) || ['not_granted', 'sampling_disabled', 'session_expired', 'images_unavailable'].includes(e && e.code)) throw e; erros.push(e); }
       const pares = [];
       g.forEach((s, j) => { const r = ans && lerLinhaTake(Array.isArray(ans) ? ans[j] : ans[ns[j]]); if (r) { results[s.id] = r; pares.push([chave(s), r]); } });
@@ -110,16 +115,17 @@ async function descreverLocal(sample, all, { publico, produto, onStep, signal, n
     await rodada(olhar, 6);
     const faltam = olhar.filter(s => !results[s.id]); if (faltam.length && faltam.length < olhar.length) { feitos = 0; await rodada(faltam, 3); } // linha que não deu para ler: pede de novo em folha menor
   } finally { soltarQuadros(); }
+  if (foco) for (const s of all) if (!results[s.id] && !iguais.has(s)) { const m = all.find(o => o !== s && results[o.id] && igual(o, s)); if (m) iguais.set(s, m); } // a mesma cena em outro vídeo: aproveita a descrição
   const copias = []; for (const [s, m] of iguais) if (results[m.id]) { results[s.id] = structuredClone(results[m.id]); copias.push([chave(s), results[s.id]]); }
   guardar(copias);
   if (!Object.keys(results).length && erros.length) throw erros[erros.length - 1];
   return results;
 }
-export async function tagShots(videos, { publico = 'M', produto = '', onStep = () => {}, signal, novo = false } = {}) {
+export async function tagShots(videos, { publico = 'M', produto = '', onStep = () => {}, signal, novo = false, foco = null, falas = [] } = {}) {
   const sample = await getSample(); if (!sample) throw { code: 'not_granted' };
   const lim = await imageLimits(); if (!lim) throw { code: 'images_unavailable' };
   const all = videos.flatMap(v => v.shots.map(s => ({ ...s, v })));
-  if (lim.local) return await descreverLocal(sample, all, { publico, produto, onStep, signal, novo });
+  if (lim.local) return await descreverLocal(sample, all, { publico, produto, onStep, signal, novo, foco, falas });
   const perCall = Math.max(1, Math.min(lim.maxCount || 4, 4));
   const results = {}, erros = [];
   const tempos = s => [s.start + Math.min(0.15, (s.end - s.start) / 4), (s.start + s.end) / 2];
@@ -324,13 +330,13 @@ Responda APENAS um array JSON, um objeto por take listado:
 // ação, brinde) e a abertura; nos outros valem as regras calibradas nas referências. Para cada opção ela responde só
 // uma nota (0–100: quanto a imagem mostra o que a fala pede), sem escrever descrição. A nota de cada take para cada
 // fala fica guardada: nos próximos vídeos da leva só as opções que ela ainda não viu são mandadas.
-const notasLocais = new Map(), SO_NOTA = ' Neste trabalho você recebe o que a imagem precisa mostrar e uma folha com opções marcadas por letras em amarelo; cada opção tem 2 quadros do mesmo trecho de vídeo. Dê a CADA opção uma nota de 0 a 100: 100 = dá para ver claramente o que foi pedido; 50 = dá para ver só em parte; 0 = mostra outra coisa. A opção que mais mostra o pedido recebe a maior nota. Ignore as letras e legendas escritas dentro dos quadros. O nome da fibra (algodão, poliéster, lycra…) não dá para ver: quando o pedido é o tecido, vale qualquer imagem bem de perto do tecido.';
+const notasLocais = new Map(), SO_NOTA = (produto) => regrasDaMontagem(produto) + ' Neste trabalho você recebe o que a imagem precisa mostrar e uma folha com opções marcadas por letras em amarelo; cada opção tem 2 quadros do mesmo trecho de vídeo. Dê a CADA opção uma nota de 0 a 100: 100 = dá para ver claramente o que foi pedido; 50 = dá para ver só em parte; 0 = mostra outra coisa. A opção que mais mostra o pedido recebe a maior nota. Ignore as letras e legendas escritas dentro dos quadros. O nome da fibra (algodão, poliéster, lycra…) não dá para ver: quando o pedido é o tecido, vale qualquer imagem bem de perto do tecido.';
 // o que a fala pede, dito como algo que se VÊ (o modelo pequeno procurava a fibra do tecido e zerava todas as opções)
 function pedidoVisivel(ex) {
-  const TEC = 'o tecido bem de perto, com a mão tocando, puxando ou esticando', L = ex.itens.map(i => i.tipo === 'material' || i.tipo === 'textura' ? TEC
+  const TEC = 'o tecido bem de perto, com a mão tocando, puxando ou esticando', fora = !DE_VESTIR(), NOLUGAR = 'o produto inteiro, no lugar onde é usado', L = ex.itens.map(i => i.tipo === 'material' || i.tipo === 'textura' ? TEC
     : i.tipo === 'qtd' ? (i.chave === 'qtdN' ? 'várias peças juntas na mesma imagem' : `várias peças juntas na mesma imagem (${i.chave.slice(3)} peças)`)
-    : i.tipo === 'caimento' ? (i.chave === 'aperta' ? 'a peça vestida, de lado ou de costas, ou com as mãos na cintura ou no quadril' : 'a peça vestida no corpo de uma pessoa')
-    : i.tipo === 'tamanho' ? 'a peça vestida, de corpo inteiro' : i.tipo === 'termico' ? 'vapor saindo do tecido ou a peça vestida no corpo de uma pessoa'
+    : i.tipo === 'caimento' ? fora ? NOLUGAR : (i.chave === 'aperta' ? 'a peça vestida, de lado ou de costas, ou com as mãos na cintura ou no quadril' : 'a peça vestida no corpo de uma pessoa')
+    : i.tipo === 'tamanho' ? fora ? NOLUGAR : 'a peça vestida, de corpo inteiro' : i.tipo === 'termico' ? fora ? TEC : 'vapor saindo do tecido ou a peça vestida no corpo de uma pessoa'
     : i.chave === 'odor' ? 'o tecido ou a barra da peça bem de perto, com as mãos esticando' : i.rotulo);
   return [...new Set(L)].join(' ou ');
 }
@@ -338,14 +344,18 @@ const MARGEM = 20; // só troca o take das regras quando a outra opção mostra 
 const chaveNota = (sl, pede, x, o, contexto) => [contexto, String(sl.fala || '').toLowerCase().replace(/[^\p{L}\p{N}%$ ]+/gu, '').trim(), pede, x.v.name, x.v.file ? x.v.file.size : 0, x.s.start.toFixed(2), Math.round(o.in)].join('|');
 export function esquecerNotas() { notasLocais.clear(); }
 async function escolherVendoLocal(slots, plan, videos, { publico = 'M', produto = '', onStep = () => {}, signal, onParcial = () => {}, sample }) {
-  const LET = 'ABCD', contexto = `${produto}|${publico}`;
+  const LET = 'ABCD', contexto = `${produto}|${publico}`, soNota = SO_NOTA(produto);
   const sv = new Map(videos.flatMap(v => v.shots.map(s => [s.id, { s, v }])));
   const opcoes = {}, pedido = {};
   for (const sl of slots) {
     const p = plan[sl.k], ex = exigencia(falaVisual(sl)), o = !p || p.faltou ? [] : [{ shotId: p.shotId, videoId: p.videoId, in: p.in, nota: p.nota }, ...(p.alts || []).slice(0, 3)].filter(o => sv.has(o.shotId));
-    pedido[sl.k] = ex.itens.length ? pedidoVisivel(ex) : sl.k === 0 ? 'o produto em uso (vestido ou no pé), de frente, nítido e com movimento: é a abertura do vídeo' : '';
+    pedido[sl.k] = ex.itens.length ? pedidoVisivel(ex) : sl.k === 0 ? `o produto ${DE_VESTIR() ? 'em uso (vestido ou no pé), de frente' : 'inteiro, no lugar onde é usado'}, nítido e com movimento: é a abertura do vídeo` : '';
     opcoes[sl.k] = pedido[sl.k] && o.length > 1 ? o : [];
   }
+  // v104: quando a leitura rápida E a descrição já concordam que o take das regras mostra o que a fala pede (e nenhuma opção mostra
+  // mais), não há o que conferir: a IA olha só as falas em dúvida. É aqui que ia quase todo o tempo da revisão
+  const res = {}; let concordam = 0;
+  for (const sl of slots) if (opcoes[sl.k].length > 1) { const L = opcoes[sl.k].map(o => sv.get(o.shotId).s); if (leiturasConcordam(L[0], sl, L.slice(1))) { const o = opcoes[sl.k][0]; res[sl.k] = { shotId: o.shotId, videoId: o.videoId, in: o.in, opcao: 'A', confClaude: 85, motivo: 'Duas leituras (a rápida e a descrição) concordam: mostra o que a fala pede' }; opcoes[sl.k] = []; concordam++; } }
   const ks = slots.map(sl => sl.k).filter(k => opcoes[k].length > 1);
   const chaves = {}, falta = {}; let guardadas = 0;
   for (const k of ks) { chaves[k] = opcoes[k].map(o => chaveNota(slots[k], pedido[k], sv.get(o.shotId), o, contexto)); falta[k] = opcoes[k].map((_, i) => i).filter(i => !notasLocais.has(chaves[k][i])); guardadas += opcoes[k].length - falta[k].length; }
@@ -353,7 +363,7 @@ async function escolherVendoLocal(slots, plan, videos, { publico = 'M', produto 
   const olhar = ks.filter(k => falta[k].length);
   adiantarQuadros(olhar.flatMap(k => falta[k].map(i => [sv.get(opcoes[k][i].shotId).v, temposOp(slots[k], opcoes[k][i])]).flatMap(([v, ts]) => ts.map(t => [v, t]))));
   const fatal = (e) => !!e && (e.code === 'cancelled' || e.name === 'AbortError' || e.code === 'not_granted' || e.code === 'images_unavailable' || (signal && signal.aborted));
-  const quem = publico === 'H' ? 'homens' : 'mulheres', res = {}; let feitos = 0, falhas = 0;
+  const quem = publico === 'H' ? 'homens' : 'mulheres'; let feitos = 0, falhas = 0;
   const decidir = (k) => {
     const n = chaves[k].map(c => notasLocais.get(c)); if (!Number.isFinite(n[0])) return;
     let m = 0; n.forEach((x, i) => { if (Number.isFinite(x) && x > n[m]) m = i; });
@@ -364,7 +374,7 @@ async function escolherVendoLocal(slots, plan, videos, { publico = 'M', produto 
     res[k] = { shotId: o.shotId, videoId: o.videoId, in: o.in, opcao: LET[m], confClaude: m ? Math.min(99, 55 + n[m] - n[0]) : Math.max(50, n[0]), motivo: m ? `Mostra melhor o que a fala pede: nota ${n[m]} contra ${n[0]} do take das regras` : `Conferido pela fala (nota ${n[0]})` };
   };
   for (const k of ks) if (!falta[k].length) decidir(k);
-  onStep(olhar.length ? `${IA()} vai conferir ${olhar.length} takes pela fala${guardadas ? ` (${guardadas} opções já vistas nos vídeos anteriores)` : ''}…` : `${IA()} já tinha visto todos os takes deste vídeo.`); onParcial(res);
+  onStep(olhar.length ? `${IA()} vai conferir ${olhar.length} takes pela fala${concordam ? ` (${concordam} já certos nas duas leituras)` : ''}${guardadas ? ` (${guardadas} opções já vistas nos vídeos anteriores)` : ''}…` : `${IA()} já tinha visto todos os takes deste vídeo.`); onParcial(res);
   try {
     for (const k of olhar) {
       if (signal && signal.aborted) throw { code: 'cancelled' };
@@ -376,7 +386,7 @@ async function escolherVendoLocal(slots, plan, videos, { publico = 'M', produto 
 Dê a nota de 0 a 100 de cada opção (${letras.join(', ')}). Responda só com JSON neste formato: {${letras.map(l => `"${l}":nota`).join(',')}}`;
       let ans = null;
       for (let t = 0; t < 2 && !ans; t++) {
-        try { ans = await sample.json(prompt, { images: [img], modelTier: 'default', signal, sistema: SO_NOTA, maxTokens: 60 }); }
+        try { ans = await sample.json(prompt, { images: [img], modelTier: 'default', signal, sistema: soNota, maxTokens: 60 }); }
         catch (e) { if (fatal(e)) throw e; if (t) falhas++; }
       }
       if (Array.isArray(ans)) ans = ans[0];

@@ -5,6 +5,7 @@
 // gancho com o plano mais forte, CTA com o produto de frente.
 import { categoriasDaFala, BOTAO_CTA } from './text.js?v=103';
 import { janelasDosBrindes } from './brindes.js?v=99';
+import { CONCEITOS, conceitoPor, conceitosDaFala, descreveConceito } from './conceitos.js?v=104';
 
 export const TAGS = {
   corpo_inteiro: 'corpo inteiro', meio_corpo: 'meio corpo', close_tecido: 'close no tecido/material', mao_no_tecido: 'mão no tecido/material',
@@ -111,7 +112,7 @@ export function dividirPorItens(blocks) {
     const base = { ...b, orig: b.orig ?? i };
     const ctx = ctxBrindeDe(blocks, i) ? ' brinde' : '';
     if (ws.length < 2 || ws.length !== (b.words || []).length || exigencia(b.text + ctx).itens.length < 2) { out.push(base); return; }
-    const itensDe = (w) => exigencia(w + ctx).itens.filter(it => ['material', 'parte', 'cor', 'look', 'textura', 'caimento', 'prova', 'brinde', 'termico', 'agua'].includes(it.tipo)).map(it => it.tipo + ':' + it.chave);
+    const itensDe = (w) => exigencia(w + ctx).itens.filter(it => ['material', 'parte', 'cor', 'look', 'textura', 'caimento', 'prova', 'brinde', 'termico', 'agua', 'conceito'].includes(it.tipo)).map(it => it.tipo + ':' + it.chave);
     const cortes = []; let atual = null;
     ws.forEach((w, j) => {
       const its = itensDe(w.w); if (!its.length) return;
@@ -168,6 +169,7 @@ function dividirPorBrindes(blocks) {
   return out;
 }
 export function segmentSlots(blocks, audioDur, ritmoKey = 'mov', videos = null, opts = {}) {
+  if (videos) setConceitos(videos.flatMap(v => v.shots || []).filter(sh => !ehBrinde(sh)));
   if (ritmoKey === 'auto') { const r = segmentarPorPalavra(blocks, audioDur, { ...opts, videos }); if (r) return r; ritmoKey = 'mov'; }
   blocks = dividirPorItens(dividirPorBrindes(blocks));
   const brJ = blocks.map(b => b.brJ || 0);   // janela do brinde de cada pedaço (0 = produto)
@@ -298,7 +300,7 @@ function chanceDeCorte(W, i, pesos = CORTE_W) {
   let z = 0; for (let j = 0; j < f.length; j++) z += pesos[j] * f[j];
   return z;
 }
-const ITEM_TIPOS = new Set(['material', 'parte', 'cor', 'look', 'textura', 'caimento', 'prova', 'brinde', 'termico', 'agua']);
+const ITEM_TIPOS = new Set(['material', 'parte', 'cor', 'look', 'textura', 'caimento', 'prova', 'brinde', 'termico', 'agua', 'conceito']);
 // Ritmo medido nos 22 criativos de referência (653 takes). Cada take dividido pelo ritmo da peça do criativo
 // (regata 0,92 · pijama 1,07 · shorts 1,2 · calça 1,42): a mediana real fica em 0,98 do ritmo da peça. O que a fala
 // diz muda o tempo do take: caimento 1,36×, amassar 1,30×, look 1,21×, toque 1,17×, ação 1,13×, preço no começo
@@ -586,13 +588,20 @@ const FAMILIAS = {
   intima: { re: /\b(cuecas?|boxers?|calcinhas?|sutias?|lingeries?|samba ?cancao|tangas?|bodys?|meias?)\b/, look: [], brinde: ['meia'] },
   roupa: { re: /\b(bermudas?|shorts?|calcas?|leggings?|camisetas?|camisas?|blusas?|regatas?|croppeds?|vestidos?|saias?|jaquetas?|moletons?|conjuntos?|macacoes?|polos?|pijamas?|tops?)\b/, look: [], brinde: [] },
   acessorio: { re: /\b(relogios?|oculos|bolsas?|carteiras?|cintos?|bones?|mochilas?|pochetes?|colares?|pulseiras?|brincos?|aneis|anel|chapeus?)\b/, look: [], brinde: [] },
+  // v104: casa (capa de sofá, roupa de cama, tapete…) e os outros produtos (cozinha, beleza, eletrônico, carro, ferramenta)
+  casa: { re: /\b(capas? (de|para|pra|pro) (o |seu )?(sofa|estofado|poltrona|cadeira|colchao|almofada)s?|capas?|sofas?|almofadas?|lenco(l|is)|jogos? de cama|edredo(m|ns)|cobertor(es)?|mantas?|colchas?|fronhas?|travesseiros?|cortinas?|tapetes?|toalhas?|colcho(es)?|colchao|luminarias?)\b/, look: [], brinde: [] },
+  outro: { re: /\b(panelas?|frigideiras?|airfryers?|liquidificador(es)?|cortador(es)?|facas?|aspirador(es)?|escovas?|secador(es)?|chapinhas?|serum|cremes?|shampoos?|maquiagem|perfumes?|fones?|carregador(es)?|smartwatch\w*|cameras?|caixas? de som|suportes?|furadeiras?|parafusadeiras?|ferramentas?|brinquedos?|garrafas?|organizador(es)?|massageador(es)?|joelheiras?|palmilhas?)\b/, look: [], brinde: [] },
 };
+const PARTE_FORA = new Set(['costura', 'ziper', 'etiqueta', 'forro', 'botao', 'alca', 'bolso']); // partes que existem num produto que não é de vestir ("antiderrapante" numa capa não é sola)
+export const DE_VESTIR = () => PRODUTO.perfil !== 'casa' && PRODUTO.perfil !== 'outro';
 export const PRODUTO = { nome: '', perfil: 'roupa', familia: new Set() };
 // v96: o produto lido da própria narração: tipo ("calça") e nome ("Aurora"), sem ninguém digitar nada
 const TIPO_NOME = [[/^bermud/, 'Bermuda'], [/^short/, 'Shorts'], [/^calca/, 'Calça'], [/^legg/, 'Legging'], [/^camiset/, 'Camiseta'], [/^camis/, 'Camisa'], [/^blus/, 'Blusa'], [/^regat/, 'Regata'], [/^cropped/, 'Cropped'], [/^vestid/, 'Vestido'], [/^sai/, 'Saia'],
   [/^jaquet/, 'Jaqueta'], [/^moleto/, 'Moletom'], [/^conjunt/, 'Conjunto'], [/^macac/, 'Macacão'], [/^polo/, 'Polo'], [/^pijam/, 'Pijama'], [/^top/, 'Top'], [/^coturn/, 'Coturno'], [/^bot/, 'Bota'], [/^teni/, 'Tênis'], [/^sapat/, 'Sapato'], [/^sandal/, 'Sandália'],
   [/^chinel/, 'Chinelo'], [/^slide/, 'Slide'], [/^rasteir/, 'Rasteirinha'], [/^cuec|^boxer/, 'Cueca'], [/^calcinh/, 'Calcinha'], [/^suti/, 'Sutiã'], [/^body/, 'Body'], [/^mei/, 'Meia'], [/^lingerie/, 'Lingerie'], [/^relogi/, 'Relógio'], [/^oculos/, 'Óculos'], [/^bolsa/, 'Bolsa'],
-  [/^carteir/, 'Carteira'], [/^cint/, 'Cinto'], [/^bone/, 'Boné'], [/^mochil/, 'Mochila'], [/^pochet/, 'Pochete']];
+  [/^carteir/, 'Carteira'], [/^cint/, 'Cinto'], [/^bone/, 'Boné'], [/^mochil/, 'Mochila'], [/^pochet/, 'Pochete'],
+  [/^capa/, 'Capa'], [/^sofa/, 'Sofá'], [/^almofad/, 'Almofada'], [/^lenco|^jogos? de cama/, 'Roupa de cama'], [/^edredo/, 'Edredom'], [/^cobertor/, 'Cobertor'], [/^manta/, 'Manta'], [/^colcha\b/, 'Colcha'], [/^cortina/, 'Cortina'], [/^tapete/, 'Tapete'], [/^toalha/, 'Toalha'], [/^travesseir/, 'Travesseiro'],
+  [/^panela/, 'Panela'], [/^frigideir/, 'Frigideira'], [/^airfry/, 'Airfryer'], [/^aspirador/, 'Aspirador'], [/^escova/, 'Escova'], [/^secador/, 'Secador'], [/^creme/, 'Creme'], [/^serum/, 'Sérum'], [/^fone/, 'Fone'], [/^massage/, 'Massageador']];
 const NAO_NOME = /^(que|com|sem|por|pra|para|mais|muito|super|boa|bom|fraca|fraco|linda|lindo|lindas|lindos|nova|novo|novas|novos|de|da|do|das|dos|e|ou|em|no|na|nao|sao|tem|vem|esta|essa|esse|sua|seu|toda|todo|completo|completa|perfeit\w*|masculin\w*|feminin\w*|premium|elite|tatic\w*|saiba|mais|agora|gratis|apenas|menos|clique|clica|flash\w*|kit|pecas?|cores|jeans|cargo|jogger|wide|slim|social|esportiv\w*|unica|incrivel|maravilhos\w*)$/;
 export function produtoDaFala(texto) {
   const orig = String(texto || '').replace(/\s+/g, ' '), t = sa(orig); if (!t) return { tipo: '', nome: '', completo: '' };
@@ -602,12 +611,14 @@ export function produtoDaFala(texto) {
     if (/\b(com|e|ou|ate|tipo|ganha\w*|brinde|rola|vem) $/.test(antes) || /\b(brinde|ganh\w*|gratis|de presente)\b/.test(t.slice(m.index, m.index + 40)) && !/\d+ $/.test(antes)) continue;
     pts[T[1]] = (pts[T[1]] || 0) + (/\b(ess[ae]s?|n?oss[ao]s?|\d+|dois|duas|tres|quatro|cinco|seis|kit de|as?|os?) $/.test(antes) ? 3 : 1);
   }
+  if (pts.Capa) { delete pts['Sofá']; delete pts.Almofada; } // "capa de sofá": o produto é a capa
   const tipo = Object.entries(pts).sort((a, b) => b[1] - a[1]).map(x => x[0])[0] || '';
   // o nome: depois do tipo ou de "kit" ("calças Aurora", "o kit Titan"), ou "a Bravox tem"; vale maiúscula, repetição ou verbo em seguida
   const W = orig.split(' ').map(w => ({ o: w.replace(/^[^\p{L}\d]+|[^\p{L}\d]+$/gu, ''), fim: /[.!?]$/.test(w) })), nota = {}, forma = {};
   const material = w => Object.values(MATERIAIS).some(re => re.test(w)), ehTipo = w => Object.values(FAMILIAS).some(F => new RegExp('^' + F.re.source.replace(/\\b/g, '') + '$').test(w));
+  // (numa frase toda em maiúsculas, a maiúscula não diz que é nome)
   W.forEach((x, i) => { const w = sa(x.o); if (w.length < 4 || i === 0 || W[i - 1].fim || NAO_NOME.test(w) || material(w) || ehTipo(w) || /\d/.test(w)) return;
-    const pv = sa(W[i - 1].o), nx = W[i + 1] ? sa(W[i + 1].o) : '', mai = /^\p{Lu}/u.test(x.o), dep = ehTipo(pv) || pv === 'kit', verbo = /^(sao|nao|tem|e|vem|esta|ta|chegou|chegaram)$/.test(nx);
+    const pv = sa(W[i - 1].o), nx = W[i + 1] ? sa(W[i + 1].o) : '', grito = z => !!z && z.o.length > 1 && /\p{L}/u.test(z.o) && z.o === z.o.toUpperCase(), mai = /^\p{Lu}/u.test(x.o) && !(grito(x) && (grito(W[i - 1]) || grito(W[i + 1]))), dep = ehTipo(pv) || pv === 'kit', verbo = /^(sao|nao|tem|e|vem|esta|ta|chegou|chegaram)$/.test(nx);
     if (!dep && !(mai && /^(a|o|as|os|da|do)$/.test(pv))) return;
     const k = w.replace(/s$/, ''); nota[k] = (nota[k] || 0) + (mai ? 2 : 0) + (dep ? 1 : 0) + (dep && verbo ? 1.5 : 0) + 0.5; if (!forma[k] || mai) forma[k] = x.o; });
   // a mesma palavra dita de novo ("calças solenas… a solena não amassa") confirma que é o nome
@@ -664,22 +675,22 @@ function exigencia0(fala) {
   const couroDoBrinde = /\b(bolsas?|cintos?|carteiras?|pulseiras?|relogios?|mochilas?|necessaires?) (em|de) couro\b/.test(f);
   for (const [k, re] of Object.entries(MATERIAIS)) if (re.test(f) && !(k === 'couro' && couroDoBrinde)) itens.push({ tipo: 'material', chave: k, rotulo: `close no tecido · ${NOME_MAT[k] || k}` });
   const calc = PRODUTO.perfil === 'calcado';
-  for (const [k, re] of Object.entries(PARTE_RE)) if (k !== 'tecido' && re.test(f) && !(k === 'salto' && !calc && LOOK.salto.test(f))) itens.push({ tipo: 'parte', chave: k, rotulo: `close ${NOME_PARTE[k]}` });
+  for (const [k, re] of Object.entries(PARTE_RE)) if (k !== 'tecido' && re.test(f) && (DE_VESTIR() || PARTE_FORA.has(k)) && !(k === 'salto' && !calc && LOOK.salto.test(f))) itens.push({ tipo: 'parte', chave: k, rotulo: `close ${NOME_PARTE[k]}` });
   for (const [c, re] of CORES) if (re.test(f)) itens.push({ tipo: 'cor', chave: c, rotulo: `peça ${c}` });
   // o próprio produto não é "look" (anúncio de bota: "essa bota…" mostra a bota, não um look com bota)
   for (const [k, re] of Object.entries(LOOK)) if (re.test(f) && !PRODUTO.familia.has(k) && !(calc && k === 'salto')) itens.push({ tipo: 'look', chave: k, rotulo: CALCADOS.has(k) ? `look com ${NOME_LOOK[k] || k} (pés na tela)` : `look com ${k}` });
   const textura = TEXTURA.test(f);
   // textura/toque e caimento também são "itens": cada um ganha o seu take ("toque macio" | "e caimento soltinho")
   if (textura && !itens.some(i => i.tipo === 'material')) itens.push({ tipo: 'textura', chave: 'textura', rotulo: 'close no tecido · mão tocando' });
-  if (CAIMENTO.test(f)) itens.push({ tipo: 'caimento', chave: 'caimento', rotulo: 'peça vestida · de frente, de lado ou de costas' });
+  if (CAIMENTO.test(f)) itens.push({ tipo: 'caimento', chave: 'caimento', rotulo: DE_VESTIR() ? 'peça vestida · de frente, de lado ou de costas' : 'o produto inteiro, no lugar onde é usado' });
   if (APERTA.test(f)) itens.push({ tipo: 'caimento', chave: 'aperta', rotulo: 'peça vestida de lado/costas · mãos no quadril' });
-  if (TAMANHO.test(f)) itens.push({ tipo: 'tamanho', chave: 'tamanho', rotulo: 'corpo inteiro · peça vestida' });
+  if (TAMANHO.test(f)) itens.push({ tipo: 'tamanho', chave: 'tamanho', rotulo: DE_VESTIR() ? 'corpo inteiro · peça vestida' : 'o produto inteiro na tela' });
   // prova na tela (o "teste do puxão" dos seus criativos): estica/não rasga/não laceia = mãos puxando o tecido
   // ou o cós; não amassa = mão amassando e alisando. Cada prova é um item com o seu take.
   // v94: "aguenta impacto, pode bater que não quebra" (relógio, bota, óculos…) é o produto batendo/caindo, não tecido
   // esticado; "resistente" num produto que não é de tecido também
   const impacto = PROVA_IMPACTO.test(f), esticaDeVerdade = /\b(estica\w*|estic[ao]|elasticidade|lace\w*|rasga\w*|deforma\w*|cede)\b/.test(f);
-  const semTecido = PRODUTO.perfil === 'acessorio' || PRODUTO.perfil === 'calcado';
+  const semTecido = PRODUTO.perfil === 'acessorio' || PRODUTO.perfil === 'calcado' || PRODUTO.perfil === 'outro';
   if (impacto || (semTecido && !esticaDeVerdade && PROVA_ESTICA.test(f))) itens.push({ tipo: 'prova', chave: 'impacto', rotulo: 'o produto batendo/caindo/sendo pisado (resistência)' });
   if (PROVA_ESTICA.test(f) && (esticaDeVerdade || (!impacto && !semTecido))) itens.push({ tipo: 'prova', chave: 'estica', rotulo: 'mãos puxando/esticando o tecido' });
   if (PROVA_AMASSA.test(f)) itens.push({ tipo: 'prova', chave: 'amassa', rotulo: 'mão amassando/alisando o tecido' });
@@ -693,6 +704,8 @@ function exigencia0(fala) {
   const ctxB = CTX_BRINDE.test(f);
   // produto que é acessório (relógio, bolsa…): "pulseira", "alça", "carteira" são parte dele; brinde só quando a frase diz brinde
   for (const [k, B] of Object.entries(BRINDES)) if (B.re.test(f) && (!(B.ctx || PRODUTO.perfil === 'acessorio') || ctxB) && !PRODUTO.familia.has(k)) itens.push({ tipo: 'brinde', chave: k, rotulo: `o brinde na tela: ${B.nome}` });
+  // v104: o resto do que a fala cita e ALGUM take deste projeto mostra (a criança, o cachorro, a água, a sala, a renda…)
+  if (CONC.size) for (const id of conceitosDaFala(f)) if (CONC.has(id) && !(id === 'agua' && itens.some(i => i.tipo === 'agua')) && !((id === 'detalhe' || id === 'renda') && itens.some(i => i.tipo === 'parte')) && !(itens.some(i => i.tipo === 'brinde' && i.chave === id))) itens.push({ tipo: 'conceito', chave: id, rotulo: 'na tela: ' + conceitoPor[id].nome });
   const close = itens.some(i => i.tipo === 'material' || i.tipo === 'parte' || i.tipo === 'brinde') || textura;
   const angulo = close ? 'close' : itens.some(i => (i.tipo === 'look' && CALCADOS.has(i.chave)) || i.tipo === 'tamanho') ? 'aberto' : itens.some(i => i.tipo === 'qtd') ? 'médio' : null;
   return { itens, close, textura, angulo };
@@ -700,6 +713,27 @@ function exigencia0(fala) {
 // BRINDES (relógio, óculos, boné…): cada brinde citado ganha um take que mostra ELE, mesmo rápido ("Você ainda leva
 // relógio tático | e óculos de sol de BRINDE"). Palavras com outro sentido (meia, colar, copo…) só contam como brinde
 // quando a frase fala de brinde/ganhar/levar junto.
+// v104: CONCEITOS que este projeto mostra (js/conceitos.js). Só contam como item da fala os que ALGUM take mostra com certeza
+// (limite medido em fotos legendadas) e que ajudam a escolher: o que aparece em quase todo take (o sofá, num anúncio de capa de
+// sofá) não separa um take do outro. Em roupa, calçado e acessório valem só os que as regras medidas nas referências não cobrem.
+const CONC_MODA = new Set(['praia', 'crianca', 'bicho', 'carro', 'moto', 'viagem', 'dormindo', 'renda', 'floral', 'chuva', 'pacote', 'lavar', 'planta', 'familia']);
+let CONC = new Set();
+export function mostraConceito(shot, id) {
+  if (!shot) return false; const c = shot.conc && shot.conc[id];
+  return !!(c && c.ok) || !!(shot.claude && descreveConceito(shot, id));
+}
+export function setConceitos(shots) {
+  const L = (shots || []).filter(s => s && (s.conc || s.claude)), n = new Map(); for (const s of L) for (const c of CONCEITOS) if (mostraConceito(s, c.id) || (s.conc && s.conc[c.id] && s.conc[c.id].perto && !DE_VESTIR())) n.set(c.id, (n.get(c.id) || 0) + 1);
+  const S = new Set(); for (const [id, k] of n) if (k <= Math.max(2, 0.6 * L.length) && (!DE_VESTIR() || CONC_MODA.has(id))) S.add(id);
+  if ([...S].sort().join() !== [...CONC].sort().join()) { CONC = S; _exCache.clear(); _pedCache.clear(); }
+}
+export const conceitosAtivos = () => [...CONC];
+const notaConceito = (shot, id) => { const c = shot.conc && shot.conc[id]; return mostraConceito(shot, id) ? 6 + (c && c.ok ? Math.min(2, 40 * Math.max(0, c.m - c.lim)) : 0) : c && c.perto ? 3.5 : c && c.quase ? 1 : -2; };
+// preferência leve, mesmo quando nenhum take passa do limite: o que mais se aproxima do que a fala diz (z dentro do projeto)
+function conceitoLeve(shot, slot) {
+  if (!shot.concZ || DE_VESTIR()) return 0; const ids = conceitosDaFala(falaVisual(slot)); let m = 0; for (const id of ids) if (!CONC.has(id) && shot.concZ[id] !== undefined) m = Math.max(m, Math.min(3, Math.max(-2, shot.concZ[id])));
+  return ids.length ? 1.3 * m : 0;
+}
 export const BRINDES = {
   relogio: { re: /\brelogios?\b|\bsmartwatch\w*/, nome: 'relógio' },
   oculos: { re: /\boculos\b/, nome: 'óculos' },
@@ -809,7 +843,7 @@ export function pedidoDe(texto) {
   let r = _pedCache.get(texto); if (r) return r;
   const f = sa(texto).replace(BOTAO_CTA, ' clique ');
   r = { q: quantidadeDaFala(f) || (KIT_SEM_N.test(f) ? 2 : null), cores: CORES.filter(([, re]) => re.test(f)).map(([c]) => c),
-    partes: Object.entries(PARTE_RE).filter(([p, re]) => p !== 'tecido' && re.test(f)).map(([p]) => p), ex: exigencia(texto) };
+    partes: Object.entries(PARTE_RE).filter(([p, re]) => p !== 'tecido' && re.test(f) && (DE_VESTIR() || PARTE_FORA.has(p))).map(([p]) => p), ex: exigencia(texto) };
   if (_pedCache.size > 4000) _pedCache.clear(); _pedCache.set(texto, r); return r;
 }
 // Take analisado só no navegador (sem chave do Claude): em vez de etiquetas sim/não, cada atributo tem uma nota z
@@ -836,6 +870,7 @@ function literalLocal(shot, P) {
   for (const it of ex.itens) if (it.tipo === 'termico') s += mostraDemo(shot, 'vapor') ? 6 : 0.5 * Math.max(zc(z.corpo_inteiro), zc(z.meio_corpo), 0) - 0.4 * Math.max(0, zc(z.close_tecido));
   for (const it of ex.itens) if (it.tipo === 'agua') s += mostraDemo(shot, 'agua') ? 6 : 0.6 * Math.max(0, zc(z.close_tecido));
   if (ex.itens.some(i => i.tipo === 'prova' && i.chave === 'estica') && mostraDemo(shot, 'escova')) s += 5;
+  for (const it of ex.itens) if (it.tipo === 'conceito') s += notaConceito(shot, it.chave);
   // brinde: acima do limiar = mostra; perto do limiar (quase) ainda vale se nenhum outro take mostrar
   for (const it of ex.itens) if (it.tipo === 'brinde') s += mostraBrinde(shot, it.chave) ? 6 + Math.min(2, Math.max(0, zc(z['b_' + it.chave]))) : shot.brinde && shot.brinde[it.chave] ? 1.5 : -2;
   for (const it of ex.itens) if (it.tipo === 'prova') s += it.chave === 'impacto' ? 0 : it.chave === 'estica' ? 1.8 * zc(z.esticando) + 0.4 * zc(z.mao_no_tecido) - 0.6 * Math.max(0, zc(z.corpo_inteiro))
@@ -887,6 +922,16 @@ function ajusteDoItem(shot, slot, x) {
 }
 // Última passada: qualquer que tenha sido a etapa que pôs o take na fala (troca, borda, corte casado), o trecho
 // usado volta para o momento em que o item aparece, se houver trecho livre que mostre claramente melhor.
+// Take mais curto que a fala: passa mais devagar até o fim da fala (js/render.js e js/preview.js leem "ate" = onde a cena acaba).
+// Antes, no take curto, os últimos quadros já eram da cena seguinte do vídeo cru
+export const LENTO = 0.85;
+function acertarCurtos(plan, slots, byId) {
+  plan.forEach((p, k) => {
+    if (!p || p.faltou || p.brinde || !slots[k]) return; const sh = byId.get(p.shotId); if (!sh) return; const D = slots[k].dur;
+    if (sh.end - sh.start >= D - 1e-3) { if (p.ate !== undefined) { const q = { ...p }; delete q.ate; plan[k] = q; } return; }
+    plan[k] = { ...p, in: sh.start, out: sh.end, ate: sh.end };
+  });
+}
 function ajustarMomentos(plan, slots, byId, { margem = 0.25 } = {}) {
   for (let k = 0; k < slots.length; k++) {
     const p = plan[k], slot = slots[k]; if (!p || p.faltou || p.fonte !== 'regras' || p.travado || slot.rajada) continue;
@@ -955,6 +1000,13 @@ export function literalScore(shot, slot) {
   }
   return literalEtiquetas(shot, slot, P, sDesc);
 }
+// v104: as DUAS leituras do take dizem que ele mostra o que a fala pede? (a descrição da IA e a leitura rápida do navegador, que
+// erram por motivos diferentes), e nenhuma das outras opções mostra mais. Aí não precisa de uma terceira conferência
+export function leiturasConcordam(shot, slot, outras = []) {
+  if (!shot || !shot.claude || !shot.vis) return false; const P = pedidoDe(falaVisual(slot)); if (!P.ex.itens.length && !P.q) return false;
+  const rapida = s => literalLocal(s, P), ia = s => literalScore(s, slot), a = ia(shot);
+  return a >= 5 && rapida(shot) >= 1.5 && !outras.some(o => o && ia(o) > a + 1.5);
+}
 // a nota pelas etiquetas do take (descrição do Claude/Ollama ou, no navegador, as etiquetas calibradas)
 function literalEtiquetas(shot, slot, P, sDesc) {
   let s = sDesc;
@@ -994,6 +1046,7 @@ function literalEtiquetas(shot, slot, P, sDesc) {
   if (ex.itens.some(i => i.tipo === 'caimento')) s += 1.2 * mostraCaimento(shot);
   if (ex.itens.some(i => i.chave === 'aperta')) s += (t.includes('cintura_cos') || pt.includes('cos') || /quadril|cintura/.test(sa(shot.desc))) && !t.includes('close_tecido') && !t.includes('detalhe') ? 2.5 : 0;
   if (ex.itens.some(i => i.tipo === 'tamanho')) s += t.includes('corpo_inteiro') ? 2.5 : t.includes('meio_corpo') ? 0.5 : ehClose(shot) ? -2 : 0;
+  for (const it of ex.itens) if (it.tipo === 'conceito' && !(shot.vis && !shot.claude)) s += notaConceito(shot, it.chave);
   for (const it of ex.itens) if (it.tipo === 'brinde') s += mostraBrinde(shot, it.chave) ? 8 + (ehClose(shot) || t.includes('segurando_peca') ? 0.5 : 0) : -3;
   // brinde com o nome que a pessoa digitou (sem vídeo próprio do brinde): o take que a análise descreve com esse nome
   if (BRINDE.re && !ehBrinde(shot) && falaDoBrinde(slot)) s += BRINDE.re.test(sa((shot.desc || '') + ' ' + (shot.objetos || []).join(' '))) ? 8 : -3;
@@ -1092,6 +1145,7 @@ export function scoreParts(shot, slot, ctx) {
   if (slot.continua && slot.brindeExtra && mostraBrinde(shot, slot.brindeExtra)) fala += 3;   // o resto da fala do brinde: outro take dele é bem-vindo
   else if (soBrinde(shot) && !exigencia(falaVisual(slot)).itens.some(i => i.tipo === 'brinde')) fala -= 6;
   for (const t of tags) fala += w[t] || 0;
+  fala += conceitoLeve(shot, slot);
   const nota = shot.nota ?? (shot.sharp > 14 ? 3.5 : 3);
   let visual = 0.7 * (nota - 3);
   // escrita na tela (legenda chinesa, letreiro): pesa quando nenhum pedaço limpo do take cabe nesta fala; sem o detector
@@ -1547,7 +1601,7 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
   // grupo do brinde à parte: só entra nos trechos do brinde; os trechos do produto só veem os takes do produto
   const shotsBr = BRINDE.tem ? todos.filter(sh => ehBrinde(sh) && (!BRINDE.usar || BRINDE.usar.has(sh.id))) : []; // brinde desligado: os vídeos dele não entram
   const shots = todos.filter(sh => !ehBrinde(sh));
-  setVocab(shots); // v94: o que os takes deste projeto mostram (pela descrição da IA)
+  setVocab(shots); setConceitos(shots); // v94: o que os takes deste projeto mostram (pela descrição da IA)
   const durTot = slots.length ? slots[slots.length - 1].t1 : 0;
   // v93: o trecho que cita um brinde da lista pelo nome sabe qual é (o take vem do vídeo DELE). Sem o tempo de cada
   // palavra (legenda editada à mão), a frase que cita dois brindes é dividida pela posição de cada nome no texto
@@ -1572,7 +1626,8 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
   const kitLogo = slots.length > 1 && !pedidoDe(falaVisual(slots[0])).q && slots.slice(1, 3).some(sl => sl.t0 < 4.5 && pedidoDe(falaVisual(sl)).q);
   const take = (k, shot, x, fonte, motivo, extra = {}) => {
     plan[k] = { slot: k, shotId: shot.id, videoId: shot.videoId, videoName: shot.videoName, in: x, out: +(x + slots[k].dur).toFixed(3), fonte, motivo, ...extra };
-    (used[shot.videoId] = used[shot.videoId] || []).push([x, x + slots[k].dur]); usedShots.add(shot.id);
+    const fimU = extra.ate > x && !extra.brinde ? Math.min(x + slots[k].dur, extra.ate) : x + slots[k].dur; if (fimU < x + slots[k].dur) plan[k].out = +fimU.toFixed(3);
+    (used[shot.videoId] = used[shot.videoId] || []).push([x, fimU]); usedShots.add(shot.id);
     usoK.set(shot.id, [...(usoK.get(shot.id) || []), k]);
     videoUse[shot.videoId] = (videoUse[shot.videoId] || 0) + 1;
   };
@@ -1582,7 +1637,7 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
     const extra = {}; for (const f of ['confClaude', 'travado', 'rejeitados', 'motivoRegras', 'preenchido', 'repetido', 'deOutro', 'brinde', 'brindeItem', 'ate']) if (l[f] !== undefined) extra[f] = l[f];
     // o take travado fica dentro do trecho limpo; se ele é mais curto que a fala, segura o último quadro (aviso, não erro)
     const D = slots[k].dur; let x = +l.in;
-    if (shot.end - shot.start < D - 1e-3) { x = shot.start; extra.preenchido = extra.preenchido || 'curto'; }
+    if (shot.end - shot.start < D - 1e-3) { x = shot.start; if (shot.end - shot.start < LENTO * D) extra.preenchido = extra.preenchido || 'curto'; }
     else if (!(x >= shot.start - 1e-3) || x + D > shot.end + 1e-3) x = +Math.max(shot.start, Math.min(isFinite(x) ? x : shot.start, shot.end - D)).toFixed(3);
     take(+k, shot, x, l.fonte || 'manual', l.motivo || 'Escolhido à mão', extra);
   }
@@ -1646,7 +1701,8 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
     const recentes = []; for (let j = k - 6; j <= k + 6; j++) if (j !== k && plan[j] && !plan[j].faltou) recentes.push({ d: Math.abs(j - k), p: plan[j], s: byId.get(plan[j].shotId) });
     // 1ª passada: take inédito e que NÃO é o mesmo movimento de um já usado (mesma tomada contínua ou cena quase
     // igual) — a não ser que seja o take que mostra o item que a fala cita; 2ª: aceita o mesmo movimento; 3ª: reuso
-    for (const [reuso, relaxa, semReserva] of [[false, false, false], [false, true, false], [true, true, false], [true, true, true]]) {
+    // v104 (do Corte Seco): antes de repetir imagem, um take NOVO até 15% mais curto que a fala, passando um pouco mais devagar
+    for (const [reuso, relaxa, semReserva, lento] of [[false, false, false], [false, true, false], [false, true, false, true], [true, true, false], [true, true, true]]) {
       if (semReserva && !itemK && !adiou.has(k) && [...reserva.values()].some(rk => rk !== k && !plan[rk])) { adiou.add(k); fila.push(k); best = 'adiou'; break; }
       for (const shot of shots) {
         if (excluir[k] && excluir[k].includes(shot.id)) continue;
@@ -1665,7 +1721,8 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
         // v94: o take guardado para a fala que cita o item dele não vai para outra fala que não mostra nada dele
         // (nem na repetição: antes repete outro take do que tira o take de uma fala que ainda vai mostrar o item dele)
         { const rk0 = reserva.get(shot.id); if (!semReserva && rk0 !== undefined && rk0 !== k && !plan[rk0]) continue; }
-        let wins = freeWindows(shot, used, slot.dur, margem);
+        const L = shot.end - shot.start, cabe = L >= slot.dur - 1e-3; if (lento && (cabe || L < LENTO * slot.dur || slot.dur - L > 0.35)) continue;
+        let wins = lento ? (usedShots.has(shot.id) || sobrepoe(used[shot.videoId] || [], shot.start - 0.05, shot.end + 0.05) > 2e-3 || sobrepoe(EVITAR[shot.videoId] || [], shot.start, shot.end) > 2e-3 ? [] : [shot.start]) : freeWindows(shot, used, slot.dur, margem);
         // 1ª passada: só janelas que não continuam o movimento de um trecho já usado (o take do item citado passa)
         if (!relaxa && !doItem) wins = wins.filter(x => !mesmoMovimento(shot.videoId, x, x + slot.dur, used, cortes));
         if (!wins.length) continue;
@@ -1686,7 +1743,7 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
           if (r.s && r.s.cor && shot.cor && r.s.cor === shot.cor && r.p.videoId === shot.videoId) sc -= r.d <= 3 ? 1.2 : 0.6;
         }
         if (k === 0 && kitLogo) { const t = shot.tags || []; if ((shot.qtd || 1) > 1 || t.includes('kit_varias') || t.includes('segurando_peca') || t.includes('dobrado_pilha')) sc -= 4; }
-        if (!best || sc > best.sc) best = { shot, x, sc, reuso, outroTrecho };
+        if (!best || sc > best.sc) best = { shot, x, sc, reuso, outroTrecho, lento };
       }
       if (best) break;
     }
@@ -1695,7 +1752,8 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
     const extra = excluir[k] ? { rejeitados: excluir[k].slice() } : {};
     if (best.reuso) extra.repetido = true;
     if (best.outroTrecho) extra.outroTrecho = true;
-    take(k, best.shot, best.x, 'regras', explain(best.shot, slot, k, slots.length) + (best.reuso ? ' · faltaram takes novos: reusa outro trecho deste take' : ''), extra);
+    if (best.lento) extra.ate = best.shot.end;
+    take(k, best.shot, best.x, 'regras', explain(best.shot, slot, k, slots.length) + (best.reuso ? ' · faltaram takes novos: reusa outro trecho deste take' : best.lento ? ' · passa um pouco mais devagar para caber na fala' : ''), extra);
   }
   // SEM BURACO: nenhum trecho fica sem imagem. Quando não sobra take novo e limpo: (1) um trecho que já entrou em
   // OUTRO criativo (o que menos se repete com ele), (2) outro pedaço de um take já usado neste criativo, o mais
@@ -1732,14 +1790,15 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
       if (!best || sc > best.sc) best = { shot, x: shot.start, sc, tipo: 'curto' };
     }
     if (!best) continue;
-    const motivo = { novo: explain(best.shot, slot, k, slots.length), outro: 'Faltou imagem nova: usa um trecho que já entrou em outro criativo (o que menos se repete).', repete: 'Faltou imagem nova: repete um pedaço deste vídeo, longe de onde ele já apareceu.', curto: 'A fala é mais longa que os takes: usa o take mais longo e o último quadro fica parado no fim.' }[best.tipo];
-    take(k, best.shot, best.x, 'regras', motivo, best.tipo === 'novo' ? {} : { repetido: best.tipo === 'repete', deOutro: best.tipo === 'outro', preenchido: best.tipo });
+    const motivo = { novo: explain(best.shot, slot, k, slots.length), outro: 'Faltou imagem nova: usa um trecho que já entrou em outro criativo (o que menos se repete).', repete: 'Faltou imagem nova: repete um pedaço deste vídeo, longe de onde ele já apareceu.', curto: 'A fala é mais longa que os takes: usa o take mais longo, um pouco mais devagar.' }[best.tipo];
+    take(k, best.shot, best.x, 'regras', motivo, best.tipo === 'novo' ? {} : { repetido: best.tipo === 'repete', deOutro: best.tipo === 'outro', preenchido: best.tipo, ...(best.tipo === 'curto' ? { ate: best.shot.end } : {}) });
   }
   if (F) refinarFluxo(plan, slots, shots, byId, F, { margem, excluir, cortes });
   trocarPorConteudo(plan, slots, shots, byId, F, { margem, excluir, cortes });
   ajustarBordas(plan, slots, shots, byId, { margem });
   rajadaDeVariantes(plan, slots, shots, byId, { margem, excluir, cortes });
   ajustarMomentos(plan, slots, byId, { margem });
+  acertarCurtos(plan, slots, byId);
   return plan;
 }
 
@@ -2094,10 +2153,11 @@ export function validatePlan(plan, slots, videos, audioDur) {
     if (!p || p.faltou) { issues.push({ k, tipo: 'erro', msg: `Take ${k + 1} sem vídeo.` }); return; }
     const sh = shotsById.get(p.shotId);
     if (!sh) { issues.push({ k, tipo: 'erro', msg: `Take ${k + 1}: plano inexistente.` }); return; }
-    if (p.in < sh.start - 1e-3 || p.in + s.dur > sh.end + 1e-3) issues.push(p.preenchido === 'curto' ? { k, tipo: 'aviso', msg: `Take ${k + 1}: a fala é mais longa que o take; o último quadro fica parado no fim.` } : { k, tipo: 'erro', msg: `Take ${k + 1}: passa do trecho limpo (pode pegar transição).` });
-    (iv[p.videoId] = iv[p.videoId] || []).push([p.in, p.in + s.dur, k]);
+    if (p.ate && !p.preenchido && sh.end - sh.start >= LENTO * s.dur - 1e-3 && Math.abs(p.in - sh.start) < 2e-3) { /* até 15% mais devagar: não dá para notar */ }
+    else if (p.in < sh.start - 1e-3 || p.in + s.dur > sh.end + 1e-3) issues.push(p.preenchido === 'curto' ? { k, tipo: 'aviso', msg: `Take ${k + 1}: a fala é mais longa que o take; ele passa mais devagar.` } : { k, tipo: 'erro', msg: `Take ${k + 1}: passa do trecho limpo (pode pegar transição).` });
+    (iv[p.videoId] = iv[p.videoId] || []).push([p.in, p.ate ? Math.min(p.in + s.dur, p.ate) : p.in + s.dur, k]);
     if (p.brinde) { iv[p.videoId].pop(); return; }
-    if (k > 0 && plan[k - 1] && plan[k - 1].videoId === p.videoId && Math.abs(plan[k - 1].out - p.in) < 0.05) issues.push({ k, tipo: 'aviso', msg: `Takes ${k} e ${k + 1} são contínuos do mesmo vídeo (parece que não cortou).` });
+    if (k > 0 && plan[k - 1] && plan[k - 1].videoId === p.videoId && Math.abs(plan[k - 1].out - p.in) < 0.05 && !((videos.find(v => v.id === p.videoId) || {}).cuts || []).some(c => Math.abs((c.t ?? c) - p.in) < 0.12)) issues.push({ k, tipo: 'aviso', msg: `Takes ${k} e ${k + 1} são contínuos do mesmo vídeo (parece que não cortou).` });
   });
   for (const list of Object.values(iv)) {
     list.sort((a, b) => a[0] - b[0]);
