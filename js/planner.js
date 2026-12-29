@@ -1036,10 +1036,11 @@ export const ehPromo = slot => { const f = sa(slot.fala || ''); return !slot.con
 export const mostraKit = shot => { const t = shot.tags || []; return !soBrinde(shot) && (shot.qtd || 1) >= 2 && (t.includes('kit_varias') || t.includes('segurando_peca') || t.includes('dobrado_pilha')); };
 const KIT_OK = new Set(['kit', 'preco', 'urgencia', 'gancho', 'cta', 'cor']);
 // v106: AS DUAS LEITURAS SOMADAS. Na IA do computador, o take conferido tem a leitura rápida (números, de todos os takes) e a descrição do
-// Ollama. Antes a descrição ENTRAVA NO LUGAR da leitura rápida. Medido com o Qwen de verdade em 44 takes dos criativos de referência, com o
-// produto fora do treino (1 = perfeito, 0,5 = chute): só a descrição 0,75; só a leitura rápida 0,88; as duas juntas 0,89, e o primeiro da
-// lista passa a mostrar o item em 88% das falas (só a descrição: 79%). Fora de roupa a leitura rápida não foi treinada: meio a meio
-export const PESO_IA = 0.2; const pesoIA = () => (DE_VESTIR() ? PESO_IA : 0.5);
+// Ollama. Antes a descrição ENTRAVA NO LUGAR da leitura rápida. Medido com o Qwen de verdade em 47 takes e 67 falas dos criativos de
+// referência, com o produto fora do treino (1 = perfeito, 0,5 = chute): só a descrição 0,72 (o primeiro da lista mostra o item em 67% das
+// falas); só a leitura rápida 0,86 (90%); as duas, com 10% de descrição, 0,86 (87%), e com 50%, 0,84 (75%). Em roupa a descrição só
+// desempata. Fora de roupa a leitura rápida não foi treinada: meio a meio (não medido)
+export const PESO_IA = 0.1; const pesoIA = () => (DE_VESTIR() ? PESO_IA : 0.5);
 const _duas = new WeakMap();
 export function duasLeituras(shot) { // → { r: o take visto só pela leitura rápida, i: só pela descrição } ou null
   if (!shot || !shot.leitura || !shot.ia || !shot.vis) return null; let d = _duas.get(shot);
