@@ -1,0 +1,51 @@
+/* Menu da Pagefy no topo do estúdio e o cartão do produto (js/pagefy.js). O menu é o mesmo de src/app/pulso.css da Pagefy. */
+
+/* ═════════ MENU ÚNICO: as mesmas abas, na mesma ordem, na página inicial, no Gerador, no Copy Studio e no Garimpo ═════════ */
+html:root .pgm{display:inline-flex;flex:none;gap:3px;margin:0 auto 0 0;padding:4px;border:1px solid var(--px-line);border-radius:999px;background:var(--px-s2)}
+html:root .pgm>*{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:36px;min-height:0;margin:0;padding:0 14px;border:0;border-radius:999px;background:none;color:var(--px-mute);font:600 14px/1 var(--px-ff-d);letter-spacing:-.005em;text-decoration:none;white-space:nowrap;cursor:pointer;transition:background .2s var(--px-ease),color .2s var(--px-ease)}
+html:root .pgm>* svg{flex:none;display:block;width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+html:root .pgm>*:hover{background:var(--px-s3);color:var(--px-ink)}
+html:root .pgm>*[aria-current]{background:var(--px-acc);color:#fff;box-shadow:0 4px 14px -6px rgba(51,102,240,.8)}
+html:root .pgm>*:focus-visible{outline:2px solid var(--px-acc-tx);outline-offset:2px}
+/* marca e botão de tema iguais em todas */
+html:root .pgm-marca{display:flex;flex:none;align-items:center;gap:10px;height:44px;margin:0;padding:4px 10px 4px 4px;border-radius:9999px;color:var(--px-ink);font:800 16px/1.5 var(--px-ff);letter-spacing:-.01em;text-decoration:none;white-space:nowrap}
+html:root .pgm-marca:hover{background:var(--px-s2)}
+html:root .pgm-marca>i{flex:none;display:grid;place-items:center;width:36px;height:36px;border-radius:12px;background:var(--px-acc);box-shadow:0 6px 18px -6px rgba(51,102,240,.7)}
+html:root .pgm-marca>i svg{display:block;width:auto;height:17px}
+html:root .pgm-marca>i svg path{fill:#fff;stroke:none}
+html:root .pgm-tema{flex:none;display:grid;place-items:center;width:44px;height:44px;min-height:44px;margin:0;padding:0;border:1px solid var(--px-line);border-radius:999px;background:var(--px-s1);color:var(--px-ink);cursor:pointer}
+html:root .pgm-tema:hover{background:var(--px-s2);border-color:var(--px-line2)}
+html:root .pgm-tema svg{display:block;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@media (min-width:900px) and (max-width:1419px){html:root .pgm>* svg{display:none}html:root .pgm>*{padding:0 11px;font-size:13.5px}}
+@media (min-width:900px) and (max-width:1079px){html:root .pgm-marca{padding-right:4px}html:root .pgm-marca>span{display:none}html:root .pgm>*{padding:0 9px;font-size:13px}}
+@media (max-width:899px){
+  html:root .pgm{order:5;flex:1 0 100%;display:grid;grid-template-columns:repeat(6,auto);gap:2px;margin:0;padding:4px;border-radius:20px}
+  html:root .pgm>*{flex-direction:column;gap:4px;height:50px;padding:0 2px;border-radius:16px;font:600 11px/1 var(--px-ff);letter-spacing:-.015em}
+  html:root .pgm>* svg{width:19px;height:19px}
+  html:root .pgm>*[aria-current]{color:#fff}
+}
+@media (max-width:399px){html:root .pgm>*{padding:0 1px;font-size:10.5px}}
+@media (max-width:374px){html:root .pgm>*{font-size:10px}}
+@media (max-width:339px){html:root .pgm>*{font-size:9px}}
+
+html:root .com-pgm>.brand{display:none}
+html:root .com-pgm .pgm+.brand+.proj{flex:0 1 auto;min-width:0}
+@media (min-width:900px){html:root .top.com-pgm{width:calc(100% - 48px);max-width:1632px;margin-left:auto;margin-right:auto;padding:0 10px 0 12px;gap:14px;box-sizing:border-box}}
+html:root .com-pgm .topr>*{flex:none}
+html:root .com-pgm .topr{flex:none}
+@media (min-width:900px) and (max-width:1699px){html:root .com-pgm .proj,html:root .com-pgm .chips,html:root .com-pgm #btnPadrao{display:none}html:root .com-pgm #btnAtalhos{width:44px;padding:0;gap:0;font-size:0;justify-content:center}}
+@media (min-width:900px) and (max-width:1339px){html:root .com-pgm #btnAtalhos,html:root .com-pgm #btnAll .lbl{display:none}}
+@media (min-width:900px) and (max-width:1059px){html:root .com-pgm .ps-modo{padding:0 8px;font-size:13px}}
+@media (max-width:899px){html:root .top.com-pgm{position:relative;top:auto;flex-wrap:wrap;height:auto;min-height:56px;margin:calc(12px + env(safe-area-inset-top,0px)) 12px 0;padding:5px 8px;gap:6px 8px;border:1px solid var(--px-line)!important;border-radius:28px}html:root .com-pgm .proj,html:root .com-pgm .chips{display:none}}
+
+/* produto que veio da Pagefy */
+html:root .pgm-prod{overflow-anchor:none;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px 20px;align-items:center;max-width:1040px;margin:0 auto 24px;padding:16px 18px;border:1px solid var(--px-line);border-radius:22px;background:var(--px-s1);color:var(--px-ink);box-sizing:border-box}
+html:root .simples .pgm-prod{max-width:680px;grid-template-columns:minmax(0,1fr)}
+.pgm-pt{display:grid;gap:2px;min-width:0}.pgm-pt small,.pgm-pt span{color:var(--px-mute);font-size:13px;line-height:1.5}.pgm-pt b{font:700 16px/1.35 var(--px-ff-d);overflow-wrap:anywhere}
+.pgm-pa{display:flex;flex-wrap:wrap;align-items:center;gap:8px}.pgm-pa label{margin:0;color:var(--px-mute);font-size:13px;font-weight:500}
+html:root .pgm-pa select{width:auto;min-width:72px;min-height:44px;margin:0}
+html:root .pgm-pa .btn{min-height:44px}
+.pgm-st{grid-column:1/-1;margin:0;color:var(--px-mute);font-size:14px}.pgm-st[hidden]{display:none}
+html:root .pgm-ou{grid-column:1/-1;justify-self:start;padding:0;border:0;background:none;color:var(--px-acc-tx);font:500 13px/1.5 var(--px-ff);text-align:left;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+@media (max-width:899px){html:root .pgm-prod{grid-template-columns:minmax(0,1fr)}}
+@media (min-width:900px) and (max-width:979px){html:root .com-pgm .pgm>*{padding:0 6px;font-size:12.5px}html:root .com-pgm .topr{gap:4px}html:root .top.com-pgm{gap:8px}}
