@@ -41,6 +41,9 @@ export async function receber({ openProject, save }) {
   return true;
 }
 
+/** Aberta pela aba Timeline, sem nenhum criativo montado. */
+export const solta = () => { const E = entrega(); return !!E && !E.projeto; };
+
 /** Botão "← Estúdio" na barra de cima (só quando a timeline está aberta dentro do estúdio). */
 export function botaoVoltar(save) {
   if (!entrega()) return null;
