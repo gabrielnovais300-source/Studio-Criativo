@@ -2,7 +2,7 @@
 // Ele responde perguntas fechadas sobre o quadro do meio do take; a resposta só AJUSTA a análise que o estúdio
 // já fez (js/visao.js) nos pontos em que medimos que ele acerta mais: tem peça na mão? é uma ou são várias?
 // Nada aqui manda vídeo para fora do aparelho.
-import { quadroNitido } from './video.js?v=105';
+import { quadroNitido } from './video.js?v=110';
 import { pesado, registrarModelo } from './vez.js?v=105';
 
 export const QWEN = { modelo: 'onnx-community/Qwen3.5-2B-ONNX', lado: 512, mb: 2200 };
