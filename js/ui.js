@@ -8,7 +8,7 @@ export const ETAPAS = [
   { id: 's5', n: 5, nome: 'Sincronia', hash: 'sincronia' },
   { id: 's6', n: 6, nome: 'Exportar', hash: 'exportar' },
 ];
-const EXTRA = { sp: 'padrao', sv: 'visao-geral', home: 'inicio' };
+const EXTRA = { sp: 'padrao', sv: 'visao-geral', home: 'inicio', sb: 'brindes' }; // telas fora da contagem das 6 etapas
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ICON = { done: 'i-ok', warn: 'i-warn', err: 'i-x', locked: 'i-lock' };
