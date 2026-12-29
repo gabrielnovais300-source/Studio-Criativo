@@ -6,6 +6,7 @@
 // 3) a seleção prefere os takes (e os pedaços de take) sem escrita; a escrita que sobrar é apagada pela IA (js/apagador.js).
 export const PASSO = 0.5;          // um quadro a cada 0,5 s fica guardado para o detector (nem todos são lidos)
 import { registrarModelo } from './vez.js?v=105';
+import { semEscritaComo, escritaPequena } from './corte-limpo.js?v=114';
 const LW = 320, LH = 576;          // tamanho do quadro que o detector olha (9:16)
 export const TOL = 0.3;            // a escrita pode ter começado/terminado até ~meia amostra antes/depois
 
@@ -134,6 +135,8 @@ export function marcarTextos(vid) {
     const lets = textosNoTrecho(vid, s.start, s.end); if (!lets.length) { s.letreiro = { tipo: 'nenhum', area: 0 }; continue; }
     const iv = []; for (const x of lets.slice().sort((a, b) => a.t0 - b.t0)) { const a = Math.max(s.start, x.t0 - TOL), b = Math.min(s.end, x.t1 + TOL), u = iv[iv.length - 1]; if (u && a <= u[1] + 0.2) u[1] = Math.max(u[1], b); else iv.push([+a.toFixed(3), +b.toFixed(3)]); }
     const area = Math.min(1, lets.reduce((a, { box: b }) => a + (b[2] - b[0]) * (b[3] - b[1]), 0)), tudo = iv.reduce((a, [x, y]) => a + y - x, 0) >= (s.end - s.start) * 0.9;
-    s.letreiro = { tipo: tudo ? 'todo' : 'parte', area: +area.toFixed(4), trechos: iv };
+    // v114: z = quanto o corte limpo precisa aproximar para a escrita sair da tela (0 = nenhum corte tira: só apagando com a IA)
+    const cx = lets.map(x => x.box), r = semEscritaComo({ z: 1.14, cx: 0.5, cy: 0.45 }, cx, null, vid);
+    s.letreiro = { tipo: tudo ? 'todo' : 'parte', area: +area.toFixed(4), trechos: iv, z: r.janela ? r.janela.z : 0, pequena: !r.janela && escritaPequena(cx) };
   }
 }

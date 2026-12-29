@@ -58,12 +58,12 @@ async function desenhar(d, W, H, B, ci, outros) { // outros: mais escrita por pe
   }
   return d;
 }
-// sem a IA (sem internet na primeira vez): fundo suave tirado das bordas, só para nunca deixar a escrita
-function suave(d, W, H, B) {
-  let nv = [{ w: W, h: H, c: new Float32Array(W * H * 3), a: new Float32Array(W * H) }]; for (let i = 0; i < W * H; i++) if (!B[i]) { nv[0].a[i] = 1; for (let c = 0; c < 3; c++) nv[0].c[i * 3 + c] = d[i * 4 + c]; }
-  while (nv[nv.length - 1].w > 2 && nv[nv.length - 1].h > 2) { const p = nv[nv.length - 1], w = (p.w + 1) >> 1, h = (p.h + 1) >> 1, q = { w, h, c: new Float32Array(w * h * 3), a: new Float32Array(w * h) }; for (let y = 0; y < p.h; y++) for (let x = 0; x < p.w; x++) { const i = y * p.w + x, j = (y >> 1) * w + (x >> 1); if (!p.a[i]) continue; q.a[j]++; for (let c = 0; c < 3; c++) q.c[j * 3 + c] += p.c[i * 3 + c]; } for (let j = 0; j < w * h; j++) if (q.a[j]) { for (let c = 0; c < 3; c++) q.c[j * 3 + c] /= q.a[j]; q.a[j] = 1; } nv.push(q); }
-  for (let l = nv.length - 2; l >= 0; l--) { const p = nv[l], q = nv[l + 1]; for (let y = 0; y < p.h; y++) for (let x = 0; x < p.w; x++) { const i = y * p.w + x; if (p.a[i]) continue; const X = M0(q.w - 1.001, M1(0, (x - 0.5) / 2)), Y = M0(q.h - 1.001, M1(0, (y - 0.5) / 2)), x0 = X | 0, y0 = Y | 0, x1 = M0(q.w - 1, x0 + 1), y1 = M0(q.h - 1, y0 + 1), fx = X - x0, fy = Y - y0; for (let c = 0; c < 3; c++) p.c[i * 3 + c] = (q.c[(y0 * q.w + x0) * 3 + c] * (1 - fx) + q.c[(y0 * q.w + x1) * 3 + c] * fx) * (1 - fy) + (q.c[(y1 * q.w + x0) * 3 + c] * (1 - fx) + q.c[(y1 * q.w + x1) * 3 + c] * fx) * fy; p.a[i] = 1; } }
-  for (let i = 0; i < W * H; i++) if (B[i]) for (let c = 0; c < 3; c++) d[i * 4 + c] = nv[0].c[i * 3 + c]; return d;
+// v114: ficou BORRÃO? Compara a textura do que foi desenhado com a da imagem logo em volta: perto de 1 = igual; perto de 0 = uma mancha
+// lisa no meio de um tecido ou de um metal. Fundo liso de verdade (céu, parede) não conta.
+function textura(orig, novo, M, W, H) {
+  const l = (d, i) => 0.299 * d[i * 4] + 0.587 * d[i * 4 + 1] + 0.114 * d[i * 4 + 2], F = crescer(M, W, H, 22), D = crescer(M, W, H, 4); let a = 0, na = 0, b = 0, nb = 0;
+  for (let y = 1; y < H - 1; y += 2) for (let x = 1; x < W - 1; x += 2) { const i = y * W + x; if (M[i]) { if (M[i + 1] && M[i + W]) { a += Math.abs(l(novo, i + 1) - l(novo, i)) + Math.abs(l(novo, i + W) - l(novo, i)); na++; } } else if (F[i] && !D[i]) { b += Math.abs(l(orig, i + 1) - l(orig, i)) + Math.abs(l(orig, i + W) - l(orig, i)); nb++; } }
+  if (na < 60 || nb < 60) return 1; a /= na; b /= nb; return b < 3 ? 1 : a / b;
 }
 
 // ---------- quadros ----------
@@ -122,7 +122,7 @@ async function limpar(p) {
   if (p.diag) post('diag', { id: p.id, regs, soltas: soltas.map(s => ({ b: s.b, n: s.n, r: s.r })), det: achados.length, quadros: vis.length });
   if (!regs.length) return vis.filter(t => t >= p.a - 0.02 && t <= p.b + 0.02).map(t => ({ t, limpo: true }));
   // 3) cada faixa de escrita, separada
-  let onde = 'nenhuma'; try { const r = await carregarIA(p.host); onde = r.onde; semIA = ''; } catch (e) { semIA = String(e && e.message || e); }
+  let onde = 'nenhuma'; try { const r = await carregarIA(p.host); onde = r.onde; semIA = ''; } catch (e) { semIA = String(e && e.message || e); throw new Error('sem a IA de apagar escrita: ' + semIA); } // v114: sem ela, quem desenha usa o corte limpo (nunca um fundo borrado)
   const saida = [], msIA = p.msTeste || (IA ? (await IA).ms : 0); // msTeste: imita a placa de vídeo nos testes
   // take comprido vai em pedaços de ~0,9 s (a memória não cresce com o tamanho dele); cada um continua o desenho do anterior
   const np = M1(1, Math.ceil((p.b - p.a) / 0.95 - 0.15)), corte = (i) => p.a + (p.b - p.a) * i / np;
@@ -185,7 +185,7 @@ async function limparFaixa(p, A, B, reg, outras, i0, i1, todas, msIA, passado, a
   let anterior = -1; for (let i = 0; i < n; i++) if (C[i]) anterior = i;
   // quanto mais lenta a IA neste computador, menos quadros vão para ela (os do meio seguem pelo movimento)
   const lados = M1(1, Math.ceil((box[2] - box[0] - 330) / 332) + 1) * M1(1, Math.ceil((box[3] - box[1] - 330) / 332) + 1), na = Q.filter((q, i) => alvo(i)).length, cabe = msIA ? M1(4, Math.round(9000 / (msIA * lados))) : 60, passo = M1(2, M0(6, Math.max(3, Math.ceil(na / cabe))));
-  const ia = semIA ? async (d, w, h, F) => suave(new Uint8ClampedArray(d), w, h, F) : async (d, w, h, F, k, ci) => {
+  const ia = async (d, w, h, F, k, ci) => {
     const e = new Uint8ClampedArray(X[k]), b = new Uint8Array(E.w * E.h); for (let y = 0; y < H; y++) { const o = ((dy + y) * E.w + dx) * 4; e.set(d.subarray(y * W * 4, (y + 1) * W * 4), o); b.set(F.subarray(y * W, (y + 1) * W), (dy + y) * E.w + dx); }
     await desenhar(e, E.w, E.h, b, ci, outE); const out = new Uint8ClampedArray(d.length); for (let y = 0; y < H; y++) out.set(e.subarray(((dy + y) * E.w + dx) * 4, ((dy + y) * E.w + dx + W) * 4), y * W * 4); return out; };
   const diag = {}, fazer = (Q) => apagar(Q, W, H, ia, { alvo, passo, respirar, diag, maxChaves: M1(4, cabe), anterior, avisar: (f) => avisar(0.85 * f) }); let res = await fazer(Q);
@@ -194,6 +194,7 @@ async function limparFaixa(p, A, B, reg, outras, i0, i1, todas, msIA, passado, a
     for (const [f, i] of ids) { const b = await noQuadro(res[i]); if (b.length) { const u = px(b.map(x => x.slice(0, 4)).reduce(uniao)), M = f.M.slice(), e = 8; for (let y = M1(0, u[1] - e); y < M0(H, u[3] + e); y++) M.fill(1, y * W + M1(0, u[0] - e), y * W + M0(W, u[2] + e)); for (let j = 0; j < n; j++) if (mk[j] && !C[j] && (j >= f.a && j < f.z || mk[j] === f.M)) Q[j] = comV({ d: D[j], m: M }); refez++; } }
     if (refez) res = await fazer(Q); }
   if (p.diag) post('diag', { id: p.id, faixa: reg, R, E, frases: info.map(f => ({ a: f.a, z: f.z, vazia: !!f.vazia, letras: !!f.q })), passo, refez, apagar: diag, msIA });
+  { const js = res.map((r, i) => i).filter(i => X[i] && res[i] && Q[i].m !== nada); if (js.length) { const v = [0.25, 0.5, 0.75].map(f => js[Math.min(js.length - 1, Math.floor(f * js.length))]).map(i => textura(D[i], res[i], Q[i].m, W, H)).sort((a, b) => a - b)[1]; pior = M0(pior, v); } }
   // remendos: só o retângulo das letras, com a beirada da máscara suavizada (o resto do quadro é o original)
   const out = []; for (let i = 0; i < n; i++) {
     if (!X[i]) continue; const r = res[i]; if (!r) { out.push({ t: ts[i], limpo: true }); continue; } const M = Q[i].m; let x0 = W, y0 = H, x1 = 0, y1 = 0; for (let y = 0, k = 0; y < H; y++) for (let x = 0; x < W; x++, k++) if (M[k]) { if (x < x0) x0 = x; if (x >= x1) x1 = x + 1; if (y < y0) y0 = y; if (y >= y1) y1 = y + 1; }
@@ -205,13 +206,13 @@ async function limparFaixa(p, A, B, reg, outras, i0, i1, todas, msIA, passado, a
   avisar(1); const fica = new Map(); for (let i = n - 1, k = 0; i >= 0 && k < 6; i--) if (res[i]) { fica.set(ts[i], res[i]); k++; } return { out, passado: fica };
 }
 
-let fila = Promise.resolve();
+let pior = 1, fila = Promise.resolve();
 self.onmessage = (e) => {
   const p = e.data;
   if (p.cmd === 'soltar') { arquivos.delete(p.vidId); return; }
   fila = fila.then(async () => {
     try {
-      if (p.cmd === 'limpar') { const t = performance.now(), remendos = await limpar(p); post('ok', { id: p.id, remendos, ms: Math.round(performance.now() - t), semIA, onde: IA ? (await IA).onde : '' }); return; }
+      if (p.cmd === 'limpar') { const t = performance.now(); pior = 1; const remendos = await limpar(p); post('ok', { id: p.id, remendos, nitidez: +pior.toFixed(2), ms: Math.round(performance.now() - t), semIA, onde: IA ? (await IA).onde : '' }); return; }
       if (p.cmd === 'provar') { post('ok', { id: p.id, itens: await provar(p) }); return; }
       if (p.cmd === 'carregar') { await carregarIA(p.host); post('ok', { id: p.id, onde: (await IA).onde, msIA: (await IA).ms }); }
     } catch (err) { post('error', { id: p.id, message: String(err && err.message || err), naoAbre: !!(err && (err.naoAbre || err.naoSuporta)) }); }

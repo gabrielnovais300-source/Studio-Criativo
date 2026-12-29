@@ -1,7 +1,7 @@
 // v101: ponte entre a página e o apagador de escrita (js/apagador-worker.js). Um trecho de vídeo cru com legenda ou letreiro
 // queimado é limpo uma vez e guardado: a prévia, a gravação e os outros criativos usam o mesmo resultado.
-import { textosNoTrecho, tratarTexto } from './textos.js?v=105';
-import { openVideo, seek } from './video.js?v=112';
+import { textosNoTrecho, tratarTexto } from './textos.js?v=114';
+import { openVideo, seek } from './video.js?v=114';
 import { pesado, registrarModelo } from './vez.js?v=105';
 
 const NW = () => { try { return (navigator.hardwareConcurrency || 4) >= 8 && (navigator.deviceMemory || 8) >= 8 ? 2 : 1; } catch { return 1; } };
@@ -11,7 +11,7 @@ export const estadoApagador = { fazendo: 0, baixando: 0, semIA: '', onde: '' };
 export const ouvirApagador = (f) => { ouvintes.add(f); return () => ouvintes.delete(f); };
 const avisar = () => { for (const f of ouvintes) try { f(estadoApagador); } catch {} };
 function novo() {
-  const w = { w: new Worker(new URL('./apagador-worker.js?v=105', import.meta.url), { type: 'module' }), n: 0 };
+  const w = { w: new Worker(new URL('./apagador-worker.js?v=114', import.meta.url), { type: 'module' }), n: 0 };
   w.w.onmessage = (e) => {
     const m = e.data; if (m.type === 'baixando') { estadoApagador.baixando = m.frac < 1 ? m.frac : 0; avisar(); return; } if (m.type === 'diag') { (self.__apagar ||= []).push(m); return; }
     const p = pend.get(m.id); if (!p) return; if (m.type === 'progresso') { p.prog && p.prog(m.frac); return; }
@@ -56,8 +56,8 @@ export function limparTrecho(x, prog) { // → grupo com a lista de remendos (va
   const k = chaveV(x.vid), L = feitos.get(k) || []; feitos.set(k, L); let g = L.find(g => g.a <= x.a + 0.02 && g.b >= x.b - 0.02); if (g) { g.uso = ++relogio; if (prog && !g.lista) g.ouve.add(prog); return g.p; }
   g = { a: x.a, b: x.b, lista: null, bytes: 0, uso: ++relogio, ouve: new Set(prog ? [prog] : []) }; L.push(g); estadoApagador.fazendo++; avisar();
   g.p = comQuadros(x.vid, { cmd: 'limpar', a: x.a, b: x.b, c0: x.c0, c1: x.c1, caixas: x.caixas }, Math.max(0, x.a - 0.3), x.b + 0.3, f => { for (const o of g.ouve) try { o(f); } catch {} })
-    .then(r => { g.lista = r.remendos.filter(q => q.blob).sort((p, q) => p.t - q.t); g.bytes = g.lista.reduce((s, q) => s + q.blob.size, 0); g.ms = r.ms; estadoApagador.semIA = r.semIA || ''; estadoApagador.onde = r.onde || ''; guardar(); return g; })
-    .catch(e => { feitos.set(k, (feitos.get(k) || []).filter(q => q !== g)); throw e; }).finally(() => { estadoApagador.fazendo--; estadoApagador.baixando = 0; avisar(); });
+    .then(r => { g.lista = r.remendos.filter(q => q.blob).sort((p, q) => p.t - q.t); g.bytes = g.lista.reduce((s, q) => s + q.blob.size, 0); g.ms = r.ms; g.nitidez = r.nitidez ?? 1; estadoApagador.semIA = r.semIA || ''; estadoApagador.onde = r.onde || ''; guardar(); return g; })
+    .catch(e => { feitos.set(k, (feitos.get(k) || []).filter(q => q !== g)); if (/^sem a IA/.test(e && e.message || '')) estadoApagador.semIA = e.message; throw e; }).finally(() => { estadoApagador.fazendo--; estadoApagador.baixando = 0; avisar(); });
   return g.p;
 }
 export function limpoJa(x) { const g = (feitos.get(chaveV(x.vid)) || []).find(g => g.a <= x.a + 0.02 && g.b >= x.b - 0.02); return g && g.lista ? g : null; }
@@ -76,5 +76,7 @@ export async function abrirRemendos(g, a, b) {
   };
 }
 // limpa e abre de uma vez (para quem vai desenhar o take agora)
-export async function remendosDoTake(x, prog) { const g = await limparTrecho(x, prog); return g.lista.length ? abrirRemendos(g, x.a, x.b) : null; }
+// v114: se o que a IA desenhou ficou mais liso que a imagem em volta (um borrão), avisa: quem desenha usa o corte limpo no lugar
+export const BORRAO = 0.45;
+export async function remendosDoTake(x, prog) { const g = await limparTrecho(x, prog); if (!g.lista.length) return null; if (g.nitidez < BORRAO) throw Object.assign(new Error('a escrita saiu, mas ficou borrado (' + g.nitidez + ')'), { borrao: true }); return abrirRemendos(g, x.a, x.b); }
 
