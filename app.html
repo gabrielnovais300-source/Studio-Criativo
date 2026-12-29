@@ -818,10 +818,12 @@
     <tr><td><span class="kbd">?</span></td><td>Abrir esta lista</td></tr>
     <tr><td><span class="kbd">Esc</span></td><td>Fechar janela</td></tr>
   </tbody></table>
-  <div id="travBox" hidden>
-    <h4 class="mt10">A página travou?</h4>
+  <div id="travBox">
+    <h4 class="mt10">O computador travou?</h4>
+    <p class="sm" id="caiuTxt" hidden></p>
+    <label class="opt-sil" for="modoLeve"><input type="checkbox" id="modoLeve"><span><b>Modo leve</b><small>O mesmo resultado, com mais pausas entre uma conta e outra. Liga sozinho se o computador cair durante uma análise.</small></span></label>
     <p class="mute sm" id="travTxt"></p>
-    <div class="row gap6 mt6"><button class="btn sm" id="travCopiar" type="button">Copiar o registro</button><button class="btn sm ghost" id="travLimpar" type="button">Limpar</button></div>
+    <div class="row gap6 mt6" id="travLinha"><button class="btn sm" id="travCopiar" type="button">Copiar o registro</button><button class="btn sm ghost" id="travLimpar" type="button">Limpar</button></div>
   </div></dialog>
 <div id="tlTela" class="tl-tela" role="dialog" aria-modal="true" aria-label="Timeline do criativo" hidden>
   <iframe id="tlFrame" title="Timeline do criativo" allow="autoplay; fullscreen; clipboard-write"></iframe>
@@ -829,7 +831,7 @@
 </div>
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="anuncio" class="sr" aria-live="polite"></div>
-<script src="js/web.js?v=104"></script>
-<script type="module" src="js/main.js?v=104"></script>
+<script src="js/web.js?v=105"></script>
+<script type="module" src="js/main.js?v=105"></script>
 </body>
 </html>
