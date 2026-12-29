@@ -165,6 +165,13 @@ body[data-view=home] .rail-top .hm-btn{background:#141711;color:#fff;border-colo
 .fila ol{list-style:none;margin:0;padding:0;display:grid;gap:6px}
 .fila li{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:10px;align-items:center;min-height:44px;padding:4px 6px 4px 10px;border-radius:12px;background:var(--lime-wash)}
 .fila li span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.rot-topo{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:space-between;margin-bottom:6px}.rot-topo label{margin:0}
+.rot-cola textarea{min-height:170px}.rot-dica{margin:8px 0 0}
+.rot-cola.over textarea{border-color:var(--ink0);box-shadow:0 0 0 3px var(--acc-soft)}
+.rot-aviso{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;justify-content:space-between;margin-top:8px;padding:10px 14px;border-radius:14px;background:var(--lime-wash);border:1px solid var(--line);font-size:14px;font-weight:600}.rot-aviso[hidden]{display:none}
+/* muitos roteiros: caixas baixas em duas colunas, que abrem ao clicar no texto */
+.rot-extras.muitos{grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));align-items:start}.rot-extras.muitos textarea{min-height:0;height:84px;font-size:14px;line-height:1.45;transition:height .15s}.rot-extras.muitos textarea:focus{height:240px}
+@media (prefers-reduced-motion:reduce){.rot-extras.muitos textarea{transition:none}}
 .rot-extras{display:grid;gap:10px;margin-top:10px}.rot-x .rt-top{margin-bottom:4px}.rot-x label{margin:0}
 
 .voz-sexo{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin:4px 0 12px}.voz-sexo .t0{margin:0;font-weight:600;font-size:14px}
