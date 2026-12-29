@@ -3,6 +3,7 @@
 // mas sem PySceneDetect/YOLO e marcando os trechos instáveis (transições, borrões) para nunca usar.
 
 import { SW, SH, BW, BH, THUMB_W, THUMB_H, coverRect, blockMeans, amostra } from './quadro.js?v=86';
+import { Cortes, Fusoes, paraYuv, juntarCortes, CW, CH } from './cortes.js?v=104';
 import { lendoQuadros } from './vez.js?v=86';
 import { detectarTextos, PASSO, tratarTexto } from './textos.js?v=101';
 // os quadros vão para o detector de texto em segundo plano (não seguram a separação do próximo vídeo)
@@ -68,11 +69,12 @@ async function sampleByPlayback(v, onProgress, rate = 2) {
   // 2 quadros por segundo, maiores, para o detector de escrita (em JPEG, para não encher a memória)
   const oc = document.createElement('canvas'); oc.width = 320; oc.height = 576; const octx = oc.getContext('2d', { willReadFrequently: true });
   const ocrP = []; let nextOcr = 0; const comOcr = tratarTexto();
+  const cc = document.createElement('canvas'); cc.width = CW; cc.height = CH; const cctx = cc.getContext('2d', { willReadFrequently: true }), cortes = new Cortes(), fusoes = new Fusoes();
   const dur = v.duration;
   await seek(v, 0);
   return await new Promise((resolve, reject) => {
     let finished = false, lastT = -1, stall = null;
-    const finish = () => { if (finished) return; finished = true; clearInterval(stall); v.pause(); Promise.all(ocrP).then(ocr => resolve({ samples, thumbs, ocr: ocr.filter(Boolean) })); };
+    const finish = () => { if (finished) return; finished = true; clearInterval(stall); v.pause(); juntarCortes(samples, cortes, fusoes); Promise.all(ocrP).then(ocr => resolve({ samples, thumbs, ocr: ocr.filter(Boolean) })); };
     let fd = 1 / 30, gaps = [], prevGy = null;
     const grab = (mediaTime) => {
       if (mediaTime <= lastT + 1e-4) return;
@@ -93,6 +95,7 @@ async function sampleByPlayback(v, onProgress, rate = 2) {
       sctx.drawImage(v, x, y, w, h);
       const d = sctx.getImageData(0, 0, SW, SH).data;
       const am = amostra(mediaTime, d, prevGy); prevGy = am.gy; samples.push(am.s);
+      { const [cx, cy, cw, ch] = coverRect(v.videoWidth, v.videoHeight, CW, CH); cctx.drawImage(v, cx, cy, cw, ch); const yuv = paraYuv(cctx.getImageData(0, 0, CW, CH).data); cortes.quadro(yuv); fusoes.quadro(yuv, mediaTime); }
       if (mediaTime >= nextThumb) {
         const [tx, ty, tw, tht] = coverRect(v.videoWidth, v.videoHeight, THUMB_W, THUMB_H);
         tctx.drawImage(v, tx, ty, tw, tht);
@@ -160,15 +163,35 @@ const DEGRAU = 0.55, PARADO = 0.25;
 const trocouCenario = (perto, ta, tb) => { const A = perto(ta), B = perto(tb), A2 = perto(ta - 0.2), B2 = perto(tb + 0.2);
   const muda = mudouFundo(A.b, B.b); return muda >= DEGRAU && mudouFundo(A2.b, A.b) <= PARADO * muda / DEGRAU && mudouFundo(B.b, B2.b) <= PARADO * muda / DEGRAU; };
 
-// cortes, trechos instáveis e takes (com o motivo de cada descarte) a partir da série de quadros
+// v104: primeiro os cortes secos (js/cortes.js, quadro a quadro): cada cena entre dois cortes é olhada sozinha, então o take
+// começa no 1º quadro da cena e vai até o último. Antes, 0,12 s de cada lado do corte ia fora e a nitidez de uma cena era
+// comparada com a da vizinha: em vídeo de cortes rápidos, 58% da imagem boa era descartada.
+export const CHANCE = 0.3, FUNDE = 0.5, AGITO = 20;
+export function cortesSecos(samples) { // [i, j]: último quadro da cena que sai, primeiro da que entra (quadros misturados ficam de fora)
+  const C = []; for (let i = 1; i < samples.length; i++) { if (!(samples[i].corte >= CHANCE)) continue; const u = C[C.length - 1]; if (u && i - u[1] <= 2 && samples[i].t - samples[u[1]].t < 0.09) u[1] = i; else C.push([i - 1, i]); }
+  return C;
+}
 export function detectShots(samples, dur) {
-  const n = samples.length;
+  const C = samples.some(x => x.corte !== undefined) ? cortesSecos(samples) : [];
+  if (!C.length && !samples.some(x => x.corte !== undefined)) return cenaEmTakes(samples, 0.05, dur - 0.05, dur);
+  const s = samples.map(x => x.sharp).sort((x, y) => x - y), op = { medSharp: s[s.length >> 1] }, R = { cuts: [], unstable: [], shots: [], rejeitados: [] }; let de = 0, a = 0.05;
+  for (const [i, j] of [...C, [samples.length - 1, -1]]) {
+    const b = j < 0 ? dur - 0.05 : samples[i + 1].t - 0.02, r = cenaEmTakes(samples.slice(de, i + 1), a, b, dur, op); // 0,02 s = ainda é o último quadro da cena
+    for (const k in R) R[k].push(...r[k]);
+    if (j < 0) break; R.cuts.push((samples[i].t + samples[j].t) / 2); R.unstable.push([b, samples[j].t + 0.01]); de = j; a = samples[j].t + 0.01;
+  }
+  R.cuts.sort((x, y) => x - y); R.unstable.sort((x, y) => x[0] - y[0]); return R;
+}
+// cortes, trechos instáveis e takes (com o motivo de cada descarte) a partir da série de quadros de uma cena (ou do vídeo todo)
+function cenaEmTakes(samples, ini0, fim0, dur, { medSharp: medV = 0 } = {}) {
+  const preciso = medV > 0; // o detector de corte seco já passou: aqui dentro só sobra transição (fusão, chicote), que leva a outro cenário
+  const n = samples.length; if (n < 3) return { cuts: [], unstable: [], shots: [], rejeitados: fim0 - ini0 >= 0.15 ? [{ start: +ini0.toFixed(3), end: +fim0.toFixed(3), motivos: ['curto'] }] : [] };
   const r = new Float32Array(n);
   for (let i = 1; i < n; i++) r[i] = changeRatio(samples[i].b, samples[i - 1].b);
   const cuts = [], cutR = [], unstable = [];
   const med = (a) => { const s = Array.from(a).sort((x, y) => x - y); return s.length ? s[s.length >> 1] : 0; };
   // borrão de movimento (chicote, transição "fluida" que não vira corte): nitidez caindo abaixo de 40% da mediana do vídeo
-  const medSharp = med(samples.map(x => x.sharp));
+  const medSharp = medV || med(samples.map(x => x.sharp));
   const T = i => samples[Math.max(0, Math.min(n - 1, i))].t;
   const pico = (a, b) => { let m = 0; for (const x of samples) if (x.t > a && x.t <= b) m = Math.max(m, x.sharp); return m; };
   // corte de verdade muda a cena: 0,5 s antes e 0,5 s depois são imagens diferentes. Se antes e depois são
@@ -185,7 +208,7 @@ export function detectShots(samples, dur) {
     const base = med(around);
     const isPeak = r[i] >= (r[i - 1] || 0) && r[i] >= (r[i + 1] || 0);
     // mudança quase total é corte mesmo em cena agitada (amostras espaçadas somam muito movimento na base)
-    if (r[i] >= 0.42 && r[i] >= Math.min(0.75, base * 2.2 + 0.1) && isPeak && !mesmaCena(i)) {
+    if (r[i] >= 0.42 && r[i] >= Math.min(0.75, base * 2.2 + 0.1) && isPeak && !mesmaCena(i) && (!preciso || outraCena(samples[i - 1].t - 0.3, samples[i].t + 0.3))) {
       const t0 = samples[i - 1].t, t1 = samples[i].t, t = (t0 + t1) / 2;
       // o corte está em algum ponto entre as duas amostras: descarta o intervalo inteiro (+ folga), não só ±0,12 s do meio
       const a = Math.min(t - 0.12, t0 - 0.04), b = Math.max(t + 0.12, t1 + 0.04);
@@ -196,7 +219,7 @@ export function detectShots(samples, dur) {
     // pixel a pixel, mas as cores quase não mudam — a grade de médias não percebe. Pico isolado da diferença de brilho.
     const nbD = []; for (let k = lo; k < hi; k++) if (Math.abs(k - i) > 1) nbD.push(samples[k].dif || 0);
     const dif = samples[i].dif || 0;
-    if (dif >= 15 && dif >= med(nbD) * 2.6 + 3 && samples[i].t - samples[i - 1].t <= 0.1) unstable.push([samples[i - 1].t - 0.04, samples[i].t + 0.04, 'transicao']);
+    if (dif >= 15 && dif >= med(nbD) * 2.6 + 3 && samples[i].t - samples[i - 1].t <= 0.1 && (!preciso || samples[i].corte >= 0.05)) unstable.push([samples[i - 1].t - 0.04, samples[i].t + 0.04, 'transicao']);
     // lacuna: o navegador pulou muitos quadros e a imagem mudou no meio — não dá pra saber o que houve ali
     if (samples[i].t - samples[i - 1].t > 0.25 && r[i] >= 0.35) unstable.push([samples[i - 1].t, samples[i].t, 'transicao']);
     // transição/borrão: vários quadros seguidos mudando muito
@@ -226,8 +249,13 @@ export function detectShots(samples, dur) {
     // v94: movimento rápido também muda quase tudo em 0,4 s; só conta quando o cenário trocou (trocouCenario)
     // cena nova entrando de lado: há um salto, mas não o bastante para contar como corte seco
     if (mx >= 0.45 && cuts.some(c => c > samples[j].t - 0.3 && c < samples[i].t + 0.3)) continue;
+    if (preciso && !samples.some(x => x.fusao >= 0.1 && x.t > samples[j].t - 0.15 && x.t < samples[i].t + 0.15)) continue; // v104: nenhum quadro é mistura de duas cenas: foi movimento
     if (trocouCenario(perto, samples[j].t, samples[i].t)) unstable.push([samples[j].t - FUSAO_ANTES, samples[i].t + 0.1, 'transicao']);
   }
+  // v104: fusão medida quadro a quadro (js/cortes.js): pega também a troca rápida dentro do mesmo estúdio
+  // câmera na mão balançando muito também parece mistura de duas imagens: com a tela inteira mexendo sem parar, a medida não vale
+  const agito = (i) => { const w = []; for (let k = i; k >= 0 && samples[i].t - samples[k].t <= 0.6; k--) w.push(samples[k].dif || 0); for (let k = i + 1; k < n && samples[k].t - samples[i].t <= 0.6; k++) w.push(samples[k].dif || 0); return med(w); };
+  if (preciso) for (let i = 0; i < n; i++) if (samples[i].fusao >= FUNDE && agito(i) < AGITO) unstable.push([samples[i].t - 0.07, samples[i].t + 0.08, 'transicao']);
   // une trechos instáveis (guarda os motivos)
   unstable.sort((a, b) => a[0] - b[0]);
   const U = [];
@@ -256,11 +284,11 @@ export function detectShots(samples, dur) {
   U.sort((x, y) => x[0] - y[0]);
   for (let i = U.length - 1; i > 0; i--) if (U[i][0] <= U[i - 1][1] + 0.05) { U[i - 1][1] = Math.max(U[i - 1][1], U[i][1]); for (const w of U[i][2]) U[i - 1][2].add(w); U.splice(i, 1); }
   // só o corte seco entre duas cenas (±0,12 s) não é um trecho: não aparece como descartado
-  const rejeitados = U.filter(([a, b, why]) => b - a >= 0.08 && !(why.size === 1 && why.has('transicao') && b - a < 0.3)).map(([a, b, why]) => ({ start: +Math.max(0, a).toFixed(3), end: +Math.min(dur, b).toFixed(3), motivos: [...why] }));
+  const rejeitados = U.filter(([a, b, why]) => b - a >= 0.08 && !(why.size === 1 && why.has('transicao') && b - a < 0.3)).map(([a, b, why]) => ({ start: +Math.max(ini0 > 0.06 ? ini0 : 0, a).toFixed(3), end: +Math.min(fim0 < dur - 0.06 ? fim0 : dur, b).toFixed(3), motivos: [...why] }));
   // takes = partes estáveis entre os trechos instáveis
-  const parts = []; let s = 0.05;
-  for (const [a, b] of U) { if (a > s) parts.push([s, a]); s = Math.max(s, b); }
-  if (dur - 0.05 > s) parts.push([s, dur - 0.05]);
+  const parts = []; let s = ini0;
+  for (const [a, b] of U) { if (Math.min(a, fim0) > s) parts.push([s, Math.min(a, fim0)]); s = Math.max(s, b); }
+  if (fim0 > s) parts.push([s, fim0]);
   const shots = [];
   for (const [a, b] of parts) {
     if (b - a < 0.5) { if (b - a >= 0.15) rejeitados.push({ start: +a.toFixed(3), end: +b.toFixed(3), motivos: ['curto'] }); continue; }
@@ -335,7 +363,7 @@ export async function detectOverlay(thumbs) {
 let QW = null, qseq = 0; const qpend = new Map();
 function quadrosWorker() {
   if (QW) return QW;
-  QW = new Worker(new URL('./quadros-worker.js?v=101', import.meta.url), { type: 'module' });
+  QW = new Worker(new URL('./quadros-worker.js?v=104', import.meta.url), { type: 'module' });
   QW.onmessage = (e) => { const m = e.data, p = qpend.get(m.id); if (!p) return; if ('prog' in m) { p.onProg && p.onProg(m.prog); return; } qpend.delete(m.id); m.ok ? p.res(m.r) : p.rej(Object.assign(new Error(m.err), { naoSuporta: m.naoSuporta })); };
   QW.onerror = (e) => { for (const p of qpend.values()) p.rej(Object.assign(new Error(e.message || 'worker'), { naoSuporta: true })); qpend.clear(); QW = null; };
   return QW;
@@ -357,7 +385,7 @@ export async function analyzeVideo(file, onProgress) {
       ultimas = q.samples;
       const { cuts, unstable, shots, rejeitados } = detectShots(q.samples, q.duration);
       const overlay = await detectOverlay(q.thumbs).catch(() => ({ crop: 'C', score: {} }));
-      return { name: file.name, duration: q.duration, width: q.width, height: q.height, cuts, unstable, shots, rejeitados, thumbs: q.thumbs, overlay, via: 'webcodecs', textosP: textosDe(q.ocr, shots) };
+      return { name: file.name, duration: q.duration, width: q.width, height: q.height, cuts, unstable, shots, rejeitados, thumbs: q.thumbs, quadros: guardarQuadros(q.quadros, shots), overlay, via: 'webcodecs', textosP: textosDe(q.ocr, shots) };
     } catch (e) {
       if (!e.naoSuporta) throw e;
       console.info('separação de takes: usando o leitor do navegador para', file.name, '—', e.message);
@@ -424,8 +452,23 @@ function girarLeitores() {
     lerQuadro(L, q).then(r => { L.ocupado = false; q.ok(r); if (!grabFila.length) fecharLeitor(L); else girarLeitores(); });
   }
 }
+// v104: na separação dos takes o vídeo já foi lido inteiro uma vez; os quadros que a análise vai olhar ficam guardados dali
+// (4 por segundo na leitura; aqui sobram os de dentro dos takes). Ler de novo, um por um, era a parte mais lenta da análise.
+const GUARDA_MAX = 200e6; let guardadosB = 0; // com muito vídeo cru, só os quadros que a análise olha
+function guardarQuadros(quadros, shots) {
+  if (!quadros || !quadros.length) return []; const fica = new Set(), perto = (x, s) => { let b = null; for (const q of quadros) if (q.t >= s.start && q.t <= s.end && (!b || Math.abs(q.t - x) < Math.abs(b.t - x))) b = q; if (b) fica.add(b); };
+  for (const s of shots) { const d = s.end - s.start, nM = Math.max(1, Math.min(6, Math.round(d / 1.5))); for (const f of [0.2, 0.5, 0.8]) perto(s.start + d * f, s); perto(s.start + 0.15, s); for (let j = 0; j < nM; j++) perto(s.start + d * (j + 0.5) / nM, s); if (guardadosB < GUARDA_MAX) for (let x = s.start + 0.25; x < s.end; x += 0.5) perto(x, s); }
+  const r = quadros.filter(q => fica.has(q) && q.blob); for (const q of r) guardadosB += q.blob.size; return r;
+}
+export function quadroPronto(vid, t, folga = 0.3) { // o quadro guardado mais perto deste instante, sem sair do take; null = precisa abrir o vídeo
+  if (!vid || !vid.quadros || !vid.quadros.length) return null; const s = (vid.shots || []).find(x => t >= x.start - 0.02 && t <= x.end + 0.02); let b = null;
+  for (const q of vid.quadros) if ((!s || (q.t >= s.start - 1e-3 && q.t <= s.end + 1e-3)) && (!b || Math.abs(q.t - t) < Math.abs(b.t - t))) b = q;
+  return b && Math.abs(b.t - t) <= (s ? folga : 0.1) ? b : null;
+}
 export function quadroNitido(vid, t, W = 288, H = 512) {
   if (!vid || !vid.file || !Number.isFinite(t)) return Promise.resolve(thumbAt(vid, t));
+  if (W <= 320) { const q = quadroPronto(vid, t); if (q) { if (!q.url) q.url = URL.createObjectURL(q.blob); // o quadro já está na memória: o endereço vale enquanto o vídeo estiver no projeto
+      return Promise.resolve(q.url); } }
   const key = `${vid.id}|${t.toFixed(2)}|${W}`;
   if (grabCache.has(key)) return grabCache.get(key);
   const p = new Promise(ok => grabFila.push({ vid, t, W, H, ok }));

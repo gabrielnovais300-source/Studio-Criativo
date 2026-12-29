@@ -5,14 +5,16 @@
 // atual e os dois seguintes). No corte é só dar play. Antes a prévia usava um <video> por vídeo cru e buscava o
 // ponto de entrada na hora do corte — a imagem parava uns décimos de segundo, principalmente quando dois takes
 // seguidos vinham do mesmo vídeo cru, e o corte parecia atrasado em relação à fala.
-import { W, H, framingFor, makeOverlay, loadFonts, drawVideoLayer } from './render.js?v=103';
-import { openVideo, seek } from './video.js?v=101';
-import { remendosDoTake } from './apagador.js?v=101';
+import { W, H, framingFor, makeOverlay, loadFonts, drawVideoLayer } from './render.js?v=104';
+import { openVideo, seek } from './video.js?v=104';
+import { remendosDoTake } from './apagador.js?v=104';
 
 const SCALE = 0.5;      // a prévia desenha em 540×960 (metade), a gravação em 1080×1920
 const ADIANTE = 3;      // takes seguintes já posicionados
 const MAX_POR_VIDEO = 4, MAX_TOTAL = 10;
 
+// take mais curto que a fala (ate = onde a cena acaba): passa mais devagar, igual ao vídeo gravado (js/render.js)
+const passo = (i) => { const d = i.s.t1 - i.s.t0, L = i.pl.ate ? i.pl.ate - i.pl.in : Infinity; return L < d - 0.02 && L > 0 ? Math.max(0.4, L / d) : 1; };
 export class Preview {
   constructor(canvas, { onTime = () => {}, onState = () => {} } = {}) {
     this.c = canvas; this.c.width = W * SCALE; this.c.height = H * SCALE;
@@ -116,7 +118,7 @@ export class Preview {
   target(t) {
     const k = this.slotAt(t), i = this.info(k);
     if (!i) return { k, vid: null };
-    return { k, vid: i.vid, at: i.pl.in + Math.max(0, t - i.s.t0), fim: Math.min(i.pl.in + (i.s.t1 - i.s.t0), i.pl.ate || Infinity), crop: i.crop };
+    return { k, vid: i.vid, at: i.pl.in + Math.max(0, t - i.s.t0) * passo(i), fim: Math.min(i.pl.in + (i.s.t1 - i.s.t0), i.pl.ate || Infinity), crop: i.crop };
   }
 
   async seek(t) {
@@ -125,7 +127,7 @@ export class Preview {
     if (this.playing) { this.stopAudio(); this.startAudio(this.t); this.cur = -1; return; }
     const k = this.slotAt(this.t), i = this.info(k); const tok = (this.seekTok = (this.seekTok || 0) + 1);
     if (!i) { this.paint(null, null, this.t); this.onTime(this.t); return; }
-    const at = i.pl.in + Math.max(0, this.t - i.s.t0);
+    const at = i.pl.in + Math.max(0, this.t - i.s.t0) * passo(i);
     const u = this.preparar(k); this.janela(k);
     let e = null; try { e = await u.el; await seek(e, at); } catch {}
     if (tok !== this.seekTok) return;
@@ -179,13 +181,13 @@ export class Preview {
   frame(t) {
     const k = this.slotAt(t), i = this.info(k);
     if (!i) { if (this.cur !== k) { this.cur = k; for (const u of this.uso.values()) if (u.e) u.e.pause(); } this.paint(null, null, t); this.onTime(t); return; }
-    const want = Math.min(i.pl.in + Math.max(0, t - i.s.t0), i.pl.ate ? Math.max(i.pl.in, i.pl.ate - 0.04) : Infinity); // v99: o take do brinde segura o último quadro
+    const vel = passo(i), want = Math.min(i.pl.in + Math.max(0, t - i.s.t0) * vel, i.pl.ate ? Math.max(i.pl.in, i.pl.ate - 0.04) : Infinity); // v99: o take do brinde segura o último quadro
     const u = this.preparar(k, want);
     if (this.cur !== k) {
       // corte: para o take anterior e solta o novo (já parado no ponto de entrada)
       const ant = this.uso.get(this.cur); if (ant && ant.e) { try { ant.e.pause(); } catch {} }
       this.cur = k; this.janela(k);
-      if (u.ok) { if (Math.abs(u.e.currentTime - want) > 0.25) u.e.currentTime = want; u.e.playbackRate = 1; u.e.play().catch(() => {}); }
+      if (u.ok) { if (Math.abs(u.e.currentTime - want) > 0.25) u.e.currentTime = want; u.e.playbackRate = vel; u.e.play().catch(() => {}); }
     }
     if (u.ok) {
       const e = u.e;
@@ -194,7 +196,7 @@ export class Preview {
       const dif = e.currentTime - want;
       if (!e.seeking) {
         if (Math.abs(dif) > 0.6) e.currentTime = want;
-        else e.playbackRate = dif < -0.05 ? 1.15 : dif > 0.05 ? 0.88 : 1;
+        else e.playbackRate = vel * (dif < -0.05 ? 1.15 : dif > 0.05 ? 0.88 : 1);
       }
       // nunca passa do ponto de saída do take (logo adiante pode vir outra cena): segura o quadro
       if (!e.seeking && e.currentTime >= u.fim - 0.03 && !e.paused) e.pause();

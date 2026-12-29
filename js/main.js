@@ -8,29 +8,29 @@ import * as PM from './podcast.js?v=103';
 import { toMono, resample } from './audio.js?v=103';
 import * as asr from './asr.js?v=103';
 import * as ui from './ui.js?v=103';
-import { analyzeVideo, procurarEscrita, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=101';
+import { analyzeVideo, procurarEscrita, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=104';
 import { marcarTextos, tratarTexto, mudouTratarTexto, provarTextos } from './textos.js?v=101';
-import { provar, ouvirApagador } from './apagador.js?v=101';
+import { provar, ouvirApagador } from './apagador.js?v=104';
 import { lerMusicas, publicoDoCaminho, nomeLimpo, chaveMusica } from './musicas.js?v=100';
 import { montarPassos } from './passos.js?v=103';
 import { brindesDaFala } from './brindes.js?v=99';
-import { acharBrindes, soltarDetector } from './detector.js?v=101';
-import { setProduto, produtoDaFala, PRODUTO, exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, chaveDoNome, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=103';
-import { analisarNoNavegador, pecaDaFala, soltarVisao } from './visao.js?v=101';
-import { analisarComQwen, responderNavegador, temWebGPU, soltarQwen } from './qwen.js?v=101';
-import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=103';
+import { acharBrindes, soltarDetector } from './detector.js?v=104';
+import { setProduto, produtoDaFala, PRODUTO, DE_VESTIR, exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, chaveDoNome, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=104';
+import { analisarNoNavegador, pecaDaFala, soltarVisao } from './visao.js?v=104';
+import { analisarComQwen, responderNavegador, temWebGPU, soltarQwen } from './qwen.js?v=104';
+import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=104';
 import * as el from './eleven.js?v=86';
 import * as gem from './gemini.js?v=86';
 import * as vox from './voxcpm.js?v=103';
 import { promptRoteiros, lerRoteiros } from './roteiros.js?v=86';
 import { separarRoteiros, lerArquivoDeRoteiro, ARQ_ROT, COMO } from './separar.js?v=103';
-import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=103';
+import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=104';
 import * as PR from './presets.js?v=86';
 import { valorPorMenos } from './mov.js?v=103';
-import { Preview } from './preview.js?v=103';
-import { renderTimeline, setPlayhead } from './timeline.js?v=103';
+import { Preview } from './preview.js?v=104';
+import { renderTimeline, setPlayhead } from './timeline.js?v=104';
 import { makeZip, emPartes } from './zip.js?v=86';
-import { montarProjeto } from './ponte.js?v=103';
+import { montarProjeto } from './ponte.js?v=104';
 import * as VM from './variacoes.js?v=93';
 
 const $ = (id) => document.getElementById(id);
@@ -225,7 +225,7 @@ function load() {
   return o;
 }
 document.addEventListener('input', e => { if (e.target.matches('input,textarea,select')) save(); });
-const NOME_PERFIL = { calcado: 'calçado', intima: 'roupa íntima', roupa: 'roupa', acessorio: 'acessório' };
+const NOME_PERFIL = { calcado: 'calçado', intima: 'roupa íntima', roupa: 'roupa', acessorio: 'acessório', casa: 'para casa', outro: 'produto' };
 // v96: o produto sai da própria narração ("as calças Aurora…" → Calça Aurora): o campo Produto nem aparece na tela
 const falaTexto = () => S.transcript || (S.blocks || []).map(b => b.text).join(' ') || '';
 let _lido = { t: null, r: { tipo: '', nome: '', completo: '' } };
@@ -257,7 +257,7 @@ const slug = () => (($('produto').value || 'criativo') + ' ' + S.versao).trim().
 function marcarPessoaOposta() { // depende do público escolhido na edição
   for (const v of S.videos) for (const s of v.shots) {
     if (!s.genero) continue;
-    s.problemas = (s.problemas || []).filter(p => p !== 'pessoa_oposta');
+    s.problemas = (s.problemas || []).filter(p => p !== 'pessoa_oposta'); if (!DE_VESTIR()) continue; // num produto para casa, quem aparece não importa
     if ((S.publico === 'M' && s.genero === 'homem') || (S.publico === 'H' && s.genero === 'mulher')) s.problemas.push('pessoa_oposta');
   }
 }
@@ -1077,7 +1077,7 @@ function levaCards() { // o estado de cada cartão a partir do que já existe (o
     const transc = (S.words || S.fotoC1 ? 1 : 0) + S.fila.filter(it => it.transcrito || it.foto).length;
     const sh = S.videos.filter(v => v.pool !== 'brinde').flatMap(v => v.shots || []), ncl = sh.filter(x => x.claude).length;
     $('pipeResumo').hidden = false;
-    $('pipeResumo').textContent = `Áudios transcritos: ${transc} de ${n} · ` + (S.videos.length ? `Takes: ${sh.length} separados${ncl ? `, ${ncl} descritos pelo Claude` : anaBusy ? ' (separando…)' : descrevendo ? ' (o Claude está descrevendo…)' : ''}` : vidFilesSel.length ? 'Vídeos: separando os takes…' : 'Vídeos brutos: ainda não enviados') + ` · Takes encaixados: ${prontos} de ${n}`;
+    $('pipeResumo').textContent = `Áudios transcritos: ${transc} de ${n} · ` + (S.videos.length ? `Takes: ${sh.length} separados${ncl ? `, ${ncl} conferidos por ${iaMin()}` : anaBusy ? ' (separando…)' : descrevendo ? ` (${iaMin()} está analisando…)` : ''}` : vidFilesSel.length ? 'Vídeos: separando os takes…' : 'Vídeos brutos: ainda não enviados') + ` · Takes encaixados: ${prontos} de ${n}`;
   }
   const c1ok = fotoValida(S.fotoC1) || (c1 && S.plan.some(p => p && !p.faltou));
   if (!prepLeva) status('stPipe', prontos === n ? `Os ${n} áudios estão transcritos e com os takes encaixados. Clique num criativo para conferir; "Gerar os criativos" grava todos.`
@@ -1628,13 +1628,34 @@ $('vidList').addEventListener('change', e => {
   const sel = e.target.closest('[data-crop]'); if (!sel) return;
   const v = S.videos.find(x => x.id === sel.dataset.crop); if (v) { v.crop = sel.value; v.cropManual = sel.value !== 'A'; schedulePreview(); }
 });
+// v104: os takes que disputam lugar no vídeo, pela leitura rápida: o escolhido e as 3 melhores opções de cada fala que pede algo
+// que dá para ver, os 6 que mais mostram cada coisa citada (as outras versões da leva usam estes) e os melhores de abertura.
+// Com poucos takes, ou sem a leitura rápida, vai tudo (null)
+const DISPUTA = 42;
+function takesEmDisputa() {
+  const V = S.videos.filter(v => v.pool !== 'brinde'), T = V.flatMap(v => v.shots.map(s => ({ ...s, videoId: v.id })));
+  if (T.length <= DISPUTA || !T.some(s => s.vis)) return null;
+  const f = new Map(), add = (id, p) => { if (id) f.set(id, Math.max(f.get(id) || 0, p)); }, bom = s => !(s.problemas || []).includes('pessoa_oposta');
+  try {
+    if (S.narration && S.blocks.length) {
+      const slots = slotsDaFala(), plano = planDet(slots, V), itens = new Set(); enrichPlan(plano, slots, V);
+      slots.forEach((sl, k) => { const p = plano[k], pede = exigencia(falaVisual(sl)).itens; if (!p || p.faltou || !(pede.length || k === 0)) return; add(p.shotId, 10); (p.alts || []).slice(0, 3).forEach((o, i) => add(o.shotId, 6 - i));
+        const ch = pede.map(i => i.tipo + i.chave).join(); if (itens.has(ch)) return; itens.add(ch);
+        T.filter(bom).map(s => [literalScore(s, sl), s.id]).sort((a, b) => b[0] - a[0]).slice(0, 6).forEach(([n, id], i) => { if (n > 0) add(id, 5 - i * 0.6); }); });
+    }
+  } catch (e) { console.warn('takes em disputa', e); }
+  // completa com um de cada cena diferente, os mais nítidos e com mais vida (sem fala ainda, é daqui que sai tudo)
+  const vistos = new Set(f.keys()); for (const s of T.filter(bom).sort((a, b) => (b.motion || 0) * 60 + (b.sharp || 0) - (a.motion || 0) * 60 - (a.sharp || 0))) { if (f.size >= DISPUTA) break; if (f.has(s.id) || (s.parecidos || []).some(id => vistos.has(id))) continue; vistos.add(s.id); add(s.id, 0.1); }
+  return new Set([...f].sort((a, b) => b[1] - a[1]).slice(0, DISPUTA).map(x => x[0]));
+}
 async function tagNow({ novo = false } = {}) { // novo = analisa tudo de novo, sem usar a memória dos takes
   $('btnTag').disabled = true; prog('pVid', 0.05); stepState('s3', 'work');
   try {
-    const opts = { publico: S.publico, produto: prodIA(), onStep: m => status('stVid', m) };
+    // v104: na IA do computador a leitura rápida já disse o que há em cada take; ela só olha de perto os que disputam lugar no vídeo
+    const foco = modoIA() === 'local' ? takesEmDisputa() : null, opts = { publico: S.publico, produto: prodIA(), onStep: m => status('stVid', m), foco, falas: S.blocks.map(b => b.text) };
     const res = await tagShots(S.videos.filter(v => v.pool !== 'brinde'), { ...opts, novo });
     // takes que ficaram sem descrição (lote que não voltou, ID pulado): mais uma rodada só com eles, depois de uma pausa
-    const faltam = () => S.videos.filter(v => v.pool !== 'brinde').map(v => ({ ...v, shots: v.shots.filter(x => !res[x.id]) })).filter(v => v.shots.length);
+    const faltam = () => S.videos.filter(v => v.pool !== 'brinde').map(v => ({ ...v, shots: v.shots.filter(x => !res[x.id] && (!foco || foco.has(x.id))) })).filter(v => v.shots.length);
     if (Object.keys(res).length) for (let t = 0; t < 2 && faltam().length; t++) {
       const nf = faltam().reduce((a, v) => a + v.shots.length, 0);
       status('stVid', `${quemIA()} não descreveu ${nf} take${nf > 1 ? 's' : ''}; pedindo de novo só ${nf > 1 ? 'esses' : 'esse'}…`); await espera(2500 * (t + 1));
@@ -1646,11 +1667,11 @@ async function tagNow({ novo = false } = {}) { // novo = analisa tudo de novo, s
       const r = res[s.id]; delete s.semDesc; if (!r) continue; n++; Object.assign(s, r); s.claude = true; delete s.local;
     }
     // o que ficou sem descrição (mesmo depois de pedir de novo) só entra se não houver outra opção
-    if (n) for (const v of S.videos) if (v.pool !== 'brinde') for (const s of v.shots) if (!res[s.id]) s.semDesc = true;
+    if (n) for (const v of S.videos) if (v.pool !== 'brinde') for (const s of v.shots) if (!res[s.id] && !s.vis) s.semDesc = true;
     aplicarPublicoAuto(); marcarPessoaOposta();
     renderVideos(); prog('pVid', 1); stepState('s3', 'done');
-    const tot = S.videos.reduce((k, v) => k + v.shots.length, 0), sem = n ? tot - n : 0;
-    status('stVid', `${quemIA()} descreveu ${n} takes (peças, cores, partes e ação).${sem ? ` ${sem} ${sem === 1 ? 'ficou' : 'ficaram'} sem descrição e só ${sem === 1 ? 'entra' : 'entram'} se faltar opção.` : ''}`, 'ok'); toast(`${quemIA()} descreveu ${n} takes.`, 'ok');
+    const tot = S.videos.reduce((k, v) => k + v.shots.length, 0), sem = n && !foco ? tot - n : 0;
+    status('stVid', foco ? `Li os ${tot} takes de uma vez e ${quemIA().replace(/^A /, 'a ').replace(/^O /, 'o ')} conferiu de perto ${n} (os que disputam lugar no vídeo).` : `${quemIA()} descreveu ${n} takes (peças, cores, partes e ação).${sem ? ` ${sem} ${sem === 1 ? 'ficou' : 'ficaram'} sem descrição e só ${sem === 1 ? 'entra' : 'entram'} se faltar opção.` : ''}`, 'ok'); toast(foco ? `${tot} takes lidos, ${n} conferidos de perto.` : `${quemIA()} descreveu ${n} takes.`, 'ok');
   } catch (e) { stepState('s3', 'done'); status('stVid', errorText(e), 'err'); prog('pVid', 0); throw e; }
   finally { $('btnTag').disabled = !S.videos.length; }
 }
@@ -1679,12 +1700,14 @@ async function descrever() {
   try { return await descreverAgora(); } finally { descrevendo = false; encaixarAuto(); }
 }
 async function descreverAgora() {
+  let lido = false;
   for (let volta = 0; ; volta++) {
     if (motor() === 'logica' || (!motor() && !comClaude())) break;
     // v92: a IA local (Ollama) só descreve os takes depois que a transcrição termina: as duas juntas na placa de vídeo
     // passam da memória de um Mac de 16 GB e ele trava
+    if (motor() === 'pc') lido = await leituraRapida(); // leve: roda junto com a transcrição
     if (modoIA() === 'local' && alignBusy) {
-      status('stVid', 'Takes separados. A IA do computador descreve cada um assim que a transcrição terminar (as duas juntas pesam demais)…');
+      status('stVid', `${lido ? 'Takes lidos' : 'Takes separados'}. A IA do computador confere ${lido ? 'os que disputam lugar no vídeo' : 'cada um'} assim que a transcrição terminar (as duas juntas pesam demais)…`);
       await alignBusy.catch(() => {});
     }
     let falha = '';
@@ -1698,7 +1721,14 @@ async function descreverAgora() {
     if (r === 'tentar') { await iaMudou(); continue; }
     await definirMotor(r);
   }
+  if (lido) { await qwenPasso(); renderVideos(); prog('pVid', 1); stepState('s3', 'done'); return; } // a leitura rápida desta mesma passada já serve
   await visaoNow();
+}
+// v104: a mesma lógica do Corte Seco: primeiro uma leitura rápida de TODOS os takes (o que aparece, onde, quais são a mesma cena),
+// depois a IA do computador só confere os que importam. Se a leitura não rodar aqui, a IA descreve todos, como antes
+async function leituraRapida() {
+  if (S.videos.every(v => v.pool === 'brinde' || v.shots.every(s => s.vis))) return true;
+  try { await visaoNow({ base: true }); return true; } catch (e) { if (e && e.name === 'AbortError') throw e; console.warn('leitura rápida', e); S.visaoFalhou = ''; return false; }
 }
 // a IA do computador ainda ligando ou baixando (app do Mac, só na 1ª vez): espera, mostrando o andamento
 async function esperarIaPc() {
@@ -1914,7 +1944,7 @@ $('usarQwen').addEventListener('change', async () => {
   try { await qwenPasso(); renderVideos(); prog('pVid', 1); if (S.qwenInfo && S.plan.length) status('stQwen', S.qwenInfo + ' Clique em "Selecionar os takes" (etapa 4) para a seleção usar a conferência.', 'ok'); }
   finally { qwenBusy = false; $('btnTag').disabled = !S.videos.length; }
 });
-async function visaoNow() {
+async function visaoNow({ base = false } = {}) { // base = a primeira passada da IA do computador (ela confere depois)
   if (visaoBusy) return visaoBusy;
   if (!S.videos.length) return;
   $('btnTag').disabled = true; prog('pVid', 0.02); stepState('s3', 'work');
@@ -1922,7 +1952,7 @@ async function visaoNow() {
     try {
       // v96: a peça é lida da fala no FIM da análise: a transcrição costuma terminar depois que ela começa, e a calça
       // era analisada como "shorts" (o padrão). Sem transcrição em andamento, vale o que já existe
-      const peca = async () => { for (let i = 0; i < 360 && !falaTexto() && (alignBusy || preT); i++) await new Promise(ok => setTimeout(ok, 500)); S.peca = pecaDaFala(`${prodIA()} ${falaTexto() || $('roteiro').value}`); return S.peca; };
+      const peca = async () => { for (let i = 0; i < 360 && !falaTexto() && (alignBusy || preT); i++) await new Promise(ok => setTimeout(ok, 500)); produtoAtual(); S.peca = pecaDaFala(`${prodIA()} ${falaTexto() || $('roteiro').value}`); return S.peca; };
       S.visaoFalhou = '';
       const rodar = () => analisarNoNavegador(S.videos, { publico: S.publico, peca, onStep: m => status('stVid', m), onProgress: f => prog('pVid', f) });
       let r;
@@ -1933,8 +1963,9 @@ async function visaoNow() {
         status('stVid', 'A internet falhou ao baixar o modelo de visão. Tentando de novo…'); await new Promise(ok => setTimeout(ok, 3000)); r = await rodar();
       }
       soltarVisao(); // o modelo de visão sai da memória antes da conferência do kit
-      await qwenPasso();
+      if (!base) await qwenPasso();
       aplicarPublicoAuto(); marcarPessoaOposta(); renderVideos(); prog('pVid', 1); stepState('s3', 'done');
+      if (base) { status('stVid', `Li os ${r.n} takes. Agora a IA do computador confere de perto os que disputam lugar no vídeo…`); return; }
       status('stVid', `Analisei ${r.n} takes no navegador: quantas peças, de costas, close do tecido, cós, cordão, bolso, fenda, quem aparece.${r.longos ? ` Nos ${r.longos} takes mais longos olhei ${r.momentos} momentos, para usar o segundo em que cada coisa aparece.` : ''}`, 'ok');
       toast(`${r.n} takes analisados no navegador.`, 'ok');
     } catch (e) {
@@ -1981,7 +2012,8 @@ function produtoAtual() {
   return r;
 }
 function planDet(...a) { produtoAtual(); for (const v of S.videos) marcarTextos(v); return planDeterministic(...a); }
-const ensureSlots = () => { produtoAtual(); S.slots = segmentSlots(blocosDeCorte(), S.narration.duration, $('ritmo').value || 'auto', S.videos, { produto: prodIA() }); };
+const slotsDaFala = () => { produtoAtual(); return segmentSlots(blocosDeCorte(), S.narration.duration, $('ritmo').value || 'auto', S.videos, { produto: prodIA() }); };
+const ensureSlots = () => { S.slots = slotsDaFala(); };
 // takes travados pelo usuário continuam na nova seleção quando o trecho da fala é o mesmo
 function travadosPara(slots, antes = S.slots, plano = S.plan) {
   const L = {};
@@ -3456,7 +3488,7 @@ async function fazerTudo() {
     srt: async () => { if (S.blocks.length && S.words) return 'skip'; await alignNow(); },
     vid: async () => { if (S.videos.length && !vidFilesSel.some(f => !S.videos.some(v => v.file === f))) return 'skip'; await analyzeNow(); },
     desc: async () => {
-      if (S.videos.every(v => v.shots.every(s => comClaude() ? s.claude : (s.vis || s.claude)))) return 'skip';
+      if (S.videos.every(v => v.pool === 'brinde' || v.shots.every(s => comClaude() && motor() !== 'pc' ? s.claude : (s.vis || s.claude))) && (motor() !== 'pc' || S.videos.some(v => v.shots.some(s => s.claude)))) return 'skip';
       try { await descrever(); } catch (e) { if (e && e.code === 'cancelled') throw e; }
       if (!S.videos.some(v => v.shots.some(s => s.vis || s.claude))) return 'falhou';
     },
