@@ -303,8 +303,9 @@ async function initPersistence() {
   try {
     const last = await storage.getMeta('lastProject');
     const p = last && (await storage.loadProject(last));
-    if (p) { await openProject(p, true); toast(`Restored “${p.name}”`); }
-    else saveEl.textContent = 'new project';
+    const solta = estudio.solta(); // Estúdio: aberta pela aba Timeline, sem criativo. Projeto antigo do estúdio não tem mais os vídeos: começa um novo, em pé (9:16)
+    if (p && !(solta && p.estudio)) { await openProject(p, true); toast(`Restored “${p.name}”`); }
+    else { if (solta) { const n = newProject('Timeline'); Object.assign(n.settings, { width: 1080, height: 1920, aspect: '9:16' }); store.load(n); setTimeout(zoomFit, 300); } saveEl.textContent = 'new project'; }
   } catch (e) { console.warn('Persistence unavailable', e); saveEl.textContent = 'not saved (storage blocked)'; }
 }
 async function save(explicit) {
