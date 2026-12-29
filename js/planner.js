@@ -3,7 +3,7 @@
 // Regras tiradas dos criativos de referência (ver "Padrão"): take ~1–1,6 s, corte em início de palavra,
 // o take que ilustra uma palavra-chave entra no começo do bloco que a contém (0–0,35 s antes dela),
 // gancho com o plano mais forte, CTA com o produto de frente.
-import { categoriasDaFala, BOTAO_CTA } from './text.js?v=95';
+import { categoriasDaFala, BOTAO_CTA } from './text.js?v=103';
 import { janelasDosBrindes } from './brindes.js?v=99';
 
 export const TAGS = {

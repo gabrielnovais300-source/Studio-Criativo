@@ -23,7 +23,7 @@ export function montarPassos(A) {
 
   const TELAS = {
     1: { t: 'Quem analisa os seus vídeos?', s: 'Só o que você escolher trabalha, do começo ao fim. Dá para trocar depois.' },
-    2: { t: () => voz ? 'Escreva o roteiro' : 'Envie a narração', s: () => voz ? 'A voz lê exatamente este texto. Cada roteiro vira um criativo.' : 'Um áudio ou vários. Os silêncios saem sozinhos.' },
+    2: { t: () => voz ? 'Escreva ou cole os roteiros' : 'Envie a narração', s: () => voz ? 'A voz lê exatamente este texto. Cada roteiro vira um criativo.' : 'Um áudio ou vários. Os silêncios saem sozinhos.' },
     3: { t: 'Envie os vídeos crus', s: 'Todos os do produto, de uma vez. Enquanto você segue, eles viram takes.' },
     4: { t: () => temBr && A.itensBrinde().some(i => i.nome) ? (S.brinde.auto ? `Sua narração cita ${plural(A.itensBrinde().length, 'brinde', 'brindes')}` : 'Mande o vídeo de cada brinde') : temBr ? 'Quais são os brindes?' : 'Este produto tem brinde?',
       s: () => temBr ? 'Cada vídeo aparece na hora em que a voz fala o nome do brinde.' : A.ouvindo() ? 'Ainda estou ouvindo a narração. Se ela citar brindes, os nomes aparecem aqui.' : 'Relógio, cinto, óculos… o que vai de presente junto com o produto.' },
@@ -69,6 +69,7 @@ export function montarPassos(A) {
   }
   $('psTemRot').addEventListener('click', () => { voz = true; ver(); $('roteiro').focus(); });
   $('psTemAud').addEventListener('click', () => { voz = false; ver(); });
+  document.addEventListener('roteiros-prontos', () => { if (simples() && p === 2) { S.narrGerada = false; voz = true; ver(); } }); // Word ou TXT solto na caixa do áudio: abre a tela do roteiro
   $('roteiro').addEventListener('input', () => { if (simples() && p === 2) { S.narrGerada = false; ver(); } });
 
   // ---------- 4 · brindes ----------
