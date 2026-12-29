@@ -4,10 +4,11 @@
 // que junta a comparação com frases-modelo (zero-shot) e uma sonda linear calibrada em criativos de moda.
 // A nota é relativa ao projeto (z): "este take mostra o bolso mais que os outros". O planner usa essa nota
 // contínua para dar a cada fala o take que mais mostra o que ela cita.
-import { quadroNitido, quadroPronto, soltarQuadros } from './video.js?v=112';
+import { quadroNitido, quadroPronto, soltarQuadros } from './video.js?v=114';
 
-import { PRODUTO } from './planner.js?v=112';
+import { PRODUTO } from './planner.js?v=114';
 import { CONCEITOS, conceitoPor } from './conceitos.js?v=106';
+import { ASPECTOS } from './produtos.js?v=114';
 import { pesado, registrarModelo, modoLeve, dormir } from './vez.js?v=105';
 import { lembrarLeitura, guardarLeitura } from './memoria.js?v=105';
 
@@ -109,6 +110,7 @@ let pecasP = null;
 const pecasCfg = () => pecasP || (pecasP = fetch(new URL('../data/visao-pecas.json', import.meta.url)).then(r => r.ok ? r.json() : null).catch(() => null));
 let outrosP = null, concP = null;
 const outrosCfg = () => outrosP || (outrosP = fetch(new URL('../data/visao-outros.json', import.meta.url)).then(r => r.ok ? r.json() : null).catch(() => null));
+let prodP = null; const prodCfg = () => prodP || (prodP = fetch(new URL('../data/produtos.json', import.meta.url)).then(r => r.ok ? r.json() : null).catch(() => null));
 const concCfg = () => concP || (concP = fetch(new URL('../data/conceitos.json', import.meta.url)).then(r => r.ok ? r.json() : null).catch(() => null));
 async function promptsDaPeca(C, peca) {
   const P = C.prompts.map(v => Float32Array.from(v));
@@ -294,9 +296,26 @@ export async function analisarNoNavegador(videos, { publico = 'M', peca = 'short
     // água no produto: vale também o detector já calibrado de gotas/água no tecido
     ok.forEach(i => { if (DEM[i] && DEM[i].agua && !(CON[i].agua && CON[i].agua.ok)) CON[i].agua = { m: 0.012, lim: 0.012, ok: true }; });
   }
+  // v114: O PRODUTO (js/produtos.js): quanto cada take, e cada momento dele, mostra cada produto do vocabulário, contra gente, lugar e
+  // bicho. Fica guardado para todos (se o nome do produto mudar, a seleção já sabe sem olhar os vídeos de novo). 0 = no limite; 50 = claro
+  const PR = await prodCfg(), PV = {}, PM = {};
+  if (PR) {
+    const T = vetores(PR), ords = [...PR.ordem.map(id => PR.itens[id]), PR.gen], n0 = PR.neg[0], n1 = PR.neg[1];
+    const medir = e => { const o = new Array(ords.length).fill(-9); for (const v of [e.full, e.mid]) { if (!v) continue; let g = -9; for (let j = n0; j < n1; j++) { const x = dot(v, T[j]); if (x > g) g = x; } ords.forEach((it, k) => { for (const j of it.idx) { const x = dot(v, T[j]) - g; if (x > o[k]) o[k] = x; } }); } return o.map((x, k) => Math.max(-100, Math.min(100, Math.round(50 * (x - ords[k].lim) / 0.04)))); };
+    // e se ele está DE PERTO ou na mão de alguém lá longe (o homem pescando no lago lembra carretilha, mas não mostra a carretilha)
+    const P0 = matriz(PR, PR.dim), perto = e => PR.ordem.map((_, k) => Math.max(-100, Math.min(100, Math.round(1000 * (dot(e.full, P0[PR.perto + k]) + dot(e.mid, P0[PR.perto + k])) / 2))));
+    const med = L => L[0].map((_, k) => Math.round(L.reduce((a, x) => a + x[k], 0) / L.length));
+    ok.forEach(i => { const e = emb[i]; PV[i] = [med(e.q.map(medir)), med(e.q.map(perto))]; if (e.mom && e.mom.length > 1) PM[i] = e.mom.map(m => [medir(m.e), perto(m.e)]); });
+    // as partes do produto (a manivela, o visor, a bateria…): os até 3 takes que mais mostram, na ordem do projeto
+    if (fora) for (const a of ASPECTOS) {
+      const ix = PR.asp[a.id]; if (!ix) continue; const k = 'a_' + a.id, nota = e => Math.max(...[e.full, e.mid].filter(Boolean).flatMap(v => ix.map(j => dot(v, T[j]))));
+      const br = ok.map(i => Math.max(...emb[i].q.map(nota))), [m, d] = est(br); ok.forEach((i, j) => { Z[i][k] = +((br[j] - m) / d).toFixed(2); const M = emb[i].mom; if (M && M.length > 1) M.forEach((mo, q) => { ((ZM[i] = ZM[i] || [])[q] = ZM[i][q] || { t: +mo.t.toFixed(2), z: {} }).z[k] = +((nota(mo.e) - m) / d).toFixed(2); }); });
+      ok.slice().sort((x, y) => Z[y][k] - Z[x][k]).slice(0, 3).forEach(i => { if (Z[i][k] >= 1.1) (CON[i] = CON[i] || {})[k] = { m: 0, lim: 0, ok: false, perto: true }; });
+    }
+  }
   let n = 0;
   ok.forEach(i => {
-    const { s } = lista[i]; const z = Z[i];
+    const { s } = lista[i]; const z = Z[i]; if (PV[i]) [s.prodAll, s.pertoAll] = PV[i]; else { delete s.prodAll; delete s.pertoAll; }
     if (CON[i] && Object.keys(CON[i]).length) s.conc = CON[i]; else delete s.conc; if (CZ[i]) s.concZ = CZ[i]; if (emb[i].sig) s.sig = emb[i].sig;
     const LIM = { kit_varias: 1, segurando_peca: 1, corpo_inteiro: 0.5, meio_corpo: 0.3, mao_no_tecido: 0.5, amassando: 2, barra: 1.5 };
     const corte = a => REF && REF.peso[a] ? LIM[a] ?? 0.7 : C.atributos[a] ? C.atributos[a].z : 9;
@@ -324,7 +343,7 @@ export async function analisarNoNavegador(videos, { publico = 'M', peca = 'short
     if (bOk.length && semPeca) { tags.length = 0; partes.length = 0; }
     Object.assign(s, { vis: z, tags, partes, qtd: bOk.length && semPeca ? 0 : tags.includes('kit_varias') ? 2 : 1, genero, grau: !!REF, problemas: oposto ? ['pessoa_oposta'] : [], desc: `${desc}${descAcao} (análise no navegador)`, quadro: 0, local: true,
       kitT: +(kitNoInicio[i] ? s.start + 0.15 : (s.start + s.end) / 2).toFixed(2) });
-    if (ZM[i] && ZM[i].length > 1 && !(bOk.length && semPeca)) s.mom = ZM[i]; else delete s.mom;
+    if (ZM[i] && ZM[i].length > 1 && !(bOk.length && semPeca)) { s.mom = ZM[i]; if (PM[i]) s.mom.forEach((m, q) => { if (PM[i][q]) [m.p, m.d] = PM[i][q]; }); } else delete s.mom;
     if (Object.keys(b).length) s.brinde = b; else delete s.brinde;
     const dm = { ...(DEM[i] || {}) }; for (const k of ['vapor', 'escova']) if (RAW[i] && RAW[i][k]) dm[k] = { m: RAW[i][k], ok: true };
     if (RAW[i] && RAW[i].acao) s.acaoCorpo = true; else delete s.acaoCorpo;

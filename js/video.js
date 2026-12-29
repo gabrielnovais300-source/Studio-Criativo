@@ -5,7 +5,7 @@
 import { SW, SH, BW, BH, THUMB_W, THUMB_H, coverRect, blockMeans, amostra } from './quadro.js?v=86';
 import { Cortes, Fusoes, paraYuv, juntarCortes, CW, CH } from './cortes.js?v=104';
 import { lendoQuadros, pesado } from './vez.js?v=105';
-import { detectarTextos, PASSO, tratarTexto } from './textos.js?v=105';
+import { detectarTextos, PASSO, tratarTexto } from './textos.js?v=114';
 // os quadros vão para o detector de texto em segundo plano (não seguram a separação do próximo vídeo)
 function textosDe(ocr, shots) {
   if (!ocr || !ocr.length || !tratarTexto()) return null;

@@ -5,9 +5,10 @@
 // atual e os dois seguintes). No corte é só dar play. Antes a prévia usava um <video> por vídeo cru e buscava o
 // ponto de entrada na hora do corte — a imagem parava uns décimos de segundo, principalmente quando dois takes
 // seguidos vinham do mesmo vídeo cru, e o corte parecia atrasado em relação à fala.
-import { W, H, framingFor, makeOverlay, loadFonts, drawVideoLayer } from './render.js?v=112';
-import { openVideo, seek } from './video.js?v=112';
-import { remendosDoTake } from './apagador.js?v=112';
+import { W, H, framingFor, makeOverlay, loadFonts, drawVideoLayer } from './render.js?v=114';
+import { openVideo, seek } from './video.js?v=114';
+import { remendosDoTake } from './apagador.js?v=114';
+import { janelaNaMarra } from './corte-limpo.js?v=114';
 
 const SCALE = 0.5;      // a prévia desenha em 540×960 (metade), a gravação em 1080×1920
 const ADIANTE = 3;      // takes seguintes já posicionados
@@ -92,7 +93,7 @@ export class Preview {
     u.el.catch(() => {});
     this.uso.set(k, u);
     // take com escrita na tela: apaga em segundo plano (o mesmo resultado serve para a gravação) e troca assim que ficar pronto
-    if (u.crop && u.crop.escrita) remendosDoTake(u.crop.escrita).then(r => { if (!r) return; if (u.solto) { r.fechar(); return; } u.rem = r; u.crop = { ...u.crop, remendos: r }; if (!this.playing && this.p && u.ok && this.slotAt(this.t) === k) this.paint(u.e, u.crop, this.t); }, e => console.warn('prévia sem apagar a escrita:', e && e.message || e));
+    if (u.crop && u.crop.escrita) remendosDoTake(u.crop.escrita).then(r => { if (!r) return; if (u.solto) { r.fechar(); return; } u.rem = r; u.crop = { ...u.crop, remendos: r }; if (!this.playing && this.p && u.ok && this.slotAt(this.t) === k) this.paint(u.e, u.crop, this.t); }, e => { console.warn('prévia sem apagar a escrita:', e && e.message || e); const c = janelaNaMarra(u.crop); if (!c || u.solto) return; u.crop = c; if (!this.playing && this.p && u.ok && this.slotAt(this.t) === k) this.paint(u.e, u.crop, this.t); });
     return u;
   }
   // mantém só o take atual e os próximos; o resto volta para a reserva

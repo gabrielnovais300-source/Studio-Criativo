@@ -2,10 +2,11 @@
 // Cada take toca o trecho escolhido do vídeo cru, recortado pra 9:16; por cima, legenda e selos
 // opcionais no estilo dos criativos; por baixo, narração (+ música opcional, mais baixa).
 import { Muxer, ArrayBufferTarget } from '../vendor/mp4-muxer.mjs';
-import { openVideo, seek } from './video.js?v=112';
+import { openVideo, seek } from './video.js?v=114';
 import { fonteRapida, abrirTake, semRapido } from './leitor.js?v=105';
 import { matchTokens } from './text.js?v=103';
-import { escritaNoTrecho, limparTrecho, remendosDoTake } from './apagador.js?v=112';
+import { escritaNoTrecho, limparTrecho, remendosDoTake } from './apagador.js?v=114';
+import { semEscritaComo, janelaNaMarra } from './corte-limpo.js?v=114';
 import { colarRemendos } from './remendo.js?v=101';
 import { drawCaptionMov, stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov, MOV_POS } from './mov.js?v=103';
 import { CORES, paletaDe, legendaNova, ehLegendaNova, legendaPorPalavra, selosNovos, movimentoDoSelo, FONTES_NOVAS, precoNum, partesDoPreco } from './presets.js?v=86';
@@ -54,6 +55,9 @@ export function framingFor(vid, shot, cfg, p) {
   const x = escritaNoTrecho(vid, shot, a, b + 0.04); if (!x) return fr;
   const j = comoJanela(fr), m = 0.5 / Math.max(1, j.z || 1), cx = Math.max(m, Math.min(1 - m, j.cx ?? 0.5)), cy = Math.max(m, Math.min(1 - m, j.cy ?? 0.5));
   if (!x.caixas.some(q => q[2] > cx - m && q[0] < cx + m && q[3] > cy - m && q[1] < cy + m)) return fr; // já fica fora da tela
+  // v114: primeiro o CORTE LIMPO (js/corte-limpo.js): a escrita sai da tela pelo enquadramento, sem remendo. A IA só apaga marca
+  // pequena ou a escrita que nenhum enquadramento tira. O vídeo do cartão do brinde fica como foi enviado.
+  if (!vid.exato && !(p && p.frame && p.frame.z)) { const r = semEscritaComo(j, x.caixas, shot && Array.isArray(shot.caixa) && shot.caixa.length === 4 ? shot.caixa : null, vid); if (r.janela) return r.janela; }
   return { ...j, escrita: x };
 }
 function janelaBase(vid, shot, cfg, p) {
@@ -495,8 +499,10 @@ export async function renderVideo(o) {
   const escritaFicou = [];
   const semEscrita = async (k, crop) => {
     if (!crop || !crop.escrita) return crop;
-    if (!limpando.has(k)) limpando.set(k, remendosDoTake(crop.escrita, f => onProgress(fi / nFrames * 0.92, `Apagando a escrita do take ${k + 1} (${comEscrita.indexOf(k) + 1} de ${comEscrita.length}) · ${Math.round(f * 100)}%`)).catch(e => { console.warn('apagar escrita, take', k + 1, e && e.message || e); escritaFicou.push(k + 1); return null; }));
-    const r = await limpando.get(k); return r ? { ...crop, remendos: r } : crop;
+    if (!limpando.has(k)) limpando.set(k, remendosDoTake(crop.escrita, f => onProgress(fi / nFrames * 0.92, `Apagando a escrita do take ${k + 1} (${comEscrita.indexOf(k) + 1} de ${comEscrita.length}) · ${Math.round(f * 100)}%`)).catch(e => { console.warn('apagar escrita, take', k + 1, e && e.message || e); return { corte: janelaNaMarra(crop), fechar() {} }; }));
+    // v114: a IA não deu conta (ou deixou borrado): o enquadramento tira a escrita, mesmo aproximando mais
+    const r = await limpando.get(k); if (r && r.corte !== undefined) { if (!r.corte && !escritaFicou.includes(k + 1)) escritaFicou.push(k + 1); return r.corte || { ...crop, escrita: null }; }
+    return r ? { ...crop, remendos: r } : crop;
   };
   const fecharAntes = (k) => { for (const [j, p] of limpando) if (j < k) { limpando.delete(j); p.then(r => r && r.fechar()); } };
   const respiro = () => new Promise(r => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); r(); }; c.port2.postMessage(0); }); // deixa a tela responder (sem o atraso do setTimeout em segundo plano)

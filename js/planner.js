@@ -6,6 +6,12 @@
 import { categoriasDaFala, BOTAO_CTA } from './text.js?v=103';
 import { janelasDosBrindes, fraseDoNome, reDaFrase } from './brindes.js?v=112';
 import { CONCEITOS, conceitoPor, conceitosDaFala, descreveConceito } from './conceitos.js?v=106';
+import { PRODUTOS, ASPECTOS, produtoPor, produtosDaFala, produtoDoNome, aspectosDaFala } from './produtos.js?v=114';
+// v114: fora de roupa e calçado, a fala também pede as PARTES do produto (a manivela, o visor, a bateria…): entram como conceitos "a_…"
+const ASP = ASPECTOS.map(a => ({ id: 'a_' + a.id, nome: a.nome, re: a.re, irmaos: [] }));
+const concPor = { ...conceitoPor, ...Object.fromEntries(ASP.map(a => [a.id, a])) };
+const falaConc = f => DE_VESTIR() ? conceitosDaFala(f) : [...conceitosDaFala(f), ...aspectosDaFala(f).map(a => 'a_' + a)];
+const descConc = (shot, id) => id.startsWith('a_') ? !DE_VESTIR() && concPor[id].re.test(sa(shot.desc || '')) : descreveConceito(shot, id);
 
 export const TAGS = {
   corpo_inteiro: 'corpo inteiro', meio_corpo: 'meio corpo', close_tecido: 'close no tecido/material', mao_no_tecido: 'mão no tecido/material',
@@ -169,7 +175,7 @@ function dividirPorBrindes(blocks) {
   return out;
 }
 export function segmentSlots(blocks, audioDur, ritmoKey = 'mov', videos = null, opts = {}) {
-  if (videos) setConceitos(videos.flatMap(v => v.shots || []).filter(sh => !ehBrinde(sh)));
+  if (videos) { const L = videos.flatMap(v => v.shots || []).filter(sh => !ehBrinde(sh)); setConceitos(L); setFoco(L); }
   if (ritmoKey === 'auto') { const r = segmentarPorPalavra(blocks, audioDur, { ...opts, videos }); if (r) return r; ritmoKey = 'mov'; }
   blocks = dividirPorItens(dividirPorBrindes(blocks));
   const brJ = blocks.map(b => b.brJ || 0);   // janela do brinde de cada pedaço (0 = produto)
@@ -612,7 +618,8 @@ const FAMILIAS = {
 };
 const PARTE_FORA = new Set(['costura', 'ziper', 'etiqueta', 'forro', 'botao', 'alca', 'bolso']); // partes que existem num produto que não é de vestir ("antiderrapante" numa capa não é sola)
 export const DE_VESTIR = () => PRODUTO.perfil !== 'casa' && PRODUTO.perfil !== 'outro';
-export const PRODUTO = { nome: '', perfil: 'roupa', familia: new Set() };
+export const PRODUTO = { nome: '', perfil: 'roupa', vid: '', familia: new Set() };
+const COISA_DE_ROUPA = /\b(tecidos?|vest(e|ir|indo|em|iu)|caimento|tamanhos?|do p ao|look|looks|roupas?|pecas?|cintura|bumbum|forro|elastano|modela\w*|armario|guarda ?roupa)\b/;
 // v96: o produto lido da própria narração: tipo ("calça") e nome ("Aurora"), sem ninguém digitar nada
 const TIPO_NOME = [[/^bermud/, 'Bermuda'], [/^short/, 'Shorts'], [/^calca/, 'Calça'], [/^legg/, 'Legging'], [/^camiset/, 'Camiseta'], [/^camis/, 'Camisa'], [/^blus/, 'Blusa'], [/^regat/, 'Regata'], [/^cropped/, 'Cropped'], [/^vestid/, 'Vestido'], [/^sai/, 'Saia'],
   [/^jaquet/, 'Jaqueta'], [/^moleto/, 'Moletom'], [/^conjunt/, 'Conjunto'], [/^macac/, 'Macacão'], [/^polo/, 'Polo'], [/^pijam/, 'Pijama'], [/^top/, 'Top'], [/^coturn/, 'Coturno'], [/^bot/, 'Bota'], [/^teni/, 'Tênis'], [/^sapat/, 'Sapato'], [/^sandal/, 'Sandália'],
@@ -630,7 +637,8 @@ export function produtoDaFala(texto) {
     pts[T[1]] = (pts[T[1]] || 0) + (/\b(ess[ae]s?|n?oss[ao]s?|\d+|dois|duas|tres|quatro|cinco|seis|kit de|as?|os?) $/.test(antes) ? 3 : 1);
   }
   if (pts.Capa) { delete pts['Sofá']; delete pts.Almofada; } // "capa de sofá": o produto é a capa
-  const tipo = Object.entries(pts).sort((a, b) => b[1] - a[1]).map(x => x[0])[0] || '';
+  let tipo = Object.entries(pts).sort((a, b) => b[1] - a[1]).map(x => x[0])[0] || '';
+  { const v = produtosDaFala(orig)[0]; if (v && v.pontos >= 3 && v.pontos > 1.6 * Math.max(0, ...Object.values(pts))) tipo = produtoPor[v.id].nome; } // v114: carretilha, fone, furadeira…
   // o nome: depois do tipo ou de "kit" ("calças Aurora", "o kit Titan"), ou "a Bravox tem"; vale maiúscula, repetição ou verbo em seguida
   const W = orig.split(' ').map(w => ({ o: w.replace(/^[^\p{L}\d]+|[^\p{L}\d]+$/gu, ''), fim: /[.!?]$/.test(w) })), nota = {}, forma = {};
   const material = w => Object.values(MATERIAIS).some(re => re.test(w)), ehTipo = w => Object.values(FAMILIAS).some(F => new RegExp('^' + F.re.source.replace(/\\b/g, '') + '$').test(w));
@@ -646,7 +654,7 @@ export function produtoDaFala(texto) {
 }
 export function setProduto(nome = '', texto = '') {
   const n = sa(nome), t = sa(texto);
-  let perfil = Object.keys(FAMILIAS).find(k => FAMILIAS[k].re.test(n));
+  let perfil = Object.keys(FAMILIAS).find(k => FAMILIAS[k].re.test(n)), melhorF = 0; const noFamilia = !!perfil;
   if (!perfil && t) {
     // sem nome: vale a palavra que a fala trata como O produto ("essa bota", "a cueca"), não a do look
     // ("combina com tênis", "e chinelo") nem a do brinde ("ganha um relógio")
@@ -658,10 +666,16 @@ export function setProduto(nome = '', texto = '') {
         if (/\b(com|e|ou|ate|tipo|ganha\w*|brinde|leva|mais|um|uma) $/.test(antes) || /\b(brinde|ganh\w*|gratis|de presente)\b/.test(t.slice(r.index, r.index + 40))) continue;
         m += /\b(ess[ae]s?|dess[ae]s?|ness[ae]s?|nossa?s?|minha?s?|meus?|sua?s?|seus?)( \w+)? $/.test(antes) ? 3 : 1;
       }
-      if (m > best) { best = m; perfil = k; }
+      if (m > best) { best = m; perfil = k; melhorF = m; }
     }
   }
-  perfil = perfil || 'roupa';
+  // v114: O PRODUTO, qualquer um. O nome digitado manda; sem ele, o que a fala trata como O produto. Quem não é de nenhuma lista só é
+  // roupa se a fala tiver algo de roupa ("tecido", "veste", "tamanho"); senão é "outro": mostra o produto, não a pessoa
+  const noNome = nome && !/^[\d\s._-]*$/.test(n) ? produtoDoNome(n) : '', daFala = t ? produtosDaFala(t) : [], topo = daFala[0];
+  if (!perfil && noNome) perfil = produtoPor[noNome].perfil;
+  if (topo && topo.pontos >= 3 && (!perfil || (!noFamilia && topo.pontos > 1.6 * melhorF))) perfil = produtoPor[topo.id].perfil;
+  if (!perfil) perfil = t && !COISA_DE_ROUPA.test(t) && !Object.values(MATERIAIS).some(re => re.test(t)) ? 'outro' : 'roupa';
+  const vid = perfil === 'outro' || perfil === 'acessorio' ? (noNome && produtoPor[noNome].perfil === perfil ? noNome : (daFala.find(x => produtoPor[x.id].perfil === perfil) || {}).id || '') : '';
   const fam = new Set();
   // as palavras do próprio produto que também são look/brinde ("bota", "chinelo", "relógio"…) deixam de ser look/brinde
   const fonte = n || t;
@@ -676,8 +690,9 @@ export function setProduto(nome = '', texto = '') {
   const termos = new Set(termosDe(nome));
   const reF = new RegExp(FAMILIAS[perfil].re.source, 'g'); let mf;
   while ((mf = reF.exec(t))) for (const w of termosDe(mf[0])) termos.add(w);
-  const mudou = PRODUTO.nome !== nome || PRODUTO.perfil !== perfil || [...fam].join() !== [...PRODUTO.familia].join() || [...termos].join() !== [...(PRODUTO.termos || [])].join();
-  Object.assign(PRODUTO, { nome, perfil, familia: fam, termos, texto });
+  if (vid) for (const w of termosDe(produtoPor[vid].nome)) termos.add(w);
+  const mudou = PRODUTO.vid !== vid || PRODUTO.nome !== nome || PRODUTO.perfil !== perfil || [...fam].join() !== [...PRODUTO.familia].join() || [...termos].join() !== [...(PRODUTO.termos || [])].join();
+  Object.assign(PRODUTO, { nome, perfil, vid, familia: fam, termos, texto });
   if (mudou) { _exCache.clear(); _pedCache.clear(); _tfCache.clear(); }
   return PRODUTO;
 }
@@ -725,7 +740,7 @@ function exigencia0(fala) {
   // produto que é acessório (relógio, bolsa…): "pulseira", "alça", "carteira" são parte dele; brinde só quando a frase diz brinde
   for (const [k, B] of Object.entries(BRINDES)) if (B.re.test(f) && (!(B.ctx || PRODUTO.perfil === 'acessorio') || ctxB) && !PRODUTO.familia.has(k)) itens.push({ tipo: 'brinde', chave: k, rotulo: `o brinde na tela: ${B.nome}` });
   // v104: o resto do que a fala cita e ALGUM take deste projeto mostra (a criança, o cachorro, a água, a sala, a renda…)
-  if (CONC.size) for (const id of conceitosDaFala(f)) if (CONC.has(id) && !(id === 'agua' && itens.some(i => i.tipo === 'agua')) && !((id === 'detalhe' || id === 'renda') && itens.some(i => i.tipo === 'parte')) && !(itens.some(i => i.tipo === 'brinde' && i.chave === id))) itens.push({ tipo: 'conceito', chave: id, rotulo: 'na tela: ' + conceitoPor[id].nome });
+  if (CONC.size) for (const id of falaConc(f)) if (CONC.has(id) && !(id === 'agua' && itens.some(i => i.tipo === 'agua')) && !((id === 'detalhe' || id === 'renda') && itens.some(i => i.tipo === 'parte')) && !(itens.some(i => i.tipo === 'brinde' && i.chave === id))) itens.push({ tipo: 'conceito', chave: id, rotulo: 'na tela: ' + concPor[id].nome });
   const close = itens.some(i => i.tipo === 'material' || i.tipo === 'parte' || i.tipo === 'brinde') || textura;
   const angulo = close ? 'close' : itens.some(i => (i.tipo === 'look' && CALCADOS.has(i.chave)) || i.tipo === 'tamanho') ? 'aberto' : itens.some(i => i.tipo === 'qtd') ? 'médio' : null;
   return { itens, close, textura, angulo };
@@ -740,10 +755,10 @@ const CONC_MODA = new Set(['praia', 'crianca', 'bicho', 'carro', 'moto', 'viagem
 let CONC = new Set();
 export function mostraConceito(shot, id) {
   if (!shot) return false; const c = shot.conc && shot.conc[id];
-  return !!(c && c.ok) || !!(shot.claude && descreveConceito(shot, id));
+  return !!(c && c.ok) || !!(shot.claude && descConc(shot, id));
 }
 export function setConceitos(shots) {
-  const L = (shots || []).filter(s => s && (s.conc || s.claude)), n = new Map(); CENA = cenaDoProduto(); CENA_TEM = !!CENA && L.filter(s => mostraCena(s)).length >= 2; for (const s of L) for (const c of CONCEITOS) if (mostraConceito(s, c.id) || (s.conc && s.conc[c.id] && s.conc[c.id].perto && !DE_VESTIR())) n.set(c.id, (n.get(c.id) || 0) + 1);
+  const L = (shots || []).filter(s => s && (s.conc || s.claude)), n = new Map(); CENA = cenaDoProduto(); CENA_TEM = !!CENA && L.filter(s => mostraCena(s)).length >= 2; for (const s of L) for (const c of DE_VESTIR() ? CONCEITOS : [...CONCEITOS, ...ASP]) if (mostraConceito(s, c.id) || (s.conc && s.conc[c.id] && s.conc[c.id].perto && !DE_VESTIR())) n.set(c.id, (n.get(c.id) || 0) + 1);
   const S = new Set(); for (const [id, k] of n) if (k <= Math.max(2, 0.6 * L.length) && (!DE_VESTIR() || CONC_MODA.has(id))) S.add(id);
   if ([...S].sort().join() !== [...CONC].sort().join()) { CONC = S; _exCache.clear(); _pedCache.clear(); }
 }
@@ -751,7 +766,7 @@ export const conceitosAtivos = () => [...CONC];
 const notaConceito = (shot, id) => { const c = shot.conc && shot.conc[id]; return mostraConceito(shot, id) ? 6 + (c && c.ok ? Math.min(2, 40 * Math.max(0, c.m - c.lim)) : 0) : c && c.perto ? 3.5 : c && c.quase ? 1 : -2; };
 // preferência leve, mesmo quando nenhum take passa do limite: o que mais se aproxima do que a fala diz (z dentro do projeto)
 function conceitoLeve(shot, slot) {
-  if (!shot.concZ || DE_VESTIR()) return 0; const ids = conceitosDaFala(falaVisual(slot)); let m = 0; for (const id of ids) if (!CONC.has(id) && shot.concZ[id] !== undefined) m = Math.max(m, Math.min(3, Math.max(-2, shot.concZ[id])));
+  if (!shot.concZ || DE_VESTIR()) return 0; const ids = falaConc(falaVisual(slot)); let m = 0; for (const id of ids) if (!CONC.has(id) && shot.concZ[id] !== undefined) m = Math.max(m, Math.min(3, Math.max(-2, shot.concZ[id])));
   return ids.length ? 1.3 * m : 0;
 }
 // v106: O PRODUTO EM CENA. Num anúncio de capa de sofá, a fala que não cita nada ("sabe o melhor?", "a Capa Mirela tem") ou só elogia
@@ -762,18 +777,18 @@ let CENA = '', CENA_TEM = false;
 export function cenaDoProduto() {
   if (DE_VESTIR()) return ''; const casa = PRODUTO.perfil === 'casa', nome = sa(PRODUTO.nome), t = sa(PRODUTO.texto || ''); let m = '', n = casa ? 0 : 1; // fora da casa, uma palavra solta ("no carro") não basta
   for (const id of casa ? CENAS_CASA : CENAS_OUTRO) {
-    const c = conceitoPor[id]; let k = (t.match(new RegExp(c.re.source, 'g')) || []).length + (c.re.test(nome) ? 3 : 0);
+    const c = concPor[id]; let k = (t.match(new RegExp(c.re.source, 'g')) || []).length + (c.re.test(nome) ? 3 : 0);
     if (id === 'almofada' && /\b(brinde|ganh\w*|presente|gratis)\b/.test(t)) k -= 3; if (k > n) { m = id; n = k; }
   }
   return m || (casa && /\bcapas?\b/.test(nome + ' ' + t) ? 'sofa' : '');
 }
-const outraCena = (shot, ids = []) => Object.keys(shot.conc || {}).some(id => id !== CENA && !ids.includes(id) && shot.conc[id].ok && FORA_DA_CENA.has(id) && !(conceitoPor[CENA].irmaos || []).includes(id));
-const mostraCena = shot => mostraConceito(shot, CENA) || ((conceitoPor[CENA].irmaos || []).includes('sala') && mostraConceito(shot, 'sala') && !outraCena(shot));
+const outraCena = (shot, ids = []) => Object.keys(shot.conc || {}).some(id => id !== CENA && !ids.includes(id) && shot.conc[id].ok && FORA_DA_CENA.has(id) && !(concPor[CENA].irmaos || []).includes(id));
+const mostraCena = shot => mostraConceito(shot, CENA) || ((concPor[CENA].irmaos || []).includes('sala') && mostraConceito(shot, 'sala') && !outraCena(shot));
 // o take é COM CERTEZA outra coisa, que esta fala não pediu: um prato de comida de perto não é "o tecido de perto"
-const naoEProduto = (shot, f) => !!CENA && CENA_TEM && !DE_VESTIR() && !mostraCena(shot) && outraCena(shot, conceitosDaFala(f)) && !exigencia(f).itens.some(i => i.tipo === 'brinde');
+const naoEProduto = (shot, f) => !!CENA && CENA_TEM && !DE_VESTIR() && !mostraCena(shot) && outraCena(shot, falaConc(f)) && !exigencia(f).itens.some(i => i.tipo === 'brinde');
 // + quando o take mostra o produto em cena; − quando mostra com certeza outra coisa que a fala não pediu (um cachorro, uma panela)
 function produtoEmCena(shot, slot) {
-  if (!CENA || !CENA_TEM || soBrinde(shot)) return 0; const f = falaVisual(slot), ex = exigencia(f), ids = conceitosDaFala(f);
+  if (!CENA || !CENA_TEM || soBrinde(shot)) return 0; const f = falaVisual(slot), ex = exigencia(f), ids = falaConc(f);
   if (ex.itens.some(i => i.tipo === 'brinde') || slot.brindeJanela) return 0;
   const pedidos = ids.filter(id => id !== CENA && id !== 'sala' && id !== 'antes' && id !== 'arrumar' && CONC.has(id)), c = shot.conc || {};
   if (pedidos.some(id => mostraConceito(shot, id) || (c[id] && c[id].perto && !outraCena(shot, ids)))) return 0;
@@ -920,7 +935,7 @@ function literalLocal(shot, P) {
   for (const it of ex.itens) if (it.tipo === 'termico') s += mostraDemo(shot, 'vapor') ? 6 : 0.5 * Math.max(zc(z.corpo_inteiro), zc(z.meio_corpo), 0) - 0.4 * Math.max(0, zc(z.close_tecido));
   for (const it of ex.itens) if (it.tipo === 'agua') s += mostraDemo(shot, 'agua') ? 6 : 0.6 * Math.max(0, zc(z.close_tecido));
   if (ex.itens.some(i => i.tipo === 'prova' && i.chave === 'estica') && mostraDemo(shot, 'escova')) s += 5;
-  for (const it of ex.itens) if (it.tipo === 'conceito') s += notaConceito(shot, it.chave);
+  for (const it of ex.itens) if (it.tipo === 'conceito') s += notaConceito(shot, it.chave) + (z[it.chave] !== undefined ? 0.8 * zc(z[it.chave]) : 0); // a parte do produto: o momento em que ela aparece
   // brinde: acima do limiar = mostra; perto do limiar (quase) ainda vale se nenhum outro take mostrar
   for (const it of ex.itens) if (it.tipo === 'brinde') s += mostraBrinde(shot, it.chave) ? 6 + Math.min(2, Math.max(0, zc(z['b_' + it.chave]))) : shot.brinde && shot.brinde[it.chave] ? 1.5 : -2;
   for (const it of ex.itens) if (it.tipo === 'prova') s += it.chave === 'impacto' ? 0 : it.chave === 'estica' ? 1.8 * zc(z.esticando) + 0.4 * zc(z.mao_no_tecido) - 0.6 * Math.max(0, zc(z.corpo_inteiro))
@@ -952,7 +967,10 @@ export function visNoInstante(shot, t) {
 export function entradaNoMomento(shot, wins, slot, x) {
   const D2 = duasLeituras(shot); if (D2) return entradaNoMomento(D2.r, wins, slot, x); // em que segundo do take o item aparece: a leitura rápida olha vários momentos
   const P = pedidoDe(falaVisual(slot));
-  if (!(P.q || P.partes.length || P.ex.itens.length || P.ex.textura) || wins.length < 2) return x;
+  if (!(P.q || P.partes.length || P.ex.itens.length || P.ex.textura) || wins.length < 2) { // sem item na fala: o pedaço em que o produto está mais claro
+    if (!emFoco() || wins.length < 2 || !shot.prodAll || produtoNoTrecho(shot, x, slot.dur) == null) return x;
+    let b = x, m = -9; for (const w of wins) { const n = 3 * produtoNoTrecho(shot, w, slot.dur) - 0.15 * Math.abs(w - x); if (n > m + 1e-9) { m = n; b = w; } } return b;
+  }
   if (!shot.mom || !shot.vis || shot.claude) {
     if (shot.kitT != null && P.q && multiPecas(shot)) { const alvo = shot.kitT - slot.dur / 2; return wins.reduce((a, b) => Math.abs(b - alvo) < Math.abs(a - alvo) ? b : a); }
     return x;
@@ -965,7 +983,11 @@ export function entradaNoMomento(shot, wins, slot, x) {
 // da nota (o take não ganha a fala por um momento que não vai para a tela).
 function ajusteDoTrecho(shot, slot, x) {
   // o take tem pedaço limpo, mas ele já foi usado: a janela que sobrou tem escrita e paga por isso
-  return (temEscrita(shot, x, x + slot.dur) && !soComEscrita(shot, slot.dur) ? -4.5 : 0) + ajusteDoItem(shot, slot, x);
+  return (temEscrita(shot, x, x + slot.dur) && !soComEscrita(shot, slot.dur) ? -4.5 : 0) + ajusteDoItem(shot, slot, x) + ajusteDoFoco(shot, slot, x);
+}
+function ajusteDoFoco(shot, slot, x) { // o pedaço que sobrou do take mostra menos o produto do que o take inteiro?
+  if (!emFoco() || slot.brindeJanela || !shot.prodAll) return 0; const t = produtoNoTrecho(shot, x, slot.dur); if (t == null) return 0;
+  return Math.max(-4, Math.min(1, pesoFoco(t, false) - pesoFoco(doVetor(shot.prodAll, shot.pertoAll), false)));
 }
 function ajusteDoItem(shot, slot, x) {
   const lt = literalNoTrecho(shot, slot, x); if (lt == null) return 0;
@@ -992,7 +1014,8 @@ function ajustarMomentos(plan, slots, byId, { margem = 0.25 } = {}) {
     const used = {}; plan.forEach((q, j) => { if (q && !q.faltou && j !== k) (used[q.videoId] = used[q.videoId] || []).push([q.in, q.out]); });
     const wins = freeWindows(shot, used, slot.dur, margem); if (!wins.length) continue;
     const x = entradaNoMomento(shot, wins.concat([p.in]), slot, p.in);
-    if (Math.abs(x - p.in) > 1e-3 && literalNoTrecho(shot, slot, x) > atual + 0.5) plan[k] = { ...p, in: x, out: +(x + slot.dur).toFixed(3) };
+    const foco = emFoco() && !exigencia(falaVisual(slot)).itens.length && (produtoNoTrecho(shot, x, slot.dur) ?? 0) > (produtoNoTrecho(shot, p.in, slot.dur) ?? 1) + 0.12;
+    if (Math.abs(x - p.in) > 1e-3 && (foco || literalNoTrecho(shot, slot, x) > atual + 0.5)) plan[k] = { ...p, in: x, out: +(x + slot.dur).toFixed(3) };
   }
 }
 // ---------- v94: o que a fala diz × o que a IA descreveu no take (qualquer produto) ----------
@@ -1041,6 +1064,45 @@ const KIT_OK = new Set(['kit', 'preco', 'urgencia', 'gancho', 'cta', 'cor']);
 // falas); só a leitura rápida 0,86 (90%); as duas, com 10% de descrição, 0,86 (87%), e com 50%, 0,84 (75%). Em roupa a descrição só
 // desempata. Fora de roupa a leitura rápida não foi treinada: meio a meio (não medido)
 export const PESO_IA = 0.1; const pesoIA = () => (DE_VESTIR() ? PESO_IA : 0.5);
+// v114: O PRODUTO EM DESTAQUE (fora de roupa e calçado). Numa carretilha, numa panela, num fone, a fala que cita o produto (ou
+// qualquer coisa dele) pede o PRODUTO na tela: de perto, nas mãos, em uso. A pessoa em volta sem o produto não serve. Quanto
+// o take mostra o produto sai da descrição (caixa do produto, qtd, o nome dele no texto) e da leitura rápida (close de parte)
+const IDX = Object.fromEntries(PRODUTOS.map((p, i) => [p.id, i])), GEN = PRODUTOS.length;
+export const emFoco = () => PRODUTO.perfil === 'outro' || PRODUTO.perfil === 'acessorio';
+let PELO_NOME = false, BOM_PERTO = 20; // o produto do anúncio foi reconhecido nos vídeos? senão vale "um produto na tela", qualquer que seja
+const claro = x => x >= 0 ? Math.min(1, 0.35 + 0.65 * x / 50) : Math.max(0, 0.35 + 0.5 * x / 50); // 0,35 = no limite; 1 = claro
+// d = de perto (+) ou com uma pessoa, de longe (−): o homem pescando no lago vale bem menos que a carretilha na mão
+const doVetor = (v, d) => { const g = 0.85 * claro(v[GEN]); if (!PELO_NOME) return g; const i = IDX[PRODUTO.vid], f = d ? Math.max(0.15, Math.min(1, 1 + (d[i] - BOM_PERTO) / 50)) : 1; return f * Math.max(claro(v[i]), 0.35 * g); };
+export function setFoco(shots) { const i = IDX[PRODUTO.vid]; PELO_NOME = i !== undefined && emFoco() && (shots || []).filter(s => s && s.prodAll && s.prodAll[i] > 0).length >= 2;
+  if (PELO_NOME) { const L = shots.filter(s => s && s.pertoAll && s.prodAll[i] > 0).map(s => s.pertoAll[i]).sort((a, b) => b - a); BOM_PERTO = L.length ? Math.max(-25, Math.min(20, L[Math.floor(L.length * 0.2)])) : 20; } }
+export function produtoVisivel(shot) { // 0 (não aparece) … 1 (em destaque), ou null quando nada diz
+  if (!shot || soBrinde(shot)) return 0; let v = null;
+  if (shot.claude || shot.ia) { // a descrição de uma IA (Ollama, Claude): a caixa do produto e o nome dele no texto
+    const q = shot.ia ? { ...shot, ...shot.ia } : shot; if (q.qtd === 0) v = 0;
+    if (Array.isArray(q.caixa) && q.caixa.length === 4) { const [a, b, c, d] = q.caixa, ar = Math.max(0, c - a) * Math.max(0, d - b); v = Math.max(v || 0, Math.min(1, ar / 0.3)); }
+    else if (q.caixa === null) v = Math.min(v ?? 0.1, 0.1);
+    const TT = termosTake({ ...q, claude: true }); if (TT.length && [...(PRODUTO.termos || [])].some(p => TT.some(b => casaT(p, b)))) v = Math.max(v || 0, 0.75);
+  }
+  if (shot.prodAll) { const l = doVetor(shot.prodAll, shot.pertoAll); v = v == null ? l : 0.35 * v + 0.65 * l; }
+  return v;
+}
+// o mesmo, no trecho [x, x+dur] do take: num take que começa na pessoa e termina no produto, vale o pedaço do produto
+export function produtoNoTrecho(shot, x, dur) {
+  const M = (shot.mom || []).filter(m => m.p); if (M.length < 2) return null;
+  const em = t => { if (t <= M[0].t) return doVetor(M[0].p, M[0].d); const u = M[M.length - 1]; if (t >= u.t) return doVetor(u.p, u.d); let i = 1; while (M[i].t < t) i++; const a = M[i - 1], b = M[i], f = (t - a.t) / ((b.t - a.t) || 1); return doVetor(a.p, a.d) * (1 - f) + doVetor(b.p, b.d) * f; };
+  return (em(x + dur * 0.2) + em(x + dur * 0.5) + em(x + dur * 0.8)) / 3;
+}
+export const citaProduto = f => { const p = produtoPor[PRODUTO.vid], x = sa(f); return !!(p && p.re.test(x)) || termosDe(PRODUTO.nome).some(w => x.includes(w)); };
+const pesoFoco = (pv, cita) => pv == null ? 0 : (pv >= 0.35 ? 1 + 3 * pv : -(3.5 - 7 * pv)) * (cita ? 1.5 : 1);
+function produtoEmDestaque(shot, slot) {
+  if (!emFoco() || slot.brindeJanela) return 0; const f = falaVisual(slot), ex = exigencia(f);
+  if (ex.itens.some(i => i.tipo === 'brinde')) return 0;
+  const ids = falaConc(f).filter(id => !id.startsWith('a_') && !['sala', 'detalhe', 'arrumar', 'antes'].includes(id) && CONC.has(id)), c = shot.conc || {};
+  const pv = produtoVisivel(shot), p = pesoFoco(pv, citaProduto(slot.fala || ''));
+  // a fala pediu outra coisa (o peixe, a criança, o carro) e o take mostra: vale por ela, e o produto só ajuda
+  if (p < 0 && (ids.some(id => mostraConceito(shot, id) || (c[id] && c[id].perto)) || (falaConc(f).includes('a_peixe') && c.a_peixe && c.a_peixe.perto))) return 0;
+  return p;
+}
 const _duas = new WeakMap();
 export function duasLeituras(shot) { // → { r: o take visto só pela leitura rápida, i: só pela descrição } ou null
   if (!shot || !shot.leitura || !shot.ia || !shot.vis) return null; let d = _duas.get(shot);
@@ -1193,7 +1255,7 @@ const TEXTO = new Set(['texto_na_tela', 'marca_dagua']);
 // escrita sempre ganha), e menos do que mostrar o item que a fala cita (se só ele mostra, entra, e a escrita é apagada)
 export function custoLetreiro(sh, D = 0) {
   const L = sh.letreiro; if (!L) return 2;
-  return L.tipo === 'nenhum' ? 0.4 : !soComEscrita(sh, D) ? 0.2 : 4.5 + Math.min(1.5, 8 * (L.area || 0));
+  return L.tipo === 'nenhum' ? 0.4 : !soComEscrita(sh, D) ? 0.2 : L.z ? 0.3 + 5 * Math.max(0, L.z - 1.14) : L.pequena ? 0.8 : L.z === 0 ? 7 : 4.5 + Math.min(1.5, 8 * (L.area || 0)); // v114: sai pelo corte limpo (quanto menos aproxima, melhor); só a que nenhum corte tira custa caro
 }
 export function scoreParts(shot, slot, ctx) {
   const w = needWeights(slot, ctx.isFirst, ctx.isLast); const tags0 = shot.tags || [];
@@ -1213,7 +1275,7 @@ export function scoreParts(shot, slot, ctx) {
   if (slot.continua && slot.brindeExtra && mostraBrinde(shot, slot.brindeExtra)) fala += 3;   // o resto da fala do brinde: outro take dele é bem-vindo
   else if (soBrinde(shot) && !exigencia(falaVisual(slot)).itens.some(i => i.tipo === 'brinde')) fala -= 6;
   for (const t of tags) fala += w[t] || 0;
-  fala += conceitoLeve(shot, slot) + produtoEmCena(shot, slot);
+  fala += conceitoLeve(shot, slot) + produtoEmCena(shot, slot) + produtoEmDestaque(shot, slot);
   const nota = shot.nota ?? (shot.sharp > 14 ? 3.5 : 3);
   let visual = 0.7 * (nota - 3);
   // escrita na tela (legenda chinesa, letreiro): pesa quando nenhum pedaço limpo do take cabe nesta fala; sem o detector
@@ -1225,7 +1287,7 @@ export function scoreParts(shot, slot, ctx) {
   if (ctx.isFirst) {
     // abertura limpa: escrita na tela pesa mais aqui
     visual += (nota - 3) * 1.2; if ((shot.problemas || []).filter(p => !(TEXTO.has(p) && shot.letreiro)).length) visual -= 3;
-    if (soComEscrita(shot, slot.dur)) visual -= 3;
+    if (soComEscrita(shot, slot.dur) && !(shot.letreiro && (shot.letreiro.pequena || (shot.letreiro.z && shot.letreiro.z <= 1.4)))) visual -= 3;
     // nenhum dos 22 criativos abre com detalhe de perto: a abertura é a peça inteira (vestida ou na mão)
     if ((tags.includes('close_tecido') || tags.includes('detalhe')) && !tags.includes('corpo_inteiro') && !tags.includes('meio_corpo') && !tags.includes('kit_varias')) visual -= 2.5;
   }
@@ -1673,7 +1735,7 @@ export function planDeterministic(slots, videos, { locked = {}, margem = 0.25, e
   // grupo do brinde à parte: só entra nos trechos do brinde; os trechos do produto só veem os takes do produto
   const shotsBr = BRINDE.tem ? todos.filter(sh => ehBrinde(sh) && (!BRINDE.usar || BRINDE.usar.has(sh.id))) : []; // brinde desligado: os vídeos dele não entram
   const shots = todos.filter(sh => !ehBrinde(sh));
-  setVocab(shots); setConceitos(shots); // v94: o que os takes deste projeto mostram (pela descrição da IA)
+  setVocab(shots); setConceitos(shots); setFoco(shots); // v94: o que os takes deste projeto mostram (pela descrição da IA)
   const durTot = slots.length ? slots[slots.length - 1].t1 : 0;
   // v93: o trecho que cita um brinde da lista pelo nome sabe qual é (o take vem do vídeo DELE). Sem o tempo de cada
   // palavra (legenda editada à mão), a frase que cita dois brindes é dividida pela posição de cada nome no texto
