@@ -16,10 +16,10 @@ import { lerMusicas, publicoDoCaminho, nomeLimpo, chaveMusica } from './musicas.
 import { montarPassos } from './passos.js?v=103';
 import { brindesDaFala } from './brindes.js?v=99';
 import { acharBrindes, soltarDetector } from './detector.js?v=105';
-import { setProduto, produtoDaFala, PRODUTO, DE_VESTIR, exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, chaveDoNome, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=104';
-import { analisarNoNavegador, pecaDaFala, soltarVisao } from './visao.js?v=105';
+import { setProduto, produtoDaFala, PRODUTO, DE_VESTIR, exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, chaveDoNome, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=106';
+import { analisarNoNavegador, pecaDaFala, soltarVisao } from './visao.js?v=106';
 import { analisarComQwen, responderNavegador, temWebGPU, soltarQwen } from './qwen.js?v=105';
-import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=105';
+import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=106';
 import * as el from './eleven.js?v=86';
 import * as gem from './gemini.js?v=86';
 import * as vox from './voxcpm.js?v=103';
@@ -1650,6 +1650,15 @@ function takesEmDisputa() {
   const vistos = new Set(f.keys()); for (const s of T.filter(bom).sort((a, b) => (b.motion || 0) * 60 + (b.sharp || 0) - (a.motion || 0) * 60 - (a.sharp || 0))) { if (f.size >= DISPUTA) break; if (f.has(s.id) || (s.parecidos || []).some(id => vistos.has(id))) continue; vistos.add(s.id); add(s.id, 0.1); }
   return new Set([...f].sort((a, b) => b[1] - a[1]).slice(0, DISPUTA).map(x => x[0]));
 }
+// v106: a leitura rápida e a descrição do Ollama viram uma coisa só. Etiquetas: valem as da leitura rápida (acertam mais) e, da descrição, só as
+// de gesto em que o Qwen quase não se engana. A contagem de peças, as cores e os objetos são os da descrição
+const GESTOS_IA = new Set(['esticando', 'amassando', 'cintura_cos', 'andando', 'movimento', 'dobrado_pilha', 'cabide', 'externo', 'forro']);
+function somarLeituras(s, rapida, r) {
+  s.leitura = rapida; s.ia = { tags: r.tags || [], partes: r.partes || [], qtd: r.qtd, desc: r.desc, genero: r.genero };
+  s.tags = DE_VESTIR() ? [...new Set([...rapida.tags, ...(r.tags || []).filter(t => GESTOS_IA.has(t))])] : [...(r.tags || rapida.tags)]; // fora de roupa, as etiquetas são as da descrição s.partes = rapida.partes.length ? rapida.partes : r.partes || [];
+  if ((r.qtd || 0) >= 2 && !s.tags.some(t => t === 'kit_varias' || t === 'segurando_peca' || t === 'dobrado_pilha')) s.tags.push('kit_varias'); // o Qwen conta bem as peças
+  s.genero = !rapida.genero || rapida.genero === 'nenhum' ? r.genero : rapida.genero;
+}
 async function tagNow({ novo = false } = {}) { // novo = analisa tudo de novo, sem usar a memória dos takes
   $('btnTag').disabled = true; prog('pVid', 0.05); stepState('s3', 'work');
   try {
@@ -1666,7 +1675,8 @@ async function tagNow({ novo = false } = {}) { // novo = analisa tudo de novo, s
     let n = 0;
     for (const v of S.videos) for (const s of v.shots) {
       if (v.pool === 'brinde') continue;
-      const r = res[s.id]; delete s.semDesc; if (!r) continue; n++; Object.assign(s, r); s.claude = true; delete s.local;
+      const r = res[s.id]; delete s.semDesc; if (!r) continue; n++; const rapida = modoIA() === 'local' && s.vis ? s.leitura || { tags: s.tags || [], partes: s.partes || [], qtd: s.qtd, desc: s.desc, genero: s.genero } : null;
+      Object.assign(s, r); s.claude = true; delete s.local; if (rapida) somarLeituras(s, rapida, r); else { delete s.leitura; delete s.ia; }
     }
     // o que ficou sem descrição (mesmo depois de pedir de novo) só entra se não houver outra opção
     if (n) for (const v of S.videos) if (v.pool !== 'brinde') for (const s of v.shots) if (!res[s.id] && !s.vis) s.semDesc = true;
@@ -2041,8 +2051,9 @@ function mostraOItem(k) {
   if (!sv.s.claude && !sv.s.vis) return false;
   // com a análise por momentos, conta o TRECHO que entrou no vídeo (não o melhor momento do take inteiro)
   const noTrecho = literalNoTrecho(sv.s, sl, p.in);
-  return (noTrecho == null ? literalScore(sv.s, sl) : noTrecho) >= (sv.s.claude ? 3 : 1.5);
+  return (noTrecho == null ? literalScore(sv.s, sl) : noTrecho) >= limiteItem(sv.s);
 }
+const limiteItem = s => (s.ia && s.leitura && s.vis ? 2.5 : s.claude ? 3 : 1.5); // v106: com as duas leituras somadas a nota é a média das duas
 const semAnaliseVisual = () => S.videos.length > 0 && !S.videos.some(v => v.shots.some(x => x.vis || x.claude));
 function resumoItens(porClaude) {
   const ks = S.slots.map((x, k) => [x, k]).filter(([x]) => exigencia(falaVisual(x)).itens.length && !(x.rajada && x.rajada.i > 0));
@@ -2059,8 +2070,8 @@ function resumoItens(porClaude) {
     return `${ks.length} trechos citam um item (material, detalhe, quantidade, prova, brinde); em ${okN} o take escolhido mostra isso pela análise do navegador${resto ? ` e ${resto} ${resto === 1 ? 'ficou' : 'ficaram'} com o take mais próximo (veja em "Para revisar")` : ''}.${raj}${brTxt} A análise no navegador é uma estimativa: com o Claude, a descrição de cada take fica mais exata.`;
   }
   const todos = S.videos.flatMap(v => v.shots.map(s => ({ ...s, videoId: v.id }))).filter(sh => !(sh.problemas || []).includes('pessoa_oposta'));
-  const ruins = ks.filter(([x, k]) => { if (x.rajada) return false; const p = S.plan[k], sv = p && !p.faltou ? shotById(p.shotId) : null; return !sv || literalScore(sv.s, x) < 3; });
-  const semImagem = ruins.filter(([x]) => !todos.some(sh => literalScore(sh, x) >= 3));
+  const ruins = ks.filter(([x, k]) => { if (x.rajada) return false; const p = S.plan[k], sv = p && !p.faltou ? shotById(p.shotId) : null; return !sv || literalScore(sv.s, x) < limiteItem(sv.s); });
+  const semImagem = ruins.filter(([x]) => !todos.some(sh => literalScore(sh, x) >= limiteItem(sh)));
   const nome = ([x]) => '“' + String(x.fala || '').replace(/[.,!?;:…]+$/, '').trim() + '”';
   let t = `${ks.length} trechos citam um item (material, detalhe, quantidade, prova, brinde); ${ks.length - ruins.length} mostram exatamente o que a fala diz.${raj}${brTxt}`;
   if (semImagem.length) t += ` ${semImagem.length} sem nenhuma imagem disso nos vídeos (${semImagem.slice(0, 4).map(nome).join(', ')}${semImagem.length > 4 ? '…' : ''}): entrou o take mais próximo.`;

@@ -8,7 +8,7 @@ export const CONCEITOS = [
   ['sofa', 'o sofá', 'sofas?|estofad\\w*|poltronas?', ['a photo of a sofa in a living room', 'a couch covered with a sofa cover', 'an armchair'], 'almofada sala descanso'],
   ['almofada', 'as almofadas', 'almofad\\w*|travesseiros?', ['throw pillows on a sofa', 'a decorative cushion', 'a pillow'], 'sofa cama sala'],
   ['cama', 'a cama', 'camas?|lenco(l|is)|edredo(m|ns)|cobertor\\w*|colchas?|colchao|quarto', ['a photo of a bed in a bedroom', 'a bed with sheets and a blanket'], 'almofada dormindo sala'],
-  ['sala', 'a casa', 'salas?|casa|decora\\w*|ambientes?|moveis', ['the inside of a cozy home', 'a decorated living room'], 'sofa almofada cama mesa cortina tapete cozinha familia descanso'],
+  ['sala', 'a casa', 'salas?|casa|decora\\w*|ambientes?|moveis|cantinhos?|lar', ['the inside of a cozy home', 'a decorated living room'], 'sofa almofada cama mesa cortina tapete cozinha familia descanso'],
   ['cortina', 'a cortina', 'cortinas?|persianas?|janelas?', ['curtains hanging on a window', 'a window with blinds'], 'sala cama'],
   ['tapete', 'o tapete', 'tapetes?|carpetes?|chao|piso', ['a rug on the floor', 'a carpet in a room'], 'sala limpeza'],
   ['mesa', 'a mesa', 'mesas?|cadeiras?|jantar', ['a dining table with chairs', 'a tablecloth on a table'], 'sala comida cozinha'],
@@ -19,7 +19,7 @@ export const CONCEITOS = [
   ['bebida', 'a bebida', 'cafe(zinho)?|sucos?|cervejas?|bebidas?|vinhos?', ['a cup of coffee', 'a drink in a glass', 'pouring a drink'], 'comida mesa agua'],
   ['limpeza', 'a limpeza', 'limp\\w*|sujeiras?|suj[oa]s?|manch\\w*|poeira|gordura|encardid\\w*', ['a hand cleaning a surface with a cloth', 'a dirty stain on a surface', 'a person cleaning the floor'], 'agua banheiro cozinha tapete lavar'],
   ['agua', 'água no produto', 'agua|molh\\w*|derram\\w*|liquidos?|impermeave\\w*|respingos?', ['water being poured on fabric', 'liquid spilled on a surface', 'water drops on a surface'], 'limpeza banheiro praia chuva lavar bebida'],
-  ['lavar', 'a lavagem', 'lav(a|ar|ou|agem|avel|aveis)|maquina de lavar|sec(a|ar|agem) (rapid|rapidinho)\\w*', ['a washing machine', 'clothes hanging to dry', 'washing by hand in water'], 'agua limpeza'],
+  ['lavar', 'a lavagem', 'lav(a|ar|ou|agem|avel|aveis)|maquina de lavar|sec(a|ar|agem) (rapid|rapidinho)\\w*|encolh\\w*|manutencao|(cuidar|cuidado) (d|com )?(ela|ele|a capa)\\b', ['a washing machine', 'clothes hanging to dry', 'washing by hand in water'], 'agua limpeza'],
   ['renda', 'a renda e o babado', 'rend(a|as|ad[oa]s?)|bordad\\w*|babados?|preguead\\w*|franjas?|barrados?', ['a close-up of lace trim', 'ruffled fabric edge with lace', 'embroidered fabric'], 'floral detalhe'],
   ['floral', 'a estampa', 'flora(l|is)|flor(es)?|florid\\w*|estamp\\w*', ['fabric with a floral print', 'a patterned fabric with flowers'], 'renda planta'],
   ['base', 'a base antiderrapante', 'antiderrapante\\w*|nao (escorrega|sai do lugar|desliza)\\w*|parte de baixo', ['the underside of a fabric with anti-slip rubber dots', 'a non-slip rubber sole or base'], 'detalhe tapete'],
@@ -47,6 +47,9 @@ export const CONCEITOS = [
   ['planta', 'as plantas', 'plantas?|jardi(m|ns)|horta|vasos? de planta', ['potted plants', 'a garden'], 'floral'],
   ['transparente', 'o teste de transparência', 'transparen\\w*|opac[oa]s?|marca a (calcinha|pele)', ['a hand inside thin fabric showing that it is not see-through', 'sheer see-through fabric'], 'detalhe'],
   ['detalhe', 'o detalhe de perto', 'acabament\\w*|detalhes?|costuras?|reforcad\\w*|capricho', ['an extreme close-up of stitching', 'a macro close-up of small product details'], 'renda floral base transparente'],
+  // v106: o gesto de arrumar/colocar o produto no lugar e o "antes" (velho, sem graça, rasgado). Só preferência: nunca passam por certeza sozinhos
+  ['arrumar', 'alguém arrumando o produto', 'ajeit\\w*|arrum(a|ar|e|ando|ad[oa]|adinh[oa])s?|encaix\\w*|coloc(a|ar|ou|ando)|no lugar|firmes?|pratic(o|a|idade)', ['a person putting a cover on a sofa', 'hands adjusting a fabric cover on furniture', 'a person tidying up a living room'], 'sofa almofada sala cama base limpeza detalhe tapete'],
+  ['antes', 'o antes (velho, sem graça)', 'velh[oa]s?|fei[oa]s?|sem graca|simples|rasgad[oa]s?|gast[oa]s?|desgastad[oa]s?|desbotad[oa]s?|sinais|cansad[oa]s?|vergonha|estragad[oa]s?|antig[oa]s?', ['an old worn out couch', 'a sofa with stains and torn fabric', 'a plain old sofa without a cover'], 'sofa almofada sala limpeza descanso'],
 ].map(([id, nome, palavras, frases, irmaos]) => ({ id, nome, re: new RegExp(`\\b(${palavras})\\b`), frases, irmaos: irmaos.split(' ').filter(Boolean) }));
 export const NEGATIVAS = ['a photo of a person', 'a photo of a person standing outdoors', 'a close-up photo of clothing', 'a person wearing pants', 'a person wearing shorts', 'hands holding a garment', 'a plain background', 'a photo of an object', 'a street', 'a blurry photo'];
 export const conceitoPor = Object.fromEntries(CONCEITOS.map(c => [c.id, c]));

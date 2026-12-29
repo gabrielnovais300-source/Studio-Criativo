@@ -6,8 +6,8 @@
 // contínua para dar a cada fala o take que mais mostra o que ela cita.
 import { quadroNitido, quadroPronto, soltarQuadros } from './video.js?v=105';
 
-import { PRODUTO } from './planner.js?v=104';
-import { CONCEITOS, conceitoPor } from './conceitos.js?v=104';
+import { PRODUTO } from './planner.js?v=106';
+import { CONCEITOS, conceitoPor } from './conceitos.js?v=106';
 import { pesado, registrarModelo, modoLeve, dormir } from './vez.js?v=105';
 import { lembrarLeitura, guardarLeitura } from './memoria.js?v=105';
 
@@ -284,7 +284,7 @@ export async function analisarNoNavegador(videos, { publico = 'M', peca = 'short
     const T = vetores(CO), NEG = CO.neg.map(j => T[j]), ids = CONCEITOS.map(c => c.id).filter(id => CO.itens[id]), POS = Object.fromEntries(ids.map(id => [id, CO.itens[id].idx.map(j => T[j])])), IR = Object.fromEntries(ids.map(id => [id, new Set(CO.itens[id].irmaos)]));
     ok.forEach(i => {
       const vs = emb[i].q.flatMap(e => [e.full, e.mid]).filter(Boolean), n = vs.map(v => Math.max(...NEG.map(t => dot(v, t)))), p = vs.map(v => Object.fromEntries(ids.map(id => [id, Math.max(...POS[id].map(t => dot(v, t)))]))), c = {}, bruto = {};
-      for (const id of ids) { let m = -9; bruto[id] = Math.max(...p.map(x => x[id])); vs.forEach((v, k) => { let o = n[k]; for (const j of ids) if (j !== id && !IR[id].has(j) && p[k][j] > o) o = p[k][j]; m = Math.max(m, p[k][id] - o); }); const lim = CO.itens[id].lim; if (m >= lim - 0.01) c[id] = { m: +m.toFixed(4), lim, ok: m >= lim, quase: m < lim }; }
+      for (const id of ids) { let m = -9; bruto[id] = Math.max(...p.map(x => x[id])); vs.forEach((v, k) => { let o = n[k]; for (const j of ids) if (j !== id && !IR[id].has(j) && !CO.itens[j].solto && p[k][j] > o) o = p[k][j]; m = Math.max(m, p[k][id] - o); }); const lim = CO.itens[id].lim; if (m >= lim - 0.01) c[id] = { m: +m.toFixed(4), lim, ok: m >= lim, quase: m < lim }; }
       CON[i] = c; CZ[i] = bruto;
     });
     for (const id of ids) { const [m, d] = est(ok.map(i => CZ[i][id])); ok.forEach(i => { CZ[i][id] = +((CZ[i][id] - m) / d).toFixed(2); }); }
@@ -331,7 +331,7 @@ export async function analisarNoNavegador(videos, { publico = 'M', peca = 'short
     if (Object.keys(dm).length) s.demo = dm; else delete s.demo;
     if (Object.keys(dm).length) s.desc = s.desc.replace(' (análise no navegador)', `, ${Object.keys(dm).map(k => ({ vapor: 'vapor/fumaça no tecido', agua: 'água no tecido', escova: 'escova no tecido' })[k]).join(', ')} (análise no navegador)`);
     if (bOk.length && semPeca) s.soBrinde = true; else delete s.soBrinde;
-    delete s.semDesc; delete s.claude; n++;
+    delete s.semDesc; delete s.claude; delete s.leitura; delete s.ia; n++;
   });
   marcarIguais(videos);
   const comMom = lista.filter(({ s }) => s.mom);
