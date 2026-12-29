@@ -62,11 +62,13 @@ body.simples main>section.panel.passos{background:none!important;border:0!import
 .ps-br-tx input:focus{background:var(--px-s2)!important}
 .ps-br-tx small{color:var(--px-mute);font-size:var(--fs-13);line-height:1.35}
 .ps-br li.ok small{color:var(--px-ok)}
+.ps-br li.falta{border-color:var(--px-warn)}.ps-br li.falta small{color:var(--px-warn)}
 .ps-br .btn input,.ps-todos input{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 .ps-br .btn{position:relative;white-space:nowrap}
 .ps-br .btn:focus-within,.ps-todos:focus-within{outline:2px solid var(--px-acc);outline-offset:2px}
 .ps-x{background:none;border:0;color:var(--px-dim);font-size:20px;line-height:1;width:32px;height:44px;cursor:pointer;margin-left:-8px}
 .ps-x:hover{color:var(--px-ink)}
+.ps-x[hidden]{display:none}
 .ps-todos{display:block;border:1.5px dashed var(--px-line2);border-radius:var(--rd-lg);padding:16px 18px;margin-top:4px;cursor:pointer;position:relative}
 .ps-todos:hover{border-color:var(--px-acc)}
 .ps-todos.has{border-style:solid;border-color:var(--px-ok)}
@@ -115,3 +117,24 @@ body.simples main>section.panel.passos{background:none!important;border:0!import
   .ps-pe .btn.big{flex:1;min-width:0}
   .passos .drop{min-height:180px!important}
 }
+
+/* v111 · a mesma lista de brindes no modo completo (dentro do cartão "Este produto tem brinde?") */
+#brindeSim{margin-top:var(--sp-3)}
+#brindeSim .ps-br{margin-top:var(--sp-3)}
+#brindeSim .ps-br li,#brindeSim .ps-todos{background:var(--px-s2)}
+#brindeSim .ps-br-im{background:var(--px-s3)}
+#brindeSim .ps-br li.over,#brindeSim .ps-todos.over{background:var(--px-acc-soft)}
+#brindeSim .ps-todos{margin-bottom:var(--sp-3)}
+.brinde-st:not([data-lendo]) .prog,.brinde-st[data-lendo] .status,.brinde-st .status:empty{display:none}
+.brinde-op{border-top:1px solid var(--px-line);margin-top:var(--sp-3)}
+.brinde-op>summary{min-height:44px;color:var(--px-mute);font:600 var(--fs-14)/1.4 var(--px-ff)}
+.brinde-op>summary:hover{color:var(--px-ink)}
+.brinde-op>summary::after{content:"";flex:none;width:7px;height:7px;margin:-3px 0 0 10px;border:solid currentColor;border-width:0 1.8px 1.8px 0;transform:rotate(45deg)}
+.brinde-op[open]>summary::after{margin-top:3px;transform:rotate(225deg)}
+.brinde-op-c{display:grid;gap:var(--sp-4);padding:var(--sp-2) 0 var(--sp-1)}
+.brinde-op-c b{font:600 var(--fs-14)/1.4 var(--px-ff)}
+.brinde-onde{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
+.brinde-frase input{padding-left:14px!important}
+.brinde-grupo{border:0;margin:var(--sp-2) 0 0;padding:0;min-width:0}
+.brinde-grupo legend{padding:0;color:var(--px-mute);font:500 var(--fs-13)/1.4 var(--px-ff)}
+.brinde-takes label:focus-within img{outline:2px solid var(--px-acc);outline-offset:2px}
