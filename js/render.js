@@ -4,10 +4,10 @@
 import { Muxer, ArrayBufferTarget } from '../vendor/mp4-muxer.mjs';
 import { openVideo, seek } from './video.js?v=101';
 import { fonteRapida, abrirTake, semRapido } from './leitor.js?v=97';
-import { matchTokens } from './text.js?v=95';
+import { matchTokens } from './text.js?v=103';
 import { escritaNoTrecho, limparTrecho, remendosDoTake } from './apagador.js?v=101';
 import { colarRemendos } from './remendo.js?v=101';
-import { drawCaptionMov, stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov, MOV_POS } from './mov.js?v=95';
+import { drawCaptionMov, stickerDrawersMov, stickerTimelineMov, movHides, entradaMov, saidaMov, MOV_POS } from './mov.js?v=103';
 import { CORES, paletaDe, legendaNova, ehLegendaNova, legendaPorPalavra, selosNovos, movimentoDoSelo, FONTES_NOVAS, precoNum, partesDoPreco } from './presets.js?v=86';
 
 export const W = 1080, H = 1920;

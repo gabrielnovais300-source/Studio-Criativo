@@ -99,13 +99,14 @@ export function criarHistorico({ tirar, aplicar, limite = 80, onMudar = () => {}
 }
 
 // janela de confirmação com a consequência explícita (no lugar do confirm(), que o app não pode usar)
-export function confirmar({ titulo, texto, ok = 'Continuar', perigo = false }) {
+// nao = outro caminho (não só cancelar): aí Esc devolve null e o botão devolve false
+export function confirmar({ titulo, texto, ok = 'Continuar', perigo = false, nao = '' }) {
   const d = $('dlgConfirm'); $('cfTitle').textContent = titulo; $('cfText').textContent = texto;
-  const bOk = $('cfOk'), bNo = $('cfCancel'); bOk.textContent = ok; bOk.className = 'btn ' + (perigo ? 'danger' : 'pri');
+  const bOk = $('cfOk'), bNo = $('cfCancel'); bOk.textContent = ok; bOk.className = 'btn ' + (perigo ? 'danger' : 'pri'); bNo.textContent = nao || 'Cancelar';
   return new Promise(res => {
     const fim = (v) => { bOk.onclick = bNo.onclick = null; d.oncancel = null; if (d.open) d.close(); res(v); };
-    bOk.onclick = () => fim(true); bNo.onclick = () => fim(false); d.oncancel = (e) => { e.preventDefault(); fim(false); };
-    d.showModal(); bNo.focus();
+    bOk.onclick = () => fim(true); bNo.onclick = () => fim(false); d.oncancel = (e) => { e.preventDefault(); fim(nao ? null : false); };
+    d.showModal(); (nao ? bOk : bNo).focus();
   });
 }
 

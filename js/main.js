@@ -1,34 +1,36 @@
 // Estúdio de Criativos — 6 etapas: narração → legenda → vídeos e takes → seleção → sincronia → exportar.
-import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=95';
-import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=95';
-import { buildNarration, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=99';
-import { Montagem, ligarFora } from './podcast-ui.js?v=99';
-import * as PM from './podcast.js?v=99';
-import { toMono, resample } from './audio.js?v=99';
-import * as asr from './asr.js?v=99';
-import * as ui from './ui.js?v=86';
+import { splitBlocks, categoriasDaFala, CATEGORIAS, stripAccents, detectOffer, consertarTermos } from './text.js?v=103';
+import { alignBlocks, calibrateCapcut, toSrt, parseSrt, validateCoverage, fmtSrtTime, similarity } from './align.js?v=103';
+import { buildNarration, colarAbertura, peaks, speechRegions, encodeWav, decodeFile, timeStretch } from './audio.js?v=103';
+import { ritmoDeReferencia, RITMO } from './ritmo.js?v=103';
+import { Montagem, ligarFora } from './podcast-ui.js?v=103';
+import * as PM from './podcast.js?v=103';
+import { toMono, resample } from './audio.js?v=103';
+import * as asr from './asr.js?v=103';
+import * as ui from './ui.js?v=103';
 import { analyzeVideo, procurarEscrita, thumbAt, marcarParecidos, MOTIVOS } from './video.js?v=101';
 import { marcarTextos, tratarTexto, mudouTratarTexto, provarTextos } from './textos.js?v=101';
 import { provar, ouvirApagador } from './apagador.js?v=101';
 import { lerMusicas, publicoDoCaminho, nomeLimpo, chaveMusica } from './musicas.js?v=100';
-import { montarPassos } from './passos.js?v=99';
+import { montarPassos } from './passos.js?v=103';
 import { brindesDaFala } from './brindes.js?v=99';
 import { acharBrindes, soltarDetector } from './detector.js?v=101';
-import { setProduto, produtoDaFala, PRODUTO, exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, chaveDoNome, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=101';
+import { setProduto, produtoDaFala, PRODUTO, exigencia, falaVisual, anguloDoTake, segmentSlots, ritmoDaPeca, evitarTrechos, planDeterministic, validatePlan, BRINDE, setBrinde, ehBrinde, falaDoBrinde, chaveDoNome, setVelocidade, scoreShot, freeWindows, enrichPlan, nivelConfianca, literalScore, literalNoTrecho, pedidoDe, mostraBrinde, BRINDES, PESO_NOTA, RITMOS, TAGS, PROBLEMAS, PARTES } from './planner.js?v=103';
 import { analisarNoNavegador, pecaDaFala, soltarVisao } from './visao.js?v=101';
 import { analisarComQwen, responderNavegador, temWebGPU, soltarQwen } from './qwen.js?v=101';
-import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=101';
+import { getSample, resetSample, imageLimits, tagShots, planWithClaude, acceptClaudePlan, escolherVendo, errorText, legendaComClaude } from './ai.js?v=103';
 import * as el from './eleven.js?v=86';
 import * as gem from './gemini.js?v=86';
-import * as vox from './voxcpm.js?v=99';
+import * as vox from './voxcpm.js?v=103';
 import { promptRoteiros, lerRoteiros } from './roteiros.js?v=86';
-import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=101';
+import { separarRoteiros, lerArquivoDeRoteiro, ARQ_ROT, COMO } from './separar.js?v=103';
+import { renderVideo, stickerTimeline, framingFor, amostraPainel, W as RW, H as RH } from './render.js?v=103';
 import * as PR from './presets.js?v=86';
-import { valorPorMenos } from './mov.js?v=95';
-import { Preview } from './preview.js?v=101';
-import { renderTimeline, setPlayhead } from './timeline.js?v=101';
+import { valorPorMenos } from './mov.js?v=103';
+import { Preview } from './preview.js?v=103';
+import { renderTimeline, setPlayhead } from './timeline.js?v=103';
 import { makeZip, emPartes } from './zip.js?v=86';
-import { montarProjeto } from './ponte.js?v=101';
+import { montarProjeto } from './ponte.js?v=103';
 import * as VM from './variacoes.js?v=93';
 
 const $ = (id) => document.getElementById(id);
@@ -199,7 +201,7 @@ const FIELDS = ['produto', 'roteiro', 'rtBrief', 'gTag', 'maxChars', 'advMs', 'p
 const manual = new Set(); // ajustes que a pessoa fez à mão (não sobrescrevo)
 function save() {
   try {
-    const o = { migr10: true, migr31: true, migr36: true, migr40: true, migr57: true, migr70: true, migr73: true, migr75: true, migr88: true, migr91: true, migr101: true, fadeTakes: $('fadeTakes').checked, tirarLeg: segVal('tirarLeg'), tratarVoz: $('tratarVoz').checked, brinde: S.brinde ? { tem: S.brinde.tem, nome: S.brinde.itens.map(i => i.nome).filter(Boolean).join(' e ') || S.brinde.nome, itens: S.brinde.itens.map(i => ({ id: i.id, nome: i.nome })), modo: S.brinde.modo, frase: S.brinde.frase || '' } : null, tirarPausas: $('tirarPausas').checked, usarQwen: $('usarQwen').checked, pedacos: $('pedacos').checked, roteiros: S.roteiros || [], rotExtras: S.rotExtras || [], rotVozes: S.rotVozes || [], gSexo: S.gSexo || 'F', legModo: S.legModo, blocosColados: S.legModo === 'colar' ? $('blocos').value : '', publico: S.publico, publicoManual: !!S.publicoManual, versao: S.versao, legenda: segVal('legenda'), paleta: segVal('paleta'), quemAnalisa: segVal('quemAnalisa'), enquadrar: segVal('enquadrar'), cortarSil: $('cortarSil').checked, modeloAsr: $('modeloAsr').value, motorVoz: S.motorVoz || 'gemini', gVoz: $('gVoz') ? $('gVoz').value : '', gModelo: $('gModelo') ? $('gModelo').value : '', gEstilo: $('gEstilo') ? $('gEstilo').value : '', compactar: $('compactar').checked, cta: $('cta').checked, descOn: $('descOn').checked, moldura: $('moldura').checked, selosMov: $('selosMov').checked, autoTag: $('autoTag').checked, voz: $('voz').value, tab: narrTab, manual: [...manual], lastGen: S.lastGen };
+    const o = { migr10: true, migr31: true, migr36: true, migr40: true, migr57: true, migr70: true, migr73: true, migr75: true, migr88: true, migr91: true, migr101: true, migr102: true, ritmoFala: segVal('ritmoFala'), fadeTakes: $('fadeTakes').checked, tirarLeg: segVal('tirarLeg'), tratarVoz: $('tratarVoz').checked, brinde: S.brinde ? { tem: S.brinde.tem, nome: S.brinde.itens.map(i => i.nome).filter(Boolean).join(' e ') || S.brinde.nome, itens: S.brinde.itens.map(i => ({ id: i.id, nome: i.nome })), modo: S.brinde.modo, frase: S.brinde.frase || '' } : null, tirarPausas: $('tirarPausas').checked, usarQwen: $('usarQwen').checked, pedacos: $('pedacos').checked, roteiros: S.roteiros || [], rotExtras: S.rotExtras || [], rotVozes: S.rotVozes || [], gSexo: S.gSexo || 'F', legModo: S.legModo, blocosColados: S.legModo === 'colar' ? $('blocos').value : '', publico: S.publico, publicoManual: !!S.publicoManual, versao: S.versao, legenda: segVal('legenda'), paleta: segVal('paleta'), quemAnalisa: segVal('quemAnalisa'), enquadrar: segVal('enquadrar'), cortarSil: $('cortarSil').checked, modeloAsr: $('modeloAsr').value, motorVoz: S.motorVoz || 'gemini', gVoz: $('gVoz') ? $('gVoz').value : '', gModelo: $('gModelo') ? $('gModelo').value : '', gEstilo: $('gEstilo') ? $('gEstilo').value : '', compactar: $('compactar').checked, cta: $('cta').checked, descOn: $('descOn').checked, moldura: $('moldura').checked, selosMov: $('selosMov').checked, autoTag: $('autoTag').checked, voz: $('voz').value, tab: narrTab, manual: [...manual], lastGen: S.lastGen };
     for (const f of FIELDS) o[f] = $(f).value;
     localStorage.setItem('estudio-v3', JSON.stringify(o));
   } catch {}
@@ -316,6 +318,7 @@ segInit('paleta', () => { manual.add('paleta'); schedulePreview(); save(); });
 segInit('enquadrar', () => { schedulePreview(); save(); });
 // v101: escrita queimada no vídeo bruto (legenda chinesa, letreiro): apagar com a IA (padrão) ou não mexer
 const tirarLegAplicar = () => { try { localStorage.setItem('estudio-escrita', segVal('tirarLeg') === 'nada' ? 'nada' : 'ia'); for (const k of ['estudio-legenda-bruta', 'estudio-legenda-cor']) localStorage.removeItem(k); } catch {} mudouTratarTexto(); };
+segInit('ritmoFala', () => { if (S.narrFiles) status('stNarr', 'Ritmo trocado. Toque em Aplicar para refazer esta narração; as próximas já entram assim.'); });
 segInit('tirarLeg', () => { tirarLegAplicar(); for (const v of S.videos) { marcarTextos(v); if (tratarTexto() && v.file && !Array.isArray(v.textos) && !v.lendoTextos) { v.lendoTextos = true; esperarTextos(v, procurarEscrita(v.file, v.shots).finally(() => { v.lendoTextos = false; })); } } renderVideos(); schedulePreview(); save(); });
 let avisouIA = false;
 ouvirApagador(e => {
@@ -346,7 +349,7 @@ function fillVoices(keep) {
 }
 function rotStats() {
   const t = $('roteiro').value; const words = (t.match(/\S+/g) || []).length;
-  $('rotStats').innerHTML = words ? `<span><b>${words}</b> palavras</span><span>≈ <b>${num(words / 2.75, 0)} s</b> de fala</span>${S.motorVoz === 'eleven' ? `<span>≈ <b>${el.estimateCredits(t)}</b> créditos</span>` : ''}` : '';
+  $('rotStats').innerHTML = words ? `<span><b>${words}</b> palavras</span><span>≈ <b>${num(words / (ritmoRef() ? 3.5 : 2.75), 0)} s</b> de fala</span>${S.motorVoz === 'eleven' ? `<span>≈ <b>${el.estimateCredits(t)}</b> créditos</span>` : ''}` : '';
 }
 $('roteiro').addEventListener('input', rotStats);
 // o botão só aparece se a busca automática falhar (para tentar de novo)
@@ -431,10 +434,14 @@ async function voxGerar(texto, onStep) {
 segInit('motorVoz', v => { setMotor(v); save(); });
 
 let genBusy = false;
+// com muitos roteiros, se uma voz falhar, gerar de novo cria só as que faltaram (as prontas não gastam cota nem crédito outra vez)
+const VOZ_PRONTA = new Map(); let vozFaltou = false;
+async function umaVez(p, gerar) { const k = JSON.stringify(p); if (VOZ_PRONTA.has(k)) return VOZ_PRONTA.get(k); const r = await gerar(p); VOZ_PRONTA.set(k, r); return r; }
 async function generateNarration() {
   const text = $('roteiro').value.trim();
   if (!text) { setTab('gen'); go('s1', true); toast('Escreva o roteiro para gerar a voz.', 'err'); throw new Error('sem roteiro'); }
   if (genBusy) throw new Error('já gerando');
+  if (!vozFaltou) VOZ_PRONTA.clear(); vozFaltou = true;
   genBusy = true; $('btnGen').disabled = true; $('btnGenLast').disabled = true; stepState('s1', 'work');
   serieCards(1 + rotExtrasTexto().length); etapa(0, 'voz', 'work');
   if (S.motorVoz === 'vox') {
@@ -447,7 +454,7 @@ async function generateNarration() {
           outros.push({ files: [new File([rk.bytes], `narracao_c${k + 2}_voxcpm.${rk.ext}`, { type: rk.type })], nome: `Roteiro ${k + 2} · VoxCPM`, roteiro: extras[k], gerada: true, vozId: 'vox:ref', voz: 'Voz clonada (VoxCPM)' }); etapa(k + 1, 'voz', 'done'); } catch (e) { erros.push(`C${k + 2}: ${vox.errorText(e)}`); etapa(k + 1, 'voz', 'err'); } }
       reiniciarCriativos(); setFila(outros);
       await useNarrationFiles([new File([r.bytes], `narracao_voxcpm.${r.ext}`, { type: r.type })], `VoxCPM · voz clonada`, true);
-      if (erros.length) status('stNarr2', 'Nem todas as vozes saíram. ' + erros.join(' '), 'warn');
+      vozFaltou = erros.length > 0; if (erros.length) status('stNarr2', 'Nem todas as vozes saíram. ' + erros.join(' '), 'warn');
     } catch (e) { stepState('s1', 'err'); status('stNarr', vox.errorText(e), 'err'); prog('pNarr', 0); throw e; }
     finally { genBusy = false; genEstado(); }
     return;
@@ -457,30 +464,30 @@ async function generateNarration() {
       const voz = $('gVoz').value;
       const cfg = { voz, modelo: $('gModelo').value, estilo: $('gEstilo').value, tag: $('gTag').value };
       const extras = rotExtrasTexto(), tot = 1 + extras.length;
-      const r = await gem.generate({ texto: text, ...cfg }, (m, f) => { status('stNarr', (extras.length ? 'C1: ' : '') + m); prog('pNarr', f * 0.9 / tot); });
+      const r = await umaVez({ texto: text, ...cfg }, p => gem.generate(p, (m, f) => { status('stNarr', (extras.length ? 'C1: ' : '') + m); prog('pNarr', f * 0.9 / tot); }));
       const outros = [], erros = [];
       const vozesX = rotExtrasVozes();
       etapa(0, 'voz', 'done'); S.vozId = 'gemini:' + voz; S.vozNome = voz;
-      for (let k = 0; k < extras.length; k++) { const vk = vozesX[k] || voz; etapa(k + 1, 'voz', 'work'); try { const rk = await gem.generate({ texto: extras[k], ...cfg, voz: vk }, (m, f) => { status('stNarr', `C${k + 2} (${vk}): ` + m); prog('pNarr', (k + 1 + f) * 0.9 / tot); });
+      for (let k = 0; k < extras.length; k++) { const vk = vozesX[k] || voz; etapa(k + 1, 'voz', 'work'); try { const rk = await umaVez({ texto: extras[k], ...cfg, voz: vk }, p => gem.generate(p, (m, f) => { status('stNarr', `C${k + 2} (${vk}): ` + m); prog('pNarr', (k + 1 + f) * 0.9 / tot); }));
           outros.push({ files: [new File([rk.bytes], `narracao_c${k + 2}_gemini_${vk}.wav`, { type: rk.type })], nome: `Roteiro ${k + 2} · Gemini ${vk}`, roteiro: extras[k], gerada: true, vozId: 'gemini:' + vk, voz: vk }); etapa(k + 1, 'voz', 'done'); } catch (e) { erros.push(`C${k + 2}: ${gem.errorText(e)}`); etapa(k + 1, 'voz', 'err'); } }
       reiniciarCriativos(); setFila(outros);
       await useNarrationFiles([new File([r.bytes], `narracao_gemini_${voz}.wav`, { type: r.type })], `Gemini TTS · ${voz}`, true);
-      if (erros.length) status('stNarr2', 'Nem todas as vozes saíram. ' + erros.join(' ') + ' Clique em "Gerar narração" de novo para tentar.', 'warn');
+      vozFaltou = erros.length > 0; if (erros.length) status('stNarr2', 'Nem todas as vozes saíram. ' + erros.join(' ') + ' Clique em "Gerar narração" de novo para tentar.', 'warn');
     } catch (e) { stepState('s1', 'err'); status('stNarr', gem.errorText(e), 'err'); prog('pNarr', 0); throw e; }
     finally { genBusy = false; genEstado(); }
     return;
   }
   try {
-    const r = await el.generate({ text, voice_id: $('voz').value, model_id: $('modelo').value }, (m, f) => { status('stNarr', m); prog('pNarr', f * 0.9); });
+    const r = await umaVez({ text, voice_id: $('voz').value, model_id: $('modelo').value }, p => el.generate(p, (m, f) => { status('stNarr', m); prog('pNarr', f * 0.9); }));
     S.lastGen = { flow_id: r.flow_id, generation_id: r.generation_id, voz: $('voz').selectedOptions[0]?.textContent.replace(' (padrão)', '') || '', quando: Date.now() }; save();
     $('btnGenLast').hidden = !r.flow_id;
     const extras = rotExtrasTexto(), outros = [], erros = [], vozesX = rotExtrasVozesEl(), nomeV = id => (vozesElLista().find(v => v.voice_id === id) || {}).name || id;
     etapa(0, 'voz', 'done'); S.vozId = $('voz').value; S.vozNome = nomeV(S.vozId);
-    for (let k = 0; k < extras.length; k++) { const vk = vozesX[k] || $('voz').value; etapa(k + 1, 'voz', 'work'); try { const rk = await el.generate({ text: extras[k], voice_id: vk, model_id: $('modelo').value }, (m, f) => { status('stNarr', `C${k + 2} (${nomeV(vk)}): ` + m); prog('pNarr', 0.5 + (k + f) * 0.4 / extras.length); });
+    for (let k = 0; k < extras.length; k++) { const vk = vozesX[k] || $('voz').value; etapa(k + 1, 'voz', 'work'); try { const rk = await umaVez({ text: extras[k], voice_id: vk, model_id: $('modelo').value }, p => el.generate(p, (m, f) => { status('stNarr', `C${k + 2} (${nomeV(vk)}): ` + m); prog('pNarr', 0.5 + (k + f) * 0.4 / extras.length); }));
         outros.push({ files: [new File([rk.bytes], `narracao_c${k + 2}_elevenlabs.${rk.ext}`, { type: rk.type })], nome: `Roteiro ${k + 2} · ElevenLabs · ${nomeV(vk)}`, roteiro: extras[k], gerada: true, vozId: vk, voz: nomeV(vk) }); etapa(k + 1, 'voz', 'done'); } catch (e) { erros.push(`C${k + 2}: ${el.errorText(e)}`); etapa(k + 1, 'voz', 'err'); } }
     reiniciarCriativos(); setFila(outros);
     await useNarrationFiles([new File([r.bytes], `narracao_elevenlabs.${r.ext}`, { type: r.type })], `ElevenLabs · ${S.lastGen.voz}${r.credits ? ` · ${r.credits} créditos` : ''}`, true);
-    if (erros.length) status('stNarr2', 'Nem todas as vozes saíram. ' + erros.join(' '), 'warn');
+    vozFaltou = erros.length > 0; if (erros.length) status('stNarr2', 'Nem todas as vozes saíram. ' + erros.join(' '), 'warn');
   } catch (e) { stepState('s1', 'err'); status('stNarr', el.errorText(e), 'err'); prog('pNarr', 0); throw e; }
   finally { genBusy = false; $('btnGen').disabled = false; $('btnGenLast').disabled = false; }
 }
@@ -529,14 +536,60 @@ function renderRotExtras() {
     d.querySelector('[data-voz]').addEventListener('change', e => { S.rotVozes[k] = e.target.value; S.vozesAuto = false; save(); renderRotExtras(); });
     d.querySelector('[data-voz-el]').addEventListener('change', e => { S.rotVozesEl[k] = e.target.value; S.vozesAuto = false; save(); renderRotExtras(); }); });
   const nv = new Set(L.map((t, k) => elv ? S.rotVozesEl[k] : S.rotVozes[k]).concat([elv ? $('voz').value : $('gVoz').value]));
-  $('vozesNota').hidden = !L.length; $('vozesNota').textContent = L.length ? `${L.length + 1} roteiros · ${nv.size} voz${nv.size > 1 ? 'es' : ''} diferente${nv.size > 1 ? 's' : ''}${nv.size < L.length + 1 ? ' (faltam vozes: clique em "Mais vozes em português" ou troque à mão)' : ', uma em cada'}.` : '';
+  box.classList.toggle('muitos', L.length > 3); $('btnRotLimpa').hidden = !L.length;
+  $('vozesNota').hidden = !L.length; $('vozesNota').textContent = L.length ? `${L.length + 1} roteiros · ${nv.size} voz${nv.size > 1 ? 'es' : ''} diferente${nv.size > 1 ? 's' : ''}${nv.size < L.length + 1 ? elv ? ' (faltam vozes: clique em "Mais vozes em português" ou troque à mão)' : S.motorVoz === 'vox' ? '' : ' (o Gemini não tem mais vozes; as últimas repetem)' : ', uma em cada'}.` : '';
 }
 function rotExtrasVozesEl() { return (S.rotExtras || []).map((t, k) => [String(t || '').trim(), (S.rotVozesEl || [])[k]]).filter(x => x[0]).map(x => x[1]); }
 function porRoteiro(texto) { // no primeiro lugar vago: Roteiro 1, depois um novo
   if (!$('roteiro').value.trim()) { $('roteiro').value = texto; rotStats(); } else { (S.rotExtras = S.rotExtras || []).push(texto); renderRotExtras(); }
   save();
 }
-$('rotExtras').addEventListener('click', e => { const b = e.target.closest('[data-tira]'); if (!b) return; const k = +b.closest('.rot-x').dataset.k; S.rotExtras.splice(k, 1); (S.rotVozes || []).splice(k, 1); renderRotExtras(); save(); });
+$('rotExtras').addEventListener('click', e => { const b = e.target.closest('[data-tira]'); if (!b) return; const k = +b.closest('.rot-x').dataset.k; S.rotExtras.splice(k, 1); (S.rotVozes || []).splice(k, 1); (S.rotVozesEl || []).splice(k, 1); renderRotExtras(); save(); });
+// ---------- v103: vários roteiros colados de uma vez (js/separar.js acha onde cada um começa) ----------
+let rotAntes = null; // para o Desfazer
+const rotEstado = () => ({ um: $('roteiro').value, extras: [...(S.rotExtras || [])], vozes: [...(S.rotVozes || [])], vozesEl: [...(S.rotVozesEl || [])] });
+function rotPor(L) { // L = todos os roteiros, na ordem
+  $('roteiro').value = L[0] || ''; S.rotExtras = L.slice(1); if (S.vozesAuto !== false) distribuirVozes(); else renderRotExtras();
+  $('roteiro').dispatchEvent(new Event('input')); save(); carregarVozesSePrecisar().catch(() => {});
+}
+function rotAviso(txt, desfaz = false) { const e = $('stColar'); e.hidden = !txt; e.querySelector('span').textContent = txt; $('btnRotDesfaz').hidden = !desfaz; }
+$('btnRotDesfaz').addEventListener('click', () => { const a = rotAntes; if (!a) return; rotAntes = null; $('roteiro').value = a.um; S.rotExtras = a.extras; S.rotVozes = a.vozes; S.rotVozesEl = a.vozesEl; renderRotExtras(); $('roteiro').dispatchEvent(new Event('input')); save(); rotAviso(''); });
+// texto = o que foi colado ou lido do arquivo; alvo = a caixa onde a pessoa colou (se ela está vazia ou toda marcada, o texto dela sai)
+async function receberRoteiros(texto, { alvo = null, origem = '' } = {}) {
+  const r = separarRoteiros(texto), novos = r.lista.map(x => x.texto); if (!novos.length) { rotAviso(`Não achei texto de roteiro${origem ? ` em ${origem}` : ''}.`); return 0; }
+  const chave = t => t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''), caixas = [$('roteiro').value, ...(S.rotExtras || [])].map(t => String(t || '').trim());
+  if (alvo != null) caixas[alvo] = ''; const tem = caixas.filter(Boolean), so = novos.filter(t => !tem.some(x => chave(x) === chave(t)));
+  let L = novos, modo = 'trocar';
+  if (tem.length) {
+    const q = await ui.confirmar({ titulo: `Achei ${novos.length} roteiro${novos.length > 1 ? 's' : ''}`, texto: `Já ${tem.length > 1 ? `existem ${tem.length} roteiros` : 'existe 1 roteiro'} aqui. Quer trocar pelos novos ou ficar com todos?`, ok: 'Trocar pelos novos', nao: 'Ficar com todos' });
+    if (q === null) return 0; if (!q) { L = [...tem, ...so]; modo = 'somar'; }
+  }
+  rotAntes = rotEstado(); if (modo === 'trocar') S.vozesAuto = true; rotPor(L);
+  const n = L.length, rep = r.repetidos + (modo === 'somar' ? novos.length - so.length : 0);
+  rotAviso(`${novos.length > 1 ? `Separei ${novos.length} roteiros${COMO[r.como] ? ` ${COMO[r.como]}` : ''}.` : 'Coloquei 1 roteiro.'}${rep ? ` ${rep} repetido${rep > 1 ? 's ficaram' : ' ficou'} de fora.` : ''} ${n > 1 ? `São ${n} criativos: C1 a C${n}.` : ''}`.trim(), true);
+  if (narrTab !== 'gen') setTab('gen'); document.dispatchEvent(new CustomEvent('roteiros-prontos', { detail: n })); return novos.length;
+}
+async function receberArquivosRoteiro(files) {
+  const T = []; for (const f of [...files].sort((a, b) => a.name.localeCompare(b.name, 'pt', { numeric: true }))) try { T.push(await lerArquivoDeRoteiro(f)); } catch (e) { toast(`Não consegui ler ${f.name}: ${e.message || e}`, 'err'); }
+  if (!T.length) return; // um arquivo com vários roteiros, ou vários arquivos com um roteiro cada
+  const L = T.length === 1 ? null : T.flatMap(t => separarRoteiros(t).lista.map(x => x.texto));
+  await receberRoteiros(L ? JSON.stringify(L) : T[0], { origem: files.length === 1 ? files[0].name : `${files.length} arquivos` });
+}
+function aoColarRoteiro(e) {
+  const ta = e.target.closest('#roteiro, #rotExtras textarea'); if (!ta) return; const cd = e.clipboardData; if (!cd) return;
+  const arq = [...(cd.files || [])].filter(f => ARQ_ROT.test(f.name)); if (arq.length) { e.preventDefault(); receberArquivosRoteiro(arq); return; }
+  const t = cd.getData('text/plain'), todo = !ta.value.trim() || (ta.selectionStart === 0 && ta.selectionEnd === ta.value.length); if (!t) return;
+  const r = separarRoteiros(t), k = ta.id === 'roteiro' ? 0 : +ta.id.replace('rotX', '') + 1;
+  if (r.lista.length > 1) { e.preventDefault(); receberRoteiros(t, { alvo: todo ? k : null }); return; }
+  if (r.como === 'titulo' && r.lista.length === 1 && todo) { e.preventDefault(); ta.value = r.lista[0].texto; ta.dispatchEvent(new Event('input', { bubbles: true })); } // "ROTEIRO 1" não é fala
+}
+$('pGen').addEventListener('paste', aoColarRoteiro);
+// digitou (ou o navegador colou por outro caminho): ao sair da caixa, confere se há mais de um
+$('roteiro').addEventListener('change', () => { const r = separarRoteiros($('roteiro').value); if (r.lista.length > 1 && ['titulo', 'numero', 'separador', 'tabela'].includes(r.como)) receberRoteiros($('roteiro').value, { alvo: 0 }); });
+for (const [ev, on] of [['dragover', 1], ['dragleave', 0], ['drop', 0]]) $('rotCola').addEventListener(ev, e => { if (![...(e.dataTransfer ? e.dataTransfer.types : [])].includes('Files')) return; e.preventDefault(); $('rotCola').classList.toggle('over', !!on); if (ev === 'drop') receberSoltos([...e.dataTransfer.files]); });
+$('btnRotArq').addEventListener('click', () => $('rotArq').click());
+$('rotArq').addEventListener('change', e => { const f = [...e.target.files]; e.target.value = ''; if (f.length) receberArquivosRoteiro(f); });
+$('btnRotLimpa').addEventListener('click', () => { rotAntes = rotEstado(); rotPor([]); rotAviso('Tirei todos os roteiros.', true); $('roteiro').focus(); });
 $('btnMaisRot').addEventListener('click', () => { (S.rotExtras = S.rotExtras || []).push(''); if (S.vozesAuto !== false) distribuirVozes(); else renderRotExtras(); const t = $('rotX' + (S.rotExtras.length - 1)); if (t) t.focus(); carregarVozesSePrecisar(); });
 $('btnDistVozes').addEventListener('click', () => { distribuirVozes(); toast('Cada roteiro ficou com uma voz diferente.', 'ok'); });
 // ElevenLabs: com vários roteiros, busca as vozes da conta sozinho (para dar uma diferente a cada um)
@@ -659,7 +712,7 @@ $('cortarSil').addEventListener('change', async () => {
 async function useNarrationMix(r, { quieto = false } = {}) {
   if (!quieto && (S.plan.length || (S.blocks.length && S.blocksManual === false)) && !(await ui.confirmar({ titulo: 'Trocar a narração?', texto: `A legenda encaixada${S.plan.length ? ' e a seleção dos takes' : ''} da narração atual ${S.plan.length ? 'serão refeitas' : 'será refeita'} com a montagem nova.`, ok: 'Usar a montagem' }))) return;
   let x = r.samples, words = r.words;
-  const vel = +$('velocidade').value;
+  const vel = ritmoRef() ? 1 : +$('velocidade').value; // no ritmo das referências, a velocidade entra depois da transcrição
   if (Math.abs(vel - 1) > 0.005) { // velocidade das configurações: acelera sem mudar o tom, e as palavras acompanham
     status('mtStatus', `Ajustando a velocidade (${num(vel)}×) sem mudar o tom…`); await new Promise(res => setTimeout(res, 0));
     x = timeStretch(x, r.sampleRate, vel); if (words) words = words.map(w => ({ ...w, start: w.start / vel, end: w.end / vel }));
@@ -893,11 +946,12 @@ function ritmoTxt() {
   $('ritmoTxt').textContent = t; return t;
 }
 function receberSoltos(files) {
-  const { aud, vid } = separarArquivos(files);
+  const { aud, vid } = separarArquivos(files), rot = files.filter(f => ARQ_ROT.test(f.name)); // Word ou TXT solto aqui = roteiros
+  if (rot.length) receberArquivosRoteiro(rot);
   if (vid.length) receberVideos(vid);
   if (aud.length) receberAudios(aud).catch(() => {});
   if (aud.length && vid.length) toast(`${aud.length} áudio${aud.length > 1 ? 's' : ''} na narração e ${vid.length} vídeo${vid.length > 1 ? 's' : ''} nos takes.`, 'ok');
-  if (!aud.length && !vid.length) toast('Não reconheci esses arquivos como áudio ou vídeo.', 'err');
+  if (!aud.length && !vid.length && !rot.length) toast('Não reconheci esses arquivos como áudio, vídeo ou roteiro.', 'err');
 }
 dropZone('dropNarr', $('narrFiles'), todos => receberSoltos(todos));
 async function receberAudios(todos) {
@@ -1202,9 +1256,9 @@ $('btnReprocess').addEventListener('click', () => S.narrFiles && useNarrationFil
 
 function opcoesNarracao(gerada, origem) {
   const daIA = gerada || /Gemini/.test(origem || '');
-  // v91: todos os silêncios saem (entre frases, a seguinte entra por cima com o atropelamento; entre palavras, encostadas)
-  // v99: sempre, em todo áudio (enviado, importado ou voz gerada, agora e nas próximas levas)
-  return { compactar: true, todas: true, pausaMinMs: Math.min(120, +$('pausaMin').value || 120), respiroMs: Math.min(60, +$('respiro').value || 60), atropeloMs: +$('atropeloFr').value || 0, velocidade: +$('velocidade').value, tratar: $('tratarVoz').checked };
+  // as pausas entre as frases saem sempre, em todo áudio (enviado, importado ou voz gerada, agora e nas próximas levas)
+  // v102: por dentro da frase nada é cortado (as medidas estão em js/audio.js, acharPausas)
+  return { compactar: true, atropeloMs: +$('atropeloFr').value || 0, velocidade: ritmoRef() ? 1 : +$('velocidade').value, tratar: $('tratarVoz').checked };
 }
 async function useNarrationFiles(files, origem, gerada, sameAudio = false, quieto = false, rotCriativo = null) {
   S.rotDoCriativo = rotCriativo; // roteiro deste criativo (C2, C3…); sem ele, vale o campo Roteiro 1
@@ -1228,16 +1282,18 @@ function narracaoPronta(origem, gerada, sameAudio, rotulo = '') {
   $('narrPlayer').src = URL.createObjectURL(encodeWav(S.narration.samples, S.narration.sampleRate)); $('narrPlayer').hidden = false;
   if (!rotulo) { $('narrDropTxt').textContent = gerada ? `Narração gerada · ${origem}` : `${origem} · trocar arquivo`; $('dropNarr').classList.add('has'); }
   const P = S.pausasTiradas;
-  const pz = P && !rotulo ? (P.seg >= 0.05 ? (P.todas ? ` Tirei ${num(P.seg, 1)} s de silêncio: ${P.ar} pausa${P.ar === 1 ? '' : 's'} entre frases viraram encaixe com ${P.atropelo || 0} ms de atropelamento${P.en ? ` e ${P.en} silêncio${P.en === 1 ? '' : 's'} entre palavras ${P.en === 1 ? 'saiu' : 'saíram'} (ficam 30 ms)` : ''}; nenhuma palavra foi cortada.`
-    : ` Tirei ${num(P.seg, 1)} s de pausa${P.ar ? ' e respiração' : ''} (${P.n} pausas${P.ar ? `; ${P.ar} viraram encaixe com ${P.atropelo || 0} ms de atropelamento` : ''}); a maior que ficou tem ${P.maior} ms.`) : ' Não havia silêncio para tirar.') : '';
+  const pz = P && !rotulo ? (P.seg >= 0.05 ? ` Tirei ${num(P.seg, 1)} s de pausa entre as frases (${P.n})${P.ar ? `; em ${P.ar} a frase seguinte entra ${P.atropelo || 0} ms por cima` : ''}. Por dentro das frases não mexi.` : ' Não havia pausa entre frases para tirar.') : '';
   prog('pNarr', 1); status('stNarr', `Narração pronta: ${num(S.narration.duration)} s · ${rotulo || origem}.${pz}`, 'ok');
-  { const pk = picoDb(S.narration.samples); const regs = speechRegions(S.narration.samples, S.narration.sampleRate, { minSilMs: 150 }); const voz = regs.reduce((a, [x, y]) => a + y - x, 0);
-    $('narrInfo').innerHTML = `<dt>Duração</dt><dd>${num(S.narration.duration, 2)} s</dd><dt>Fala</dt><dd>${num(voz, 1)} s de voz · ${regs.length} trechos</dd><dt>Pico</dt><dd>${num(pk, 1)} dBFS</dd><dt>Origem</dt><dd>${esc(gerada ? 'ElevenLabs' : origem)}</dd>${S.narrFiles ? `<dt>Arquivos</dt><dd>${S.narrFiles.length}</dd>` : ""}`;
-    $('narrResumo').textContent = `${num(S.narration.duration, 2)} s · ${regs.length} trechos de fala`; }
+  fichaNarracao(origem, gerada);
   S.words = null; S.transcript = ''; S.transcriptFix = ''; S.blocks = []; fitCache = null; S.slots = []; S.plan = []; S.render = null;
   if (!sameAudio) S.blocksManual = S.legModo === 'colar' && blockLines().length > 0;
   $('btnReprocess').disabled = !S.narrFiles; drawWave(); stepState('s1', 'done'); ['s2', 's4', 's5', 's6'].forEach(s => stepState(s)); refreshButtons();
   try { if (!VMS.rodando && !pipeRunning && !S.levaRodando) vmLevaMudou(); } catch { /* variações ainda não montaram */ }
+}
+function fichaNarracao(origem, gerada) {
+  const pk = picoDb(S.narration.samples); const regs = speechRegions(S.narration.samples, S.narration.sampleRate, { minSilMs: 150 }); const voz = regs.reduce((a, [x, y]) => a + y - x, 0);
+  $('narrInfo').innerHTML = `<dt>Duração</dt><dd>${num(S.narration.duration, 2)} s</dd><dt>Fala</dt><dd>${num(voz, 1)} s de voz · ${regs.length} trechos</dd><dt>Pico</dt><dd>${num(pk, 1)} dBFS</dd><dt>Origem</dt><dd>${esc(gerada ? 'ElevenLabs' : origem)}</dd>${S.narrFiles ? `<dt>Arquivos</dt><dd>${S.narrFiles.length}</dd>` : ""}`;
+  $('narrResumo').textContent = `${num(S.narration.duration, 2)} s · ${regs.length} trechos de fala`;
 }
 function drawWave() {
   const c = $('wave'), g = c.getContext('2d'); const W = c.width, H = c.height;
@@ -1299,6 +1355,26 @@ function transcreverNarr(n) {
     .finally(() => TRANSC_P.delete(ch));
   TRANSC_P.set(ch, p); return p;
 }
+// v102: ritmo dos criativos de referência. Com a transcrição em mãos: a frase entra colada no "Mulher," do começo, o silêncio
+// entre as frases quase some e a fala lenta acelera (sem mudar o tom) até o ritmo das referências. As palavras acompanham o tempo novo.
+const ritmoRef = () => segVal('ritmoFala') !== 'gravado';
+function acertarRitmo() {
+  const n = S.narration; if (!n || n.ritmo || !S.words || !S.words.length) return;
+  n.ritmo = { feito: false }; let x = n.samples, words = S.words, ab = null, r = null;
+  try { ab = colarAbertura(x, n.sampleRate, words); if (ab) { x = ab.samples; words = ab.words; } } catch (e) { console.warn('chamada de abertura', e); }
+  if (ritmoRef()) try { const v = +$('velocidade').value || 1; r = ritmoDeReferencia(x, n.sampleRate, words, { alvo: RITMO.alvo * v, maxVel: RITMO.maxVel * Math.max(1, v) }); if (r) { x = r.samples; words = r.words; } } catch (e) { console.warn('ritmo', e); }
+  if (!ab && !r) return;
+  const jaTirou = n.pausas ? n.pausas.seg : 0, antes = n.duration + jaTirou, dur = x.length / n.sampleRate; // conta desde o áudio enviado
+  S.narration = { ...n, samples: x, duration: dur, ritmo: { feito: true, antes, vel: r ? r.vel : 1, de: r ? r.antes : 0, para: r ? r.depois : 0, tirado: (r ? r.tirado : 0) + jaTirou * 1000, chamada: ab ? ab.palavra : '', chamadaMs: ab ? ab.ms : 0 } };
+  S.words = words; fitCache = null; TRANSC.set(chaveNarr(S.narration), { words: words.map(w => ({ ...w })), text: S.transcript });
+  const v = $('narrPlayer').src; $('narrPlayer').src = URL.createObjectURL(encodeWav(x, n.sampleRate)); if (/^blob:/.test(v)) URL.revokeObjectURL(v);
+  drawWave(); fichaNarracao(S.narrOrigem, S.narrGerada);
+  const q = S.narration.ritmo, f = [`Narração pronta: ${num(dur)} s · ${S.narrOrigem}.`];
+  if (r) f.push(q.vel > 1 ? `No ritmo das referências: de ${num(antes, 1)} s para ${num(dur, 1)} s, ${num(q.vel)}× mais rápida sem mudar o tom.` : `A fala já vinha no ritmo das referências; ficou com ${num(dur, 1)} s.`);
+  if (q.tirado >= 50) f.push(`Tirei ${num(q.tirado / 1000, 1)} s de silêncio.`);
+  if (ab) f.push(`Depois de "${q.chamada}" a frase entra direto.`);
+  status('stNarr', f.join(' '), 'ok');
+}
 async function fitLines(lines) {
   const key = lines.join('\n') + '|' + S.narration.duration + '|' + (S.words ? S.words.length : 0);
   if (fitCache && fitCache.key === key) return fitCache;
@@ -1333,6 +1409,7 @@ async function alignNow() {
   alignBusy = (async () => {
     try {
       if (!S.words) { const g = await transcreverNarr(S.narration); S.words = g.words.map(w => ({ ...w })); S.transcript = g.text; } // já transcrito em segundo plano: não espera de novo
+      acertarRitmo();
       prog('pAlign', 0.95);
       const rot = String(S.rotDoCriativo != null ? S.rotDoCriativo : $('roteiro').value).trim();
       let cob;
@@ -3492,6 +3569,7 @@ function chipsResumo() {
   S.publicoManual = !!o?.publicoManual; setPublico(o?.publico === 'H' ? 'H' : 'M'); setVersao('C1'); setLegModo(o?.legModo || 'transcrever');
   if (o?.legenda && manual.has('legenda')) segSet('legenda', o.legenda); if (o?.paleta) segSet('paleta', o.paleta); if (o?.quemAnalisa) segSet('quemAnalisa', o.migr57 ? o.quemAnalisa : 'claude'); // o Claude analisa os takes por padrão
   segSet('enquadrar', o?.migr70 && o.enquadrar ? o.enquadrar : 'inteiro'); // padrão: imagem inteira 
+  segSet('ritmoFala', o?.migr102 && o.ritmoFala === 'gravado' ? 'gravado' : 'ref'); if (!o?.migr102) { $('velocidade').value = 1; $('velVal').textContent = num(1) + '×'; } // v102: por padrão a fala segue o ritmo das referências
   segSet('tirarLeg', o?.migr101 && o.tirarLeg === 'nada' ? 'nada' : 'ia'); tirarLegAplicar(); // v101: por padrão a IA apaga a escrita do vídeo cru
   setModoAudio(o?.cortarSil ? 'takes' : 'pronto');
   // dentro do Claude a página não baixa modelos de fora: o Turbo só roda no site (Vercel)
