@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="css/casa.css?v=103">
 <link rel="stylesheet" href="css/v77.css?v=86">
 <link rel="stylesheet" href="css/pulso.css?v=87">
-<link rel="stylesheet" href="css/passos.css?v=111">
+<link rel="stylesheet" href="css/passos.css?v=113">
 <link rel="stylesheet" href="css/pagefy.css?v=109">
 <script src="js/pagefy.js?v=109"></script>
 <script>{let t=null;try{t=localStorage.getItem('estudio-tema')}catch{}document.documentElement.dataset.theme=t==='light'?'light':'dark'}</script>
@@ -24,6 +24,7 @@
   <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0014 0M12 18v3"/></symbol>
   <symbol id="i-cap" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M7 13h4M13 13h4M7 16h7"/></symbol>
   <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M8 4v16M16 4v16M3 9h5M3 15h5M16 9h5M16 15h5"/></symbol>
+  <symbol id="i-gift" viewBox="0 0 24 24"><rect x="3.5" y="8.5" width="17" height="4" rx="1"/><path d="M5 12.5V20a1 1 0 001 1h12a1 1 0 001-1v-7.5M12 8.5V21M12 8.5C10 8.5 7 8 7 5.6 7 4.2 8 3.4 9.2 3.4c2 0 2.8 2.6 2.8 5.1zM12 8.5c2 0 5-.5 5-2.9 0-1.4-1-2.2-2.2-2.2-2 0-2.8 2.6-2.8 5.1z"/></symbol>
   <symbol id="i-pick" viewBox="0 0 24 24"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="13" width="7" height="7" rx="1.5"/><path d="M14.5 16.5l2.2 2.2 4-4.4"/></symbol>
   <symbol id="i-sync" viewBox="0 0 24 24"><path d="M3 12h2l2-5 3 10 3-7 2 4h6"/><path d="M12 3v3M12 18v3"/></symbol>
   <symbol id="i-out" viewBox="0 0 24 24"><path d="M12 15V3M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 002 2h10a2 2 0 002-2v-6"/></symbol>
@@ -66,6 +67,7 @@
     <li><button class="step" data-s="s1" aria-current="step" aria-describedby="sum-s1"><span class="n" aria-hidden="true"><svg><use href="#i-mic"/></svg><b>1</b></span><span class="txt"><span class="lbl">Narração</span><span class="lbl-s">Voz</span><span class="sum" id="sum-s1">Envie o áudio</span></span><span class="st" aria-hidden="true"></span></button></li>
     <li><button class="step" data-s="s2" aria-describedby="sum-s2"><span class="n" aria-hidden="true"><svg><use href="#i-cap"/></svg><b>2</b></span><span class="txt"><span class="lbl">Legenda</span><span class="lbl-s">Legenda</span><span class="sum" id="sum-s2">Precisa da narração</span></span><span class="st" aria-hidden="true"></span></button></li>
     <li><button class="step" data-s="s3" aria-describedby="sum-s3"><span class="n" aria-hidden="true"><svg><use href="#i-film"/></svg><b>3</b></span><span class="txt"><span class="lbl">Vídeos e takes</span><span class="lbl-s">Takes</span><span class="sum" id="sum-s3">Envie os vídeos crus</span></span><span class="st" aria-hidden="true"></span></button></li>
+    <li class="li-br"><button class="step" data-s="sb" id="btnBrindes" aria-describedby="sum-sb"><span class="n" aria-hidden="true"><svg><use href="#i-gift"/></svg><b></b></span><span class="txt"><span class="lbl">Brindes</span><span class="lbl-s">Brindes</span><span class="sum" id="sum-sb">Envie, se tiver</span></span><span class="st" aria-hidden="true"></span></button></li>
     <li><button class="step" data-s="s4" aria-describedby="sum-s4"><span class="n" aria-hidden="true"><svg><use href="#i-pick"/></svg><b>4</b></span><span class="txt"><span class="lbl">Seleção</span><span class="lbl-s">Seleção</span><span class="sum" id="sum-s4">Precisa da legenda e dos takes</span></span><span class="st" aria-hidden="true"></span></button></li>
     <li><button class="step" data-s="s5" aria-describedby="sum-s5"><span class="n" aria-hidden="true"><svg><use href="#i-sync"/></svg><b>5</b></span><span class="txt"><span class="lbl">Sincronia</span><span class="lbl-s">Sincronia</span><span class="sum" id="sum-s5">Precisa da seleção</span></span><span class="st" aria-hidden="true"></span></button></li>
     <li><button class="step" data-s="s6" aria-describedby="sum-s6"><span class="n" aria-hidden="true"><svg><use href="#i-out"/></svg><b>6</b></span><span class="txt"><span class="lbl">Exportar</span><span class="lbl-s">Exportar</span><span class="sum" id="sum-s6">Precisa da seleção</span></span><span class="st" aria-hidden="true"></span></button></li>
@@ -253,30 +255,10 @@
         </div>
       </div>
       <p class="xs mute m0 mt6">Pode soltar o áudio e os vídeos juntos em qualquer uma das caixas: cada arquivo vai para o lugar certo.</p>
+      <div class="br-atalho"><span><b>Este produto tem brinde?</b><small data-br-resumo>O vídeo de cada brinde entra na hora em que a voz fala o nome dele.</small></span><button class="btn" type="button" data-go="sb">Enviar os brindes</button></div>
       <div class="row mt8"><button class="btn pri big" id="btnTudoUp" type="button">Gerar os criativos</button><span class="mute sm">Um clique: legenda, takes, revisão do Claude, vídeo e o .zip. Com vários áudios, um criativo por áudio.</span></div>
       <label class="opt-sil" for="tratarVoz"><input type="checkbox" id="tratarVoz" checked><span><b>Tratar a voz</b> <span class="mute">· automático</span><small>Tira ruído e sopro e deixa o volume igual em todas as vozes.</small></span></label>
       <div class="opt-sil"><input type="checkbox" id="tirarPausas" checked hidden><span><b>Fala no ritmo das referências, sempre</b><small>Quase nenhum silêncio entre uma frase e outra, e a fala lenta acelera até o ritmo dos criativos de referência, sem mudar o tom. Acontece sozinho, logo depois da transcrição.</small></span></div>
-      <div class="brinde" id="brindeBox">
-        <div class="brinde-t"><b>Este produto tem brinde?</b><div class="seg sm" id="temBrinde" role="group" aria-label="Este produto tem brinde?"><button data-v="nao" aria-pressed="true">Não</button><button data-v="sim" aria-pressed="false">Sim</button></div><span class="mute sm" id="brindeResumo">Sem brinde: todos os takes são do produto.</span></div>
-        <div id="brindeSim" hidden>
-          <p class="mute sm m0">Cada vídeo aparece na hora em que a voz fala o nome do brinde.</p>
-          <ul class="ps-br" id="brindeItens"></ul>
-          <button type="button" class="ps-troca" id="brindeMais">Adicionar outro brinde</button>
-          <label class="ps-todos" id="brindeTodos" hidden><input type="file" id="brindeTodosIn" accept="video/*,.mp4,.mov,.webm,.m4v" multiple><b>Tenho um vídeo só com todos</b><small>A IA grátis acha cada brinde no vídeo e mostra só o que a voz está falando.</small></label>
-          <div class="brinde-st" id="brindeSt"><div class="prog"><i id="pBrinde"></i></div><div class="status" id="stBrinde" role="status"></div></div>
-          <details class="brinde-op" id="brindeOp"><summary id="brindeOpT">Mais opções dos brindes</summary>
-            <div class="brinde-op-c">
-              <div class="brinde-onde"><b id="lblBrindeOnde">Onde o brinde entra</b><div class="seg sm" id="brindeOnde" role="group" aria-labelledby="lblBrindeOnde"><button data-v="auto" aria-pressed="true">Automático</button><button data-v="manual" aria-pressed="false">Eu escolho os takes</button></div></div>
-              <label class="brinde-frase">O brinde entra quando a fala disser <span class="mute">· opcional</span>
-                <input id="brindeFrase" list="brindeFrasesSug" placeholder="ex.: e ainda leva um relógio tático" autocomplete="off">
-                <small class="mute">Só para quando a fala não diz o nome do brinde. O take do brinde começa exatamente na 1ª palavra desta frase. Com vários roteiros, separe uma frase de cada com ";".</small></label>
-              <datalist id="brindeFrasesSug"></datalist>
-              <div id="brindeTakesBox" hidden><b>Takes que podem entrar</b><div id="brindeTakes"></div></div>
-              <p class="note m0" id="brindeNota"></p>
-            </div>
-          </details>
-        </div>
-      </div>
       <div class="fila" id="filaBox" hidden><div class="fila-t"><b id="filaTit">Criativos desta leva</b><span class="mute sm">Cada áudio vira um criativo, com os seus takes e sem repetir trecho de vídeo entre eles.</span></div><ol id="filaLista"></ol></div>
       <label class="opt-sil" for="pedacos"><input type="checkbox" id="pedacos"><span><b>Os arquivos são pedaços de uma narração só</b> <span class="mute">· opcional</span><small>Marque se gravou uma narração em vários pedaços. Sem marcar, cada arquivo vira um criativo.</small></span></label>
       <div class="status" id="stNarr2" role="status"></div>
@@ -341,6 +323,7 @@
       <p class="xs mute m0 mt6" id="serieNota">Um clique: cada roteiro ganha a sua voz, a voz é tratada e transcrita, os takes são encaixados e revisados pelo Claude, o vídeo é gravado e, no fim, sai o .zip com C1, C2, C3… Dá para acompanhar cada criativo no painel que abre em cima.</p>
       <p class="note" id="genNote"></p>
       <div class="mt12" id="vidSlotGen"><span class="lbl-mini">Vídeos crus</span></div>
+      <div class="br-atalho"><span><b>Este produto tem brinde?</b><small data-br-resumo>O vídeo de cada brinde entra na hora em que a voz fala o nome dele.</small></span><button class="btn" type="button" data-go="sb">Enviar os brindes</button></div>
     </div>
     <div class="prog"><i id="pNarr"></i></div><div class="status" id="stNarr" role="status"></div>
   </div>
@@ -445,10 +428,36 @@
   </div>
   <div class="row between mb10" id="vidBar" hidden><div class="seg sm" id="vidFiltro" role="group" aria-label="Mostrar"><button data-v="todos" aria-pressed="true">Todos</button><button data-v="usaveis" aria-pressed="false">Usáveis</button><button data-v="descartados" aria-pressed="false">Descartados</button></div><span class="mute sm" id="vidLegenda"></span></div>
   <div id="vidList"></div>
-  <footer class="sf"><button class="btn ghost" data-go="s2">← Legenda</button><button class="btn" data-go="s4" data-next>Próxima: Seleção</button></footer>
+  <footer class="sf"><button class="btn ghost" data-go="s2">← Legenda</button><button class="btn" data-go="sb" data-next>Próxima: Brindes</button></footer>
 </section>
 
 <!-- 4 · Seleção -->
+<section id="sb" class="panel" hidden aria-labelledby="hbt">
+  <header class="sh"><div class="sh-l"><h2 id="hbt" tabindex="-1">Brindes</h2><p>Envie o vídeo de cada brinde. Ele entra do jeito que você mandou, na hora em que a voz fala o nome.</p></div></header>
+  <div class="br-segura" id="brSegura" role="status" hidden><p id="brSeguraT"></p><button class="btn pri" type="button" id="brSeguraB">Gerar os vídeos</button></div>
+  <div class="brinde" id="brindeBox">
+    <div class="brinde-t"><b>Este produto tem brinde?</b><div class="seg sm" id="temBrinde" role="group" aria-label="Este produto tem brinde?"><button data-v="nao" aria-pressed="true">Não</button><button data-v="sim" aria-pressed="false">Sim</button></div><span class="mute sm" id="brindeResumo">Sem brinde: todos os takes são do produto.</span></div>
+    <div id="brindeSim" hidden>
+      <ul class="ps-br" id="brindeItens"></ul>
+      <button type="button" class="ps-troca" id="brindeMais">Adicionar outro brinde</button>
+      <label class="ps-todos" id="brindeTodos" hidden><input type="file" id="brindeTodosIn" accept="video/*,.mp4,.mov,.webm,.m4v" multiple><b>Tenho um vídeo só com todos</b><small>A IA grátis acha cada brinde no vídeo e mostra só o que a voz está falando.</small></label>
+      <div class="brinde-st" id="brindeSt"><div class="prog"><i id="pBrinde"></i></div><div class="status" id="stBrinde" role="status"></div></div>
+      <details class="brinde-op" id="brindeOp"><summary id="brindeOpT">Mais opções dos brindes</summary>
+        <div class="brinde-op-c">
+          <div class="brinde-onde"><b id="lblBrindeOnde">Onde o brinde entra</b><div class="seg sm" id="brindeOnde" role="group" aria-labelledby="lblBrindeOnde"><button data-v="auto" aria-pressed="true">Automático</button><button data-v="manual" aria-pressed="false">Eu escolho os takes</button></div></div>
+          <label class="brinde-frase">O brinde entra quando a fala disser <span class="mute">· opcional</span>
+            <input id="brindeFrase" list="brindeFrasesSug" placeholder="ex.: e ainda leva um relógio tático" autocomplete="off">
+            <small class="mute">Só para quando a fala não diz o nome do brinde. O take do brinde começa exatamente na 1ª palavra desta frase. Com vários roteiros, separe uma frase de cada com ";".</small></label>
+          <datalist id="brindeFrasesSug"></datalist>
+          <div id="brindeTakesBox" hidden><b>Takes que podem entrar</b><div id="brindeTakes"></div></div>
+          <p class="note m0" id="brindeNota"></p>
+        </div>
+      </details>
+    </div>
+  </div>
+  <footer class="sf"><button class="btn ghost" data-go="s3">← Vídeos e takes</button><button class="btn" data-go="s4" data-next>Próxima: Seleção</button></footer>
+</section>
+
 <section id="s4" class="panel" hidden aria-labelledby="h4t">
   <header class="sh"><div class="sh-l"><div class="pos" data-pos></div><h2 id="h4t" tabindex="-1">Seleção dos takes</h2><p>Cada fala recebe o take que mostra o que ela diz, sem repetir trecho.</p></div>
     <div class="sh-r"><span class="badge-st" data-badge></span><div class="ur"><button class="icon-btn sm" data-undo aria-label="Desfazer (Ctrl+Z)" title="Desfazer (Ctrl+Z)" disabled><svg><use href="#i-undo"/></svg></button><button class="icon-btn sm" data-redo aria-label="Refazer (Ctrl+Shift+Z)" title="Refazer (Ctrl+Shift+Z)" disabled><svg><use href="#i-redo"/></svg></button></div><div class="vers" data-vers="sel"><button class="btn sm" type="button" data-vers-ant disabled title="Volta para a seleção anterior"><svg aria-hidden="true"><use href="#i-hist"/></svg><span>Restaurar a anterior</span></button><button class="icon-btn sm" type="button" data-vers-lista aria-haspopup="true" aria-expanded="false" aria-label="Ver as versões da seleção" title="Ver as versões da seleção" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><div class="vers-menu" role="menu" hidden></div></div><button class="btn" id="btnPlanClaude" hidden disabled>Revisar com o Claude</button><button class="btn pri" id="btnPlan">Selecionar os takes</button></div></header>
@@ -471,7 +480,7 @@
     <div class="row mt10"><button class="btn sm" id="btnPlanTxt">Baixar o plano (TXT)</button><button class="btn sm" id="btnPlanCsv">Baixar o plano (planilha CSV)</button><span class="mute sm">Cada bloco da legenda com a parte do roteiro, o vídeo, os segundos exatos e o motivo.</span></div>
     <div class="scroll mt10"><table class="stack" id="tblPlan"><thead><tr><th>Take</th><th>Tempo</th><th>Blocos</th><th>Fala</th><th>Vídeo</th><th>Trecho usado</th><th>Quadro</th><th>Por quê</th><th>Trocar</th></tr></thead><tbody></tbody></table></div>
   </details>
-  <footer class="sf"><button class="btn ghost" data-go="s3">← Vídeos e takes</button><button class="btn" data-go="s5" data-next>Próxima: Sincronia</button></footer>
+  <footer class="sf"><button class="btn ghost" data-go="sb">← Brindes</button><button class="btn" data-go="s5" data-next>Próxima: Sincronia</button></footer>
 </section>
 
 <!-- 5 · Sincronia -->
@@ -839,6 +848,6 @@
 <div id="toasts" role="status" aria-live="polite"></div>
 <div id="anuncio" class="sr" aria-live="polite"></div>
 <script src="js/web.js?v=105"></script>
-<script type="module" src="js/main.js?v=112"></script>
+<script type="module" src="js/main.js?v=113"></script>
 </body>
 </html>
